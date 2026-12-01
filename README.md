@@ -16,8 +16,17 @@ public/
 After a change is merged to `main`, Railway deploys it at:
 
 ```text
-https://<artifact-domain>/artifact-slug/
+https://artifacts.raidguild.org/artifact-slug/
 ```
+
+The Railway build also adds it to the directory at `/` and the JSON catalog at
+`/artifacts.json`. No separate listing needs to be edited. The directory scans
+only `public/<artifact-slug>/index.html` and uses a nonempty `og:title`, falling
+back to `<title>`, plus a nonempty `og:description`, falling back to
+`<meta name="description">`. Both values must be in the HTML `<head>`; a missing
+title or description fails the build and names the file. The link comes from
+the folder name, not an `og:url` value. For a build-based study, update its
+editable source and publish the rebuilt HTML too.
 
 Published paths are durable. Do not rename or remove them. Use a versioned path
 when an existing article must retain the original artifact.
@@ -49,13 +58,13 @@ URLs must be absolute production URLs, never localhost or filesystem paths.
 ```html
 <title>Artifact title</title>
 <meta name="description" content="A short description of the experience.">
-<link rel="canonical" href="https://portal-artifacts-production.up.railway.app/artifact-slug/">
+<link rel="canonical" href="https://artifacts.raidguild.org/artifact-slug/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="RaidGuild Artifacts">
 <meta property="og:title" content="Artifact title">
 <meta property="og:description" content="A short description of the experience.">
-<meta property="og:url" content="https://portal-artifacts-production.up.railway.app/artifact-slug/">
-<meta property="og:image" content="https://portal-artifacts-production.up.railway.app/artifact-slug/artifact-social-v1.png">
+<meta property="og:url" content="https://artifacts.raidguild.org/artifact-slug/">
+<meta property="og:image" content="https://artifacts.raidguild.org/artifact-slug/artifact-social-v1.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -63,7 +72,7 @@ URLs must be absolute production URLs, never localhost or filesystem paths.
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Artifact title">
 <meta name="twitter:description" content="A short description of the experience.">
-<meta name="twitter:image" content="https://portal-artifacts-production.up.railway.app/artifact-slug/artifact-social-v1.png">
+<meta name="twitter:image" content="https://artifacts.raidguild.org/artifact-slug/artifact-social-v1.png">
 <meta name="twitter:image:alt" content="Describe the cover's subject and scene.">
 ```
 
@@ -92,16 +101,17 @@ engines such as Havok can start.
 
 ## Route analytics
 
-The Docker build copies `public/` and injects the configured Plausible snippet
-into every HTML page in the served copy. Source files under `public/` remain
-unchanged. Once Railway deploys the build, use Plausible's **Top Pages** view
+The Docker build copies `public/`, generates the directory and catalog, then
+injects the configured Plausible snippet into every HTML page in the served
+copy. Source files under `public/` remain unchanged. Once Railway deploys the
+build, use Plausible's **Top Pages** view
 to see which artifact paths visitors open, including deep links such as
 `/rg-tlm-game/sprites.html`. An artifact embedded in Portal also loads its own
 page and can appear in that route view. The Portal page itself needs its own
 analytics setup if you want to measure Portal routes.
 
-To preview the generated files without Docker, run
-`node scripts/inject-plausible.mjs public /tmp/portal-artifacts-preview`.
+To preview the generated files without Docker, run `npm ci` and then
+`node scripts/build-artifacts.mjs public /tmp/portal-artifacts-preview`.
 This tracks page loads at the artifact URL and History API (`pushState`)
 navigation automatically. It does not record in-game state or hash navigation.
 Serving raw `public/` files bypasses the injection step.
