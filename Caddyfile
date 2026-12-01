@@ -18,6 +18,8 @@
     header @neon_drop Cache-Control "no-cache"
 	root * /srv
 	encode zstd gzip
+	@directory path / /index.html /artifacts.json
+	header @directory Cache-Control "no-cache"
 
 	# Public game assets must be readable by scripts-only sandbox embeds.
 	@cosmic path /cosmic-carnival/*

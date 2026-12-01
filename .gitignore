@@ -1,4 +1,5 @@
 .DS_Store
+/node_modules/
 
 # RaidGuild launch film: keep generated media, review renders, and locally
 # licensed font binaries out of source control; retain manifests and notes.
