@@ -1,10 +1,10 @@
 import type { Region } from "./save";
 import type { SoundtrackId, TrackPreference } from "./soundtracks";
-import { arrangements, MUSIC_STEPS_PER_CYCLE, notesForMusicStep, scheduleMusicVoice, type MusicNote } from "./music";
+import { arrangements, MUSIC_STEPS_PER_CYCLE, notesForMusicStep, percussionForMusicStep, scheduleMusicVoice, scheduleMusicPercussion, type MusicNote, type MusicPercussion, type MusicVoice } from "./music";
 
 export type SoundCue = "ui" | "select" | "swap" | "current" | "invalid" | "clear" | "cascade" | "land" | "jet" | "flywheel" | "prism" | "keeper" | "coin" | "banner" | "win" | "lose" | "awning" | "salt" | "seedpod" | "crate";
 
-type Voice = { source: OscillatorNode | AudioBufferSourceNode; nodes: AudioNode[] };
+type Voice = { source: AudioScheduledSourceNode; nodes: AudioNode[] };
 type MusicRun = { id: SoundtrackId; gain: GainNode; nextAt: number; step: number };
 
 // One small Web Audio instrument for the whole game. Nothing starts until a gesture unlocks it.
@@ -256,15 +256,14 @@ export class GameAudio {
     this.musicVoices.clear();
   }
 
-  private musicTone(run: MusicRun, note: MusicNote, at: number) {
+  private musicTone(run: MusicRun, note: MusicNote | MusicPercussion, at: number) {
     const context = this.context;
     if (!context || this.musicVoices.size >= 32) return;
-    const { oscillator, envelope } = scheduleMusicVoice(context, run.gain, note, at);
-    const voice: Voice = { source: oscillator, nodes: [oscillator, envelope] };
+    const voice: MusicVoice = "kind" in note ? scheduleMusicPercussion(context, run.gain, note, at) : scheduleMusicVoice(context, run.gain, note, at);
     this.musicVoices.add(voice);
-    oscillator.onended = () => {
+    voice.source.onended = () => {
       this.musicVoices.delete(voice);
-      oscillator.disconnect(); envelope.disconnect();
+      for (const node of voice.nodes) node.disconnect();
     };
   }
 
@@ -281,6 +280,7 @@ export class GameAudio {
       const step = run.step % MUSIC_STEPS_PER_CYCLE;
       const at = Math.max(run.nextAt, context.currentTime + 0.005);
       for (const note of notesForMusicStep(run.id, step)) this.musicTone(run, note, at);
+      for (const hit of percussionForMusicStep(run.id, step)) this.musicTone(run, hit, at);
       run.step++;
       run.nextAt += eighth;
     }

@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const {createHash} = require('node:crypto');
 const fs = require('node:fs');
 const ts = require('typescript');
 const Module = require('node:module');
@@ -8,7 +9,7 @@ Module._extensions['.ts'] = (module, filename) => module._compile(ts.transpileMo
 
 const { EMPTY_SAVE } = require('../src/game/save.ts');
 const { getUnlockedSoundtracks, normalizeAudioPreferences, SOUNDTRACKS } = require('../src/game/soundtracks.ts');
-const { arrangements, MUSIC_STEPS_PER_CYCLE, notesForMusicStep } = require('../src/game/music.ts');
+const { arrangements, MUSIC_STEPS_PER_CYCLE, notesForMusicStep, percussionForMusicStep, scheduleMusicPercussion } = require('../src/game/music.ts');
 assert.equal(MUSIC_STEPS_PER_CYCLE, 128, 'sixteen eight-step bars form one score cycle');
 const expected = {
   oasis: { bpm: 83, first: [60, 67, 72, 36, 72] },
@@ -17,6 +18,8 @@ const expected = {
   farmland: { bpm: 92, first: [60, 67, 72, 36, 72] },
   town: { bpm: 90, first: [62, 69, 74, 38, 74] },
   castle: { bpm: 85, first: [60, 67, 72, 36, 72] },
+  river: { bpm: 94, first: [62, 69, 74, 38, 74] },
+  collection: { bpm: 98, first: [62, 69, 74, 38, 74] },
 };
 for (const [id, { bpm, first }] of Object.entries(expected)) {
   assert.equal(arrangements[id].bpm, bpm, `${id} tempo`);
@@ -27,7 +30,10 @@ for (const [id, { bpm, first }] of Object.entries(expected)) {
   let maxVoices = 0;
   for (let step = 0; step < MUSIC_STEPS_PER_CYCLE; step++) {
     const notes = notesForMusicStep(id, step);
+    const drums = percussionForMusicStep(id, step);
     assert.deepEqual(notes, notesForMusicStep(id, step + MUSIC_STEPS_PER_CYCLE), `${id} repeats exactly after a cycle`);
+    assert.deepEqual(drums, percussionForMusicStep(id, step + MUSIC_STEPS_PER_CYCLE), `${id} rhythm repeats exactly after a cycle`);
+    if (step % 8 === 0) assert(drums.some(hit=>hit.kind==='kick'), `${id} has a downbeat`);
     const at = step * eighth;
     for (let i = voiceEnds.length - 1; i >= 0; i--) if (voiceEnds[i] <= at) voiceEnds.splice(i, 1);
     for (const note of notes) {
@@ -36,10 +42,44 @@ for (const [id, { bpm, first }] of Object.entries(expected)) {
       assert.ok(note.gain > 0 && note.gain < 1);
       voiceEnds.push(at + note.duration + 0.02);
     }
+    for (const hit of drums) {
+      assert.ok(hit.duration > 0 && hit.gain > 0 && hit.gain < 1);
+      voiceEnds.push(at + hit.duration + 0.01);
+    }
     maxVoices = Math.max(maxVoices, voiceEnds.length);
   }
   assert.ok(maxVoices < 32, `${id} score stays under the live voice cap at normal timing`);
 }
+const oasisBass = Array.from({length: MUSIC_STEPS_PER_CYCLE}, (_, step) => notesForMusicStep('oasis', step).filter(note => note.instrument === 'bass'));
+assert(oasisBass.flat().length > 30, 'Oasis has a repeating bass groove');
+assert.deepEqual(notesForMusicStep('oasis', 0).at(-1), { midi: 72, duration: (30 / 83) * 1.45, gain: 0.085, wave: 'triangle' }, 'Oasis opening melody preserved');
+const expectedOriginalNonBassHashes = {
+  caravan: '54fe1508a35d3a3d40ab6dfb002bbc1a377762ddaefffc0dd67b6187506b1745',
+  gatehouse: '697daf465079b4764653794e78b8e6b528d5ffc632a7e875bceac5dd33f2e379',
+  farmland: '279ab17292b001d435cf0f43262ecc76d369731d842f64c3617f6204bdfa2968',
+  town: 'f395cb3ee624658ec5c1e9b7db27fa2ce341c3ac2efbaed6fb29a1bfb027528a',
+  castle: 'cf0e6454203b83b47db5579d22a96e1f4dea70be24cf9f41dfaadff9a07ea38d',
+  river: 'ea4486c52304b5de672a9872aa82c03de0df8971d29476b5b8f9e739a2c507bf',
+  collection: 'fb3cda02fc36b6f352a6c1e2114a63bcc31a62c3039a4e2628bde8b1b25d6ca8',
+};
+for (const [id, expectedHash] of Object.entries(expectedOriginalNonBassHashes)) {
+  const events = Array.from({length:MUSIC_STEPS_PER_CYCLE},(_,step)=>notesForMusicStep(id,step).filter(note=>note.instrument !== 'bass'));
+  assert.equal(createHash('sha256').update(JSON.stringify(events)).digest('hex'), expectedHash, `${id} melody, chords, and accents preserved`);
+  assert(Array.from({length:MUSIC_STEPS_PER_CYCLE},(_,step)=>notesForMusicStep(id,step)).flat().some(note=>note.instrument==='bass'), `${id} has bass`);
+  assert(Array.from({length:MUSIC_STEPS_PER_CYCLE},(_,step)=>percussionForMusicStep(id,step)).flat().some(hit=>hit.kind==='kick'), `${id} has drums`);
+}
+const oasisEvents=Array.from({length:MUSIC_STEPS_PER_CYCLE},(_,step)=>notesForMusicStep('oasis',step));
+const oasisDrums=Array.from({length:MUSIC_STEPS_PER_CYCLE},(_,step)=>percussionForMusicStep('oasis',step));
+assert.equal(createHash('sha256').update(JSON.stringify(oasisEvents)).digest('hex'),'ab6a0d374e68014b0fc414b76f85ed8e7c9c4b09834b8ce46434c47f5b104187','approved Oasis notes unchanged');
+assert.equal(createHash('sha256').update(JSON.stringify(oasisDrums)).digest('hex'),'6eddcdade785899a9ea6a24ccad123aae6c963ce5e9b45cdd46cd2389184f2b7','approved Oasis drums unchanged');
+const distinctGrooves=new Set(Object.keys(expected).map(id=>createHash('sha256').update(JSON.stringify(Array.from({length:MUSIC_STEPS_PER_CYCLE},(_,step)=>percussionForMusicStep(id,step).map(hit=>hit.kind)))).digest('hex')));
+assert.equal(distinctGrooves.size,8,'each chapter has a distinct percussion pattern');
+assert.deepEqual(percussionForMusicStep('oasis', 0).map(hit => hit.kind), ['kick']);
+assert.deepEqual(percussionForMusicStep('oasis', 2).map(hit => hit.kind), ['rim']);
+assert.deepEqual(percussionForMusicStep('oasis', 3).map(hit => hit.kind), ['shaker']);
+assert(percussionForMusicStep('oasis', 0)[0].gain > 0.2, 'kick has enough midrange attack to read over the melody');
+assert(percussionForMusicStep('oasis', 2)[0].gain > 0.15, 'backbeat is prominent in the full mix');
+assert(percussionForMusicStep('oasis', 3)[0].gain > 0.035, 'shaker supports the groove');
 assert.deepEqual(getUnlockedSoundtracks(EMPTY_SAVE), ['oasis']);
 assert.deepEqual(getUnlockedSoundtracks({ ...EMPTY_SAVE, completed: ['openWaterway'], oasisTransition: 'film' }), ['oasis'], 'completion before arrival does not unlock the next chapter');
 assert.deepEqual(getUnlockedSoundtracks({ ...EMPTY_SAVE, oasisTransition: 'arrival' }), ['oasis', 'caravan']);
@@ -64,13 +104,14 @@ class Node {
   stop() {}
 }
 let contexts = 0;
+let buffers = 0;
 class AudioContextFake {
   constructor() { contexts++; this.currentTime = 0; this.sampleRate = 8000; this.state = 'suspended'; this.destination = new Node(); }
   createGain() { const node = new Node(); node.gain = new Param(); return node; }
   createOscillator() { const node = new Node(); node.frequency = new Param(); return node; }
   createBiquadFilter() { const node = new Node(); node.frequency = new Param(); node.Q = new Param(); return node; }
   createBufferSource() { return new Node(); }
-  createBuffer(_channels, length) { return { getChannelData: () => new Float32Array(length) }; }
+  createBuffer(_channels, length) { buffers++; return { getChannelData: () => new Float32Array(length) }; }
   resume() { this.state = 'running'; return Promise.resolve(); }
   suspend() { this.state = 'suspended'; return Promise.resolve(); }
   close() { this.state = 'closed'; return Promise.resolve(); }
@@ -91,6 +132,14 @@ const { GameAudio } = require('../src/game/audio.ts');
   assert.equal(contexts, 1);
   assert.equal(audio.currentRun.id, 'oasis');
   assert.ok(audio.scheduler, 'music scheduler starts after gesture');
+  const buffersBeforeDrums = buffers;
+  const drumsContext = new AudioContextFake();
+  const drumsDestination = drumsContext.createGain();
+  const rim = scheduleMusicPercussion(drumsContext, drumsDestination, {kind:'rim',duration:0.07,gain:0.03}, 0);
+  const shaker = scheduleMusicPercussion(drumsContext, drumsDestination, {kind:'shaker',duration:0.08,gain:0.01}, 0.1);
+  assert.equal(rim.nodes.length, 3);
+  assert.equal(shaker.source.buffer, rim.source.buffer, 'percussion shares one deterministic noise buffer per context');
+  assert.equal(buffers, buffersBeforeDrums + 1, 'one music noise buffer allocated per context');
   const run = audio.currentRun;
   const nextAt = run.nextAt;
   await audio.unlock();
