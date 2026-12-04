@@ -1,16 +1,21 @@
 import type { Region } from "./save";
 import type { SoundtrackId, TrackPreference } from "./soundtracks";
 import { arrangements, MUSIC_STEPS_PER_CYCLE, notesForMusicStep, percussionForMusicStep, scheduleMusicVoice, scheduleMusicPercussion, type MusicNote, type MusicPercussion, type MusicVoice } from "./music";
+import { createSfxRoom, scheduleSfxRecipe, soundRecipe, type ScheduledSfxPart, type SfxRoom, type SoundCue } from "./sfx";
+export type { SoundCue } from "./sfx";
 
-export type SoundCue = "ui" | "select" | "swap" | "current" | "invalid" | "clear" | "cascade" | "land" | "jet" | "flywheel" | "prism" | "keeper" | "coin" | "banner" | "win" | "lose" | "awning" | "salt" | "seedpod" | "crate";
+export const GAME_SFX_MASTER_TRIM = 0.34;
+export const GAME_SFX_DEFAULT_ROOM_MIX = 0.14;
 
 type Voice = { source: AudioScheduledSourceNode; nodes: AudioNode[] };
+type SfxGroup = { voices: ScheduledSfxPart[]; active: Set<ScheduledSfxPart>; priority: number };
 type MusicRun = { id: SoundtrackId; gain: GainNode; nextAt: number; step: number };
 
 // One small Web Audio instrument for the whole game. Nothing starts until a gesture unlocks it.
 export class GameAudio {
   private context?: AudioContext;
   private sfx?: GainNode;
+  private sfxRoom?: SfxRoom;
   private ambience?: GainNode;
   private music?: GainNode;
   private ambientSource?: AudioBufferSourceNode;
@@ -23,7 +28,7 @@ export class GameAudio {
   private currentRun?: MusicRun;
   private fadingRuns = new Set<MusicRun>();
   private musicVoices = new Set<Voice>();
-  private sfxVoices = new Set<Voice>();
+  private sfxGroups = new Set<SfxGroup>();
   private scheduler?: ReturnType<typeof setInterval>;
   private fadeTimer?: ReturnType<typeof setTimeout>;
   private region: Region = "oasis";
@@ -32,6 +37,8 @@ export class GameAudio {
   private disposed = false;
   private noiseBuffer?: AudioBuffer;
   private voices = 0;
+  private cueGain = 1;
+  private roomMix = GAME_SFX_DEFAULT_ROOM_MIX;
   private last = new Map<SoundCue, number>();
   private hidden = false;
   muted = false;
@@ -50,6 +57,7 @@ export class GameAudio {
     if (this.disposed) return;
     this.hidden = document.hidden;
     if (this.hidden) {
+      this.stopTransientSounds();
       this.stopScheduler();
       this.stopAmbience();
       this.stopMusicVoices();
@@ -77,7 +85,9 @@ export class GameAudio {
         const sfx = context.createGain();
         const ambience = context.createGain();
         const music = context.createGain();
-        sfx.connect(context.destination);
+        this.sfxRoom = createSfxRoom(context, context.destination);
+        this.sfxRoom.setMix(this.roomMix);
+        sfx.connect(this.sfxRoom.input);
         ambience.connect(context.destination);
         music.connect(context.destination);
         this.context = context;
@@ -101,6 +111,7 @@ export class GameAudio {
   }
 
   setLevels(muted: boolean, sfx: number, ambience: number, music = 0.25) {
+    if (muted && !this.muted) this.stopTransientSounds();
     this.muted = muted;
     this.sfxVolume = Number.isFinite(sfx) ? Math.max(0, Math.min(1, sfx)) : 0.7;
     this.ambienceVolume = Number.isFinite(ambience) ? Math.max(0, Math.min(1, ambience)) : 0.22;
@@ -110,6 +121,7 @@ export class GameAudio {
   }
 
   setScene(region: Region, track: TrackPreference, cinematic: boolean) {
+    if (cinematic && !this.cinematic) this.stopTransientSounds();
     this.region = region;
     this.track = track;
     this.cinematic = cinematic;
@@ -119,7 +131,7 @@ export class GameAudio {
 
   private applyVolumes() {
     const time = this.context?.currentTime ?? 0;
-    this.sfx?.gain.setTargetAtTime(this.muted ? 0 : this.sfxVolume * 0.34, time, 0.025);
+    this.sfx?.gain.setTargetAtTime(this.muted || this.hidden || this.cinematic ? 0 : this.sfxVolume * GAME_SFX_MASTER_TRIM, time, 0.025);
     const silent = this.muted || this.cinematic || this.hidden;
     this.ambience?.gain.setTargetAtTime(silent ? 0 : this.ambienceVolume * 0.12, time, 0.12);
     this.music?.gain.setTargetAtTime(silent ? 0 : this.musicVolume * 0.48, time, 0.12);
@@ -287,97 +299,63 @@ export class GameAudio {
   }
 
   stopTransientSounds() {
-    for (const voice of this.sfxVoices) {
-      try { voice.source.stop(); } catch {}
-      for (const node of voice.nodes) node.disconnect();
+    for (const group of this.sfxGroups) {
+      for (const voice of group.active) {
+        try { voice.source.stop(); } catch {}
+        for (const node of voice.nodes) node.disconnect();
+      }
+      group.active.clear();
     }
-    this.sfxVoices.clear();
+    this.sfxGroups.clear();
     this.voices = 0;
+    this.last.clear();
+    // Disconnect the short room taps so a canceled cue cannot echo on resume.
+    this.sfx?.disconnect();
+    this.sfxRoom?.dispose();
+    if (this.context && this.sfx && !this.disposed) {
+      this.sfxRoom = createSfxRoom(this.context, this.context.destination);
+      this.sfxRoom.setMix(this.roomMix);
+      this.sfx.connect(this.sfxRoom.input);
+    } else this.sfxRoom = undefined;
   }
 
-  private tone(start: number, end: number, duration: number, gain: number, type: OscillatorType = "sine", delay = 0) {
-    const context = this.context;
-    if (!context || !this.sfx || this.voices >= 24) return;
-    const at = context.currentTime + delay;
-    const oscillator = context.createOscillator();
-    const envelope = context.createGain();
-    oscillator.type = type;
-    oscillator.frequency.setValueAtTime(Math.max(30, start), at);
-    oscillator.frequency.exponentialRampToValueAtTime(Math.max(30, end), at + duration);
-    envelope.gain.setValueAtTime(0.0001, at);
-    envelope.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), at + Math.min(0.018, duration / 4));
-    envelope.gain.exponentialRampToValueAtTime(0.0001, at + duration);
-    oscillator.connect(envelope).connect(this.sfx);
-    this.voices++;
-    const voice: Voice = { source: oscillator, nodes: [oscillator, envelope] };
-    this.sfxVoices.add(voice);
-    oscillator.onended = () => {
-      this.sfxVoices.delete(voice);
-      this.voices = Math.max(0, this.voices - 1);
-      oscillator.disconnect(); envelope.disconnect();
-    };
-    oscillator.start(at);
-    oscillator.stop(at + duration + 0.01);
-  }
-
-  private burst(frequency: number, duration: number, gain: number) {
-    const context = this.context;
-    if (!context || !this.sfx || !this.noiseBuffer || this.voices >= 24) return;
-    const at = context.currentTime;
-    const source = context.createBufferSource();
-    source.buffer = this.noiseBuffer;
-    const filter = context.createBiquadFilter();
-    filter.type = "bandpass";
-    filter.frequency.setValueAtTime(frequency, at);
-    filter.frequency.exponentialRampToValueAtTime(Math.max(80, frequency * 0.38), at + duration);
-    filter.Q.value = 0.55;
-    const envelope = context.createGain();
-    envelope.gain.setValueAtTime(0.0001, at);
-    envelope.gain.exponentialRampToValueAtTime(gain, at + 0.018);
-    envelope.gain.exponentialRampToValueAtTime(0.0001, at + duration);
-    source.connect(filter).connect(envelope).connect(this.sfx);
-    this.voices++;
-    const voice: Voice = { source, nodes: [source, filter, envelope] };
-    this.sfxVoices.add(voice);
-    source.onended = () => {
-      this.sfxVoices.delete(voice);
-      this.voices = Math.max(0, this.voices - 1);
-      source.disconnect(); filter.disconnect(); envelope.disconnect();
-    };
-    source.start(at);
-    source.stop(at + duration + 0.01);
+  setSfxTuning(tuning: { roomMix?: number; cueGain?: number }) {
+    if (tuning.roomMix !== undefined) this.roomMix = Number.isFinite(tuning.roomMix) ? Math.max(0, Math.min(.35, tuning.roomMix)) : GAME_SFX_DEFAULT_ROOM_MIX;
+    if (tuning.cueGain !== undefined) this.cueGain = Number.isFinite(tuning.cueGain) ? Math.max(0, Math.min(1.5, tuning.cueGain)) : 1;
+    this.sfxRoom?.setMix(this.roomMix);
   }
 
   play(cue: SoundCue, variation = 0) {
     const context = this.context;
-    if (!context || context.state !== "running" || this.hidden || this.muted) return;
+    if (!context || !this.sfx || context.state !== "running" || this.hidden || this.muted || this.cinematic) return;
+    const recipe = soundRecipe(cue, variation);
     const now = context.currentTime;
-    const interval = cue === "coin" ? 0.07 : cue === "land" ? 0.09 : cue === "clear" ? 0.055 : 0;
-    if (now - (this.last.get(cue) ?? -1) < interval) return;
-    this.last.set(cue, now);
-    const lift = Math.min(variation, 8) * 35;
-    switch (cue) {
-      case "ui": this.tone(520, 750, 0.11, 0.11); break;
-      case "select": this.tone(540, 670, 0.075, 0.08, "triangle"); break;
-      case "swap": this.tone(360, 480, 0.13, 0.13, "triangle"); this.tone(730, 600, 0.11, 0.035, "sine", 0.035); break;
-      case "current": this.tone(270, 420, 0.4, 0.035, "sine"); this.tone(510, 690, 0.32, 0.025, "sine", 0.08); break;
-      case "invalid": this.tone(220, 130, 0.17, 0.16, "sawtooth"); break;
-      case "clear": this.tone(390 + lift, 700 + lift, 0.17, 0.13, "triangle"); this.tone(900 + lift, 510 + lift, 0.1, 0.035); break;
-      case "cascade": this.tone(620 + variation * 95, 880 + variation * 110, 0.16, 0.07, "sine"); break;
-      case "land": this.tone(150, 82, 0.11, 0.1, "triangle"); this.burst(650, 0.07, 0.06); break;
-      case "salt": this.burst(2100, 0.22, 0.13); this.tone(360, 115, 0.17, 0.09, "triangle"); break;
-      case "crate": this.burst(700, 0.09, 0.05); this.tone(210, 115, 0.13, 0.1, "triangle"); this.tone(700, 940, 0.15, 0.04, "sine", 0.09); break;
-      case "seedpod": this.burst(1300, 0.16, 0.09); this.tone(270, 520, 0.2, 0.07, "triangle"); break;
-      case "jet": this.burst(2800, 0.36, 0.2); this.tone(190, 780, 0.25, 0.1, "sawtooth"); this.tone(330, 110, 0.32, 0.07, "triangle", 0.08); break;
-      case "flywheel": this.tone(130, 480, 0.38, 0.1, "sawtooth"); this.burst(950, 0.27, 0.13); this.tone(270, 90, 0.3, 0.08, "triangle", 0.18); break;
-      case "prism": [660, 830, 990, 1320].forEach((note, index) => this.tone(note, note * 1.4, 0.25, 0.055, "sine", index * 0.055)); break;
-      case "keeper": [440, 554, 659, 880].forEach((note, index) => this.tone(note, note * 1.05, 0.24, 0.09, "sine", index * 0.075)); break;
-      case "coin": this.tone(950 + lift, 1350 + lift, 0.12, 0.08, "sine"); break;
-      case "banner": this.tone(300, 520, 0.18, 0.11, "triangle"); this.tone(630, 720, 0.13, 0.06, "sine", 0.09); break;
-      case "win": [523, 659, 784, 1046].forEach((note, index) => this.tone(note, note * 1.02, 0.45, 0.1, "sine", index * 0.09)); break;
-      case "lose": this.tone(320, 150, 0.35, 0.13, "triangle"); break;
-      case "awning": this.burst(1800, 0.31, 0.14); this.tone(170, 115, 0.27, 0.055, "triangle"); this.tone(620, 780, 0.12, 0.035, "sine", 0.24); break;
+    if (now - (this.last.get(cue) ?? -Infinity) < recipe.cooldown) return;
+    const needed = recipe.parts.length;
+    if (needed > 24) return;
+    if (this.voices + needed > 24) {
+      const candidates = [...this.sfxGroups].filter(group => group.priority < recipe.priority).sort((a, b) => a.priority - b.priority);
+      for (const group of candidates) {
+        const active = [...group.active];
+        this.sfxGroups.delete(group);
+        group.active.clear();
+        this.voices = Math.max(0, this.voices - active.length);
+        for (const voice of active) { try { voice.source.stop(); } catch {} for (const node of voice.nodes) node.disconnect(); }
+        if (this.voices + needed <= 24) break;
+      }
     }
+    if (this.voices + needed > 24) return;
+    const scheduled = scheduleSfxRecipe(context, this.sfx, recipe, now, this.cueGain);
+    const group: SfxGroup = { voices: scheduled, active: new Set(scheduled), priority: recipe.priority };
+    this.sfxGroups.add(group);
+    this.voices += group.voices.length;
+    this.last.set(cue, now);
+    for (const voice of group.voices) voice.source.onended = () => {
+      if (!group.active.delete(voice)) return;
+      for (const node of voice.nodes) node.disconnect();
+      this.voices = Math.max(0, this.voices - 1);
+      if (group.active.size === 0) this.sfxGroups.delete(group);
+    };
   }
 
   dispose() {

@@ -101,7 +101,7 @@ class Node {
   connect(other) { return other; }
   disconnect() {}
   start() {}
-  stop() {}
+  stop() { this.stopped = true; }
 }
 let contexts = 0;
 let buffers = 0;
@@ -110,6 +110,7 @@ class AudioContextFake {
   createGain() { const node = new Node(); node.gain = new Param(); return node; }
   createOscillator() { const node = new Node(); node.frequency = new Param(); return node; }
   createBiquadFilter() { const node = new Node(); node.frequency = new Param(); node.Q = new Param(); return node; }
+  createDelay() { const node = new Node(); node.delayTime = new Param(); return node; }
   createBufferSource() { return new Node(); }
   createBuffer(_channels, length) { buffers++; return { getChannelData: () => new Float32Array(length) }; }
   resume() { this.state = 'running'; return Promise.resolve(); }
@@ -121,6 +122,15 @@ global.window = {};
 global.document = { hidden: false, addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: name => listeners.delete(name) };
 global.AudioContext = AudioContextFake;
 const { GameAudio } = require('../src/game/audio.ts');
+const { SOUND_CUE_CATALOG, soundRecipe, scheduleSfxRecipe } = require('../src/game/sfx.ts');
+assert.equal(new Set(SOUND_CUE_CATALOG.map(cue=>cue.id)).size,SOUND_CUE_CATALOG.length,'one soundboard entry per cue');
+for (const {id} of SOUND_CUE_CATALOG) {
+  const recipe=soundRecipe(id,Infinity);
+  assert(recipe.parts.length>0&&recipe.parts.length<=16,`${id} finite recipe`);
+  for(const part of recipe.parts) assert(part.delay>=0&&part.duration>0&&part.duration<=1.5&&Number.isFinite(part.gain),`${id} bounded part`);
+}
+assert.deepEqual(soundRecipe('cascade',Infinity),soundRecipe('cascade',8),'variation clamps at eight');
+assert.notDeepEqual(soundRecipe('jet').parts,soundRecipe('flywheel').parts,'power effects have distinct scores');
 
 (async () => {
   const audio = new GameAudio();
@@ -140,6 +150,13 @@ const { GameAudio } = require('../src/game/audio.ts');
   assert.equal(rim.nodes.length, 3);
   assert.equal(shaker.source.buffer, rim.source.buffer, 'percussion shares one deterministic noise buffer per context');
   assert.equal(buffers, buffersBeforeDrums + 1, 'one music noise buffer allocated per context');
+  const sfxContext=new AudioContextFake();
+  const sfxDestination=sfxContext.createGain();
+  const sfxBufferStart=buffers;
+  const firstSfx=scheduleSfxRecipe(sfxContext,sfxDestination,soundRecipe('jet'),0);
+  const secondSfx=scheduleSfxRecipe(sfxContext,sfxDestination,soundRecipe('saltBreak'),0.2);
+  assert.equal(buffers,sfxBufferStart+1,'SFX noise shares one deterministic buffer per context');
+  assert(firstSfx.length>=3&&secondSfx.length>=2,'layered cues schedule complete groups');
   const run = audio.currentRun;
   const nextAt = run.nextAt;
   await audio.unlock();
@@ -154,9 +171,52 @@ const { GameAudio } = require('../src/game/audio.ts');
   assert.notEqual(audio.currentRun, run, 'chapter change crossfades');
   assert.ok(audio.musicVoices.size <= 32, 'music polyphony bounded');
   audio.play('jet');
-  assert.ok(audio.sfxVoices.size > 0);
+  assert.ok(audio.sfxGroups.size > 0);
+  const initialGroup=[...audio.sfxGroups][0];
+  assert.equal(initialGroup.voices.length,soundRecipe('jet').parts.length,'whole Jet group admitted');
+  audio.play('jet');
+  assert.equal(audio.sfxGroups.size,1,'per-cue cooldown suppresses repeated hits');
   audio.stopTransientSounds();
-  assert.equal(audio.sfxVoices.size, 0);
+  for(let i=0;i<24;i++)audio.play('ui');
+  assert.equal(audio.voices,24,'low priority cues fill but do not exceed cap');
+  audio.play('flywheel');
+  assert.equal(audio.sfxGroups.size,25-soundRecipe('flywheel').parts.length,'high priority group evicts only enough whole low priority groups');
+  assert([...audio.sfxGroups].some(group=>group.voices.length===soundRecipe('flywheel').parts.length),'Flywheel admitted as a whole group');
+  assert(audio.voices<=24,'SFX voice cap respected');
+  const activeCount=()=>[...audio.sfxGroups].reduce((sum,group)=>sum+group.active.size,0);
+  audio.stopTransientSounds();
+  audio.play('swap');
+  const partial=[...audio.sfxGroups][0];
+  partial.voices[0].source.onended();
+  partial.voices[1].source.onended();
+  assert.equal(partial.active.size,1,'natural ends decrement the live voice count');
+  for(let i=0;i<23;i++)audio.play('ui');
+  assert.equal(activeCount(),24);
+  audio.play('prism');
+  assert(!audio.sfxGroups.has(partial),'older partly ended group can be evicted');
+  assert.equal(audio.voices,activeCount(),'eviction subtracts only remaining voices');
+  assert.equal(activeCount(),24,'priority admission keeps the physical source cap');
+  for(const voice of partial.voices)voice.source.onended();
+  assert.equal(audio.voices,activeCount(),'late and double end callbacks cannot undercount');
+  const nextLow=[...audio.sfxGroups].find(group=>group.priority===1);
+  nextLow.voices[0].source.onended();
+  audio.play('ui');
+  assert.equal(audio.voices,activeCount(),'further admission follows the actual live count');
+  assert(activeCount()<=24);
+  audio.stopTransientSounds();
+  for(let i=0;i<3;i++){audio.context.currentTime+=.1;audio.play('cascade');}
+  for(let i=0;i<12;i++)audio.play('ui');
+  const medium=[...audio.sfxGroups].filter(group=>group.priority===2);
+  assert.equal(activeCount(),24);
+  audio.play('prism');
+  assert(medium.every(group=>audio.sfxGroups.has(group)),'highest eligible priority survives while lower priority groups are available');
+  assert.equal(audio.voices,activeCount());
+  assert(activeCount()<=24);
+  audio.setSfxTuning({roomMix:10,cueGain:10});
+  assert.equal(audio.roomMix,.35);assert.equal(audio.cueGain,1.5);
+  audio.stopTransientSounds();
+  assert.equal(audio.sfxGroups.size, 0);
+  assert(initialGroup.voices.every(voice=>voice.source.stopped),'stopping transient sounds cancels scheduled tails');
   assert.ok(audio.scheduler, 'stopping SFX does not stop the music');
   audio.setScene('gatehouse', 'auto', true);
   assert.equal(audio.scheduler, undefined, 'film stops music scheduling');
@@ -177,6 +237,6 @@ const { GameAudio } = require('../src/game/audio.ts');
   assert.equal(audio.scheduler, undefined);
   assert.equal(listeners.size, 0);
   assert.equal(audio.musicVoices.size, 0);
-  assert.equal(audio.sfxVoices.size, 0);
+  assert.equal(audio.sfxGroups.size, 0);
   console.log('Audio unlock, scene, lifecycle, and preference checks passed.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

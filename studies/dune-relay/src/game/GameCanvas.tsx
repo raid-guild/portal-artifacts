@@ -1745,7 +1745,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
           flight.destroy();
           if (!this.introActive) { ring.destroy(); return; }
           destination.setAlpha(1);
-          props.audio?.play("land");
+          props.audio?.play("grantLand");
           await Promise.all([
             this.introTween(destination, { scaleX: 1.13, scaleY: 1.13, yoyo: true, duration: 75 }),
             this.introTween(ring, { scale: 1.6, alpha: 0, duration: 150 }),
@@ -1911,6 +1911,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       const spread = step.spread ?? [];
       const sources = this.displayWet?.flatMap((row, r) => row.flatMap((value, c) => value ? [{ row: r, col: c }] : [])) ?? [];
       if (!spread.length) { this.paintCondensation(step.wet); return; }
+      props.audio?.play("condensation", Math.min(8, spread.length));
       this.setMessage(`${this.collectorTotal - (step.goals.condensation ?? 0)} / ${this.collectorTotal} nets wet`);
       if (isPlaytestMode(window.location.search)) this.game.canvas.dataset.condensationWet = String(this.collectorTotal - (step.goals.condensation ?? 0));
       if (!props.reducedMotion) await Promise.all(spread.slice(0, 12).map(async cell => {
@@ -2029,7 +2030,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       const old = this.crustPieces.get(k);
       if (!old) return;
       const p = this.center(hit.cell);
-      props.audio?.play("salt");
+      props.audio?.play(hit.hp === 0 ? "saltBreak" : "salt");
       const dust = this.add.circle(p.x, p.y, 13, 0xffe8bb, 0.7).setDepth(8);
       void this.tween(dust, { scale: 2.7, alpha: 0, duration: props.reducedMotion ? 50 : 270 }).then(() => dust.destroy());
       if (hit.hp === 0) {
@@ -2181,13 +2182,13 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         if (!this.sceneAlive || this.revealSkipped) return;
         const center = this.center(effect.cell);
         if (effect.power === "flywheel") {
-          props.audio?.play("flywheel");
           const gear = this.add.image(center.x, center.y, prepareSmallTexture(this, "flywheel", "flywheel-small", 128)).setDisplaySize(50, 50).setDepth(24);
           const ring = this.add.graphics().setDepth(22);
           const cells = effect.targets;
           for (const cell of cells) { const p = this.center(cell); ring.lineStyle(2, 0xffd38b, 0.8).strokeRoundedRect(p.x - 24, p.y - 24, 48, 48, 7); }
           if (!props.reducedMotion) await this.tween(gear, { angle: 360, scaleX: gear.scaleX * 1.4, scaleY: gear.scaleY * 1.4, duration: 340 / speed, ease: "Cubic.easeIn" });
           if (this.revealSkipped) { ring.destroy(); gear.destroy(); return; }
+          props.audio?.play("flywheel");
           for (const cell of cells.filter((_, index) => index % 2 === 0)) {
             const p = this.center(cell); const dust = this.add.circle(p.x, p.y, 4, 0xffd49a).setDepth(23);
             void this.tween(dust, { x: p.x + (cell.col - effect.cell.col) * 9, y: p.y + (cell.row - effect.cell.row) * 9, alpha: 0, scale: 2, duration: props.reducedMotion ? 50 : 260 / speed }).then(() => dust.destroy());
@@ -2227,7 +2228,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
           await Promise.all(event.hits.map(async hit => {
             if (jet && !props.reducedMotion) await this.wait(beamTravelDelay(jet.cell, jet.direction, hit.cell, speed));
             const p = this.center(hit.cell);
-            props.audio?.play("seedpod");
+            props.audio?.play(hit.hp === 0 ? "seedpodOpen" : "seedpod");
             const piece = this.pieces.get(hit.id);
             if (hit.hp === 1 && piece?.kind === "seedpod") {
               const image = piece.graphic.list[0] as Phaser.GameObjects.Image;
@@ -2384,6 +2385,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         if (!this.sceneAlive) return;
         await this.syncTiles(step.board, 0, step.kind);
         if (!this.sceneAlive) return;
+        props.audio?.play("grantLand");
         for (const cell of step.cells) {
           const p = this.center(cell); const halo = this.add.circle(p.x, p.y, 25).setStrokeStyle(4, 0xffef9b);
           void this.tween(halo, { alpha: 0, scale: 1.7, duration: short ? 100 : 420 }).then(() => halo.destroy());
@@ -2395,6 +2397,16 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         return;
       }
       if (step.kind === "clear") {
+        // A match can turn an existing normal tile into a power. Other steps
+        // (Prism conversion, companion grants, boosters and refill) are excluded.
+        const oldTiles = new Map(this.displayBoard.flat().filter((tile): tile is NonNullable<typeof tile> => Boolean(tile)).map(tile => [tile.id, tile]));
+        const created = new Set<"createJet" | "createFlywheel" | "createPrism">();
+        for (const tile of step.board.flat()) {
+          if (!tile || !isSpecial(tile)) continue;
+          const old = oldTiles.get(tile.id);
+          if (!old || isSpecial(old)) continue;
+          created.add(tile.jet ? "createJet" : tile.power === "flywheel" ? "createFlywheel" : "createPrism");
+        }
         const cross = step.jets.some((jet, index) => step.jets.slice(index + 1).some(other =>
           jet.cell.row === other.cell.row && jet.cell.col === other.cell.col && jet.direction !== other.direction));
         if (cross) this.setMessage("Jet combo! Row + column blast");
@@ -2408,6 +2420,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         if (tier > this.celebratedTier) { this.celebratedTier=tier; props.audio?.play("cascade",tier); }
         if (isPlaytestMode(window.location.search)) { this.game.canvas.dataset.flairTier=String(tier); this.game.canvas.dataset.flairParticles=String(this.flair?.liveCount??0); this.game.canvas.dataset.flairWaves=String(this.clearStreak); this.game.canvas.dataset.flairStrength=String(cascadeVisualStrength(this.clearStreak,this.comboTurn && this.clearStreak===1)); this.game.canvas.dataset.flairGlows=String(this.flair?.glowCount??0); }
         if (showCascadeWord(this.clearStreak)) this.showChainCallout();
+        for (const cue of created) props.audio?.play(cue);
         await Promise.all([this.syncTiles(step.board, short ? 70 : 180, step.kind), this.showCollections(step)]);
         if (!this.sceneAlive) return;
         const chargeCells = step.cells.filter(cell => this.displayBoard[cell.row][cell.col]?.kind === this.puzzle.chargeSymbol && !isSpecial(this.displayBoard[cell.row][cell.col])).slice(0, 8);
@@ -2425,12 +2438,13 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       if(step.kind==='bomb') {
         const point=this.center(step.cells[0]);
         const flash=this.add.circle(point.x,point.y,6,0xffe7a4,0.95).setDepth(40).setStrokeStyle(3,0xffffff);
-        props.audio?.play('clear',1);
+        props.audio?.play('bomb');
         await this.tween(flash,{alpha:0,scale:7,duration:props.reducedMotion?50:260,ease:'Cubic.easeOut'});
         flash.destroy();
         return;
       }
       if (step.kind === "shuffle") {
+        props.audio?.play("shuffle");
         this.setMessage("Refreshing the board…");
         const survivingPowers = new Set(this.displayBoard.flat().filter(tile => isSpecial(tile) || (tile?.kind === "seedpod" || tile?.kind === "crate")).map(tile => tile!.id));
         const emptyBoard: Board = step.board.map(row => row.map(tile => tile && survivingPowers.has(tile.id) ? tile : null));
@@ -2498,7 +2512,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       this.clearStreak = 0;
       this.celebratedTier = 0;
       this.comboTurn = Object.values(turn.stats.combinations).some(count => count > 0);
-      props.audio?.play("swap");
+      if (action?.kind !== "tileBomb") props.audio?.play(action?.kind === "freeSwap" ? "freeSwap" : "swap");
       if (this.keeperPortrait && !props.reducedMotion) {
         this.tweens.killTweensOf(this.keeperPortrait);
         this.keeperPortrait.setY(this.portraitY).setAngle(0);
