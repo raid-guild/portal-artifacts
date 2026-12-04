@@ -6,12 +6,22 @@ const { spawnSync } = require('node:child_process');
 const ts = require('typescript');
 const { chromium } = require('playwright');
 
-const defaultOut = path.resolve(__dirname, '../../../../../exports/dune-relay-music-faster-2026-11-22');
+const defaultOut = path.resolve(__dirname, '../../../../../exports/dune-relay-chapter-rhythms');
 const outArg = process.argv.indexOf('--out');
 if (outArg >= 0 && !process.argv[outArg + 1]) throw new Error('--out requires a directory');
 const out = path.resolve(outArg >= 0 ? process.argv[outArg + 1] || '' : defaultOut);
 if (!out || out === path.parse(out).root) throw new Error('Specify an export directory with --out');
-const source = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../src/game/music.ts'), 'utf8'), {
+const sourceArg = process.argv.indexOf('--source');
+if (sourceArg >= 0 && !process.argv[sourceArg + 1]) throw new Error('--source requires a TypeScript file');
+const sourceFile = path.resolve(sourceArg >= 0 ? process.argv[sourceArg + 1] : path.join(__dirname, '../src/game/music.ts'));
+const trackArg = process.argv.indexOf('--track');
+if (trackArg >= 0 && !process.argv[trackArg + 1]) throw new Error('--track requires an ID');
+const requestedTrack = trackArg >= 0 ? process.argv[trackArg + 1] : undefined;
+const stemArg = process.argv.indexOf('--stem');
+if (stemArg >= 0 && !process.argv[stemArg + 1]) throw new Error('--stem requires full or drums');
+const stem = stemArg >= 0 ? process.argv[stemArg + 1] : 'full';
+if (stem !== 'full' && stem !== 'drums') throw new Error('--stem must be full or drums');
+const source = ts.transpileModule(fs.readFileSync(sourceFile, 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText;
 const tracks = [
@@ -21,17 +31,21 @@ const tracks = [
   { id: 'farmland', chapter: 4, title: 'Seeds After Rain' },
   { id: 'town', chapter: 5, title: 'Lanterns at the Market' },
   { id: 'castle', chapter: 6, title: 'The Ledger at Dusk' },
+  { id: 'river', chapter: 7, title: 'Morning on the Current' },
+  { id: 'collection', chapter: 8, title: 'Dew Above the Dunes' },
 ];
+const selectedTracks = requestedTrack ? tracks.filter(track => track.id === requestedTrack) : tracks;
+if (!selectedTracks.length) throw new Error(`Unknown track ${requestedTrack}`);
 function command(name, args, cwd) {
   const result = spawnSync(name, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   if (result.status !== 0) throw new Error(`${name} failed: ${result.stderr || result.stdout}`);
 }
 
 async function render(page, id) {
-  return page.evaluate(async ({ compiled, id }) => {
+  return page.evaluate(async ({ compiled, id, stem }) => {
     const exports = {};
     new Function('exports', compiled)(exports);
-    const { arrangements, MUSIC_STEPS_PER_CYCLE, notesForMusicStep, scheduleMusicVoice } = exports;
+    const { arrangements, MUSIC_STEPS_PER_CYCLE, notesForMusicStep, scheduleMusicVoice, percussionForMusicStep, scheduleMusicPercussion } = exports;
     const sampleRate = 44100;
     const eighth = 30 / arrangements[id].bpm;
     const cycleSeconds = MUSIC_STEPS_PER_CYCLE * eighth;
@@ -39,18 +53,24 @@ async function render(page, id) {
     const events = [];
     for (let step = 0; step < MUSIC_STEPS_PER_CYCLE; step++) {
       const at = step * eighth;
-      for (const note of notesForMusicStep(id, step)) {
+      if (stem === 'full') for (const note of notesForMusicStep(id, step)) {
         events.push({ at, note });
         lastVoiceEnd = Math.max(lastVoiceEnd, at + note.duration + 0.02);
       }
+      for (const hit of percussionForMusicStep?.(id, step) ?? []) {
+        events.push({ at, hit });
+        lastVoiceEnd = Math.max(lastVoiceEnd, at + hit.duration + 0.02);
+      }
     }
+    if (!events.length) throw new Error('Selected score has no events for this stem');
     const duration = Math.max(cycleSeconds, lastVoiceEnd) + 0.25;
     const context = new OfflineAudioContext(2, Math.ceil(duration * sampleRate), sampleRate);
     const master = context.createGain();
     master.gain.setValueAtTime(0, 0);
     master.gain.linearRampToValueAtTime(1, 0.35);
     master.connect(context.destination);
-    for (const event of events) scheduleMusicVoice(context, master, event.note, event.at);
+    for (const event of events) if (event.note) scheduleMusicVoice(context, master, event.note, event.at);
+    else scheduleMusicPercussion(context, master, event.hit, event.at);
     const buffer = await context.startRendering();
     const left = buffer.getChannelData(0);
     const right = buffer.getChannelData(1);
@@ -73,8 +93,10 @@ async function render(page, id) {
     }
     const chunks = [];
     for (let i = 0; i < bytes.length; i += 32768) chunks.push(String.fromCharCode(...bytes.subarray(i, i + 32768)));
-    return { wav: btoa(chunks.join('')), bpm: arrangements[id].bpm, duration, cycleSeconds, sourcePeak: peak, exportGain: scale, noteCount: events.length };
-  }, { compiled: source, id });
+    const noteCount = events.filter(event => Boolean(event.note)).length;
+    const percussionEvents = events.length - noteCount;
+    return { wav: btoa(chunks.join('')), bpm: arrangements[id].bpm, duration, cycleSeconds, sourcePeak: peak, exportGain: scale, noteCount, percussionEvents, totalEvents: events.length };
+  }, { compiled: source, id, stem });
 }
 
 (async () => {
@@ -82,24 +104,24 @@ async function render(page, id) {
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   const page = await browser.newPage();
   const manifest = { format: 'Dune Relay chapter music listening exports', sampleRate: 44100, channels: 2,
-    note: 'One full 16-bar score cycle per chapter. Export-only normalization to -2.5 dBFS PCM peak; game playback levels are unchanged. Music only, no effects or ambience.', tracks: [] };
+    note: 'One full 16-bar score cycle per chapter. Export-only normalization to -2.5 dBFS PCM peak; game playback levels are unchanged. Music only, no effects or ambience.', source: sourceFile, stem, tracks: [] };
   try {
-    for (const track of tracks) {
+    for (const track of selectedTracks) {
       console.log(`Rendering chapter ${track.chapter}: ${track.title}`);
       const result = await render(page, track.id);
-      const stem = `${track.chapter}-${track.id}`;
-      const wav = path.join(out, `${stem}.wav`);
-      const mp3 = path.join(out, `${stem}.mp3`);
+      const fileStem = `${track.chapter}-${track.id}${stem === 'drums' ? '-drums' : ''}`;
+      const wav = path.join(out, `${fileStem}.wav`);
+      const mp3 = path.join(out, `${fileStem}.mp3`);
       fs.writeFileSync(wav, Buffer.from(result.wav, 'base64'));
       command('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', wav, '-codec:a', 'libmp3lame', '-b:a', '192k', mp3]);
       fs.unlinkSync(wav);
       manifest.tracks.push({ chapter: track.chapter, levels: `${track.chapter}.1–${track.chapter}.10`, title: track.title, id: track.id, bpm: result.bpm,
         file: path.basename(mp3), durationSeconds: Math.round(result.duration * 1000) / 1000,
-        cycleSeconds: Math.round(result.cycleSeconds * 1000) / 1000, notes: result.noteCount,
+        cycleSeconds: Math.round(result.cycleSeconds * 1000) / 1000, notes: result.noteCount, percussionEvents: result.percussionEvents, totalEvents: result.totalEvents,
         exportGain: Math.round(result.exportGain * 1000) / 1000 });
     }
   } finally { await browser.close(); }
   fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   command('python3', ['-m', 'zipfile', '-c', 'dune-relay-chapter-music.zip', ...manifest.tracks.map(track => track.file), 'manifest.json'], out);
-  console.log(`Wrote six MP3s, manifest, and ZIP to ${out}`);
+  console.log(`Wrote ${selectedTracks.length} MP3(s), manifest, and ZIP to ${out}`);
 })().catch(error => { console.error(error); process.exitCode = 1; });

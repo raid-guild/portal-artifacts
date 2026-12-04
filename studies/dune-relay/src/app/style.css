@@ -349,7 +349,7 @@ button { font: inherit; cursor: pointer; }
 /* Scripted mechanic lessons are DOM overlays; they never touch the live board. */
 .tutorial-scrim { z-index: 20; background: rgba(4, 24, 33, .88); backdrop-filter: blur(3px); }
 .tutorial-card { width: min(850px, 94%); max-height: 94%; display: flex; flex-direction: column; gap: clamp(5px, 1.3cqh, 10px); padding: clamp(10px, 2.6cqh, 22px); border: 3px solid #e0bd82; border-radius: 15px; background: #173c46; color: #fff0cf; box-shadow: 0 15px 60px #001c25; overflow: auto; }
-.tutorial-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.tutorial-header { position:sticky; z-index:7; top:0; display: flex; justify-content: space-between; align-items: center; gap: 10px; background:#173c46; }
 .tutorial-speaker { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .tutorial-speaker img { width: clamp(42px, 9cqh, 72px); height: clamp(42px, 9cqh, 72px); object-fit: cover; border: 2px solid #e0bd82; border-radius: 50%; flex: none; }
 .tutorial-speaker .speaker { font-size: clamp(10px, 2cqh, 17px); }
@@ -357,6 +357,9 @@ button { font: inherit; cursor: pointer; }
 .tutorial-demo-label { flex: none; color: #8de8d8; font: 800 clamp(10px, 2cqh, 16px) 'Barlow Condensed',Arial,sans-serif; letter-spacing: .1em; text-align: right; }
 .tutorial-content { min-height: 0; display: flex; align-items: center; justify-content: center; gap: clamp(12px, 3cqw, 36px); }
 .tutorial-card[data-tutorial="wrapCurrent"] .tutorial-content { column-gap: clamp(44px, 6cqw, 62px); }
+.tutorial-card[data-paused="true"] *, .tutorial-card[data-paused="true"] *::before, .tutorial-card[data-paused="true"] *::after { animation-play-state: paused !important; }
+.tutorial-header-actions { display: flex; align-items: center; gap: 8px; }
+.tutorial-actions { flex-wrap: wrap; }
 .tutorial-board { position: relative; width: min(43cqh, 42cqw); height: min(43cqh, 42cqw); min-width: 170px; min-height: 170px; display: grid; grid-template-columns: repeat(5,1fr); grid-template-rows: repeat(5,1fr); gap: 2px; padding: 4px; border: 2px solid #d9b984; border-radius: 10px; background: #082d39; box-shadow: 0 0 25px #071e27; flex: none; }
 .tutorial-cell { position: relative; min-width: 0; min-height: 0; border-radius: 5px; background: #2e5a65; display: grid; place-items: center; opacity: .64; }
 .tutorial-cell.is-hot { opacity: 1; box-shadow: inset 0 0 0 2px #ffe2a5, 0 0 9px #eeba63; z-index: 1; }
@@ -500,3 +503,20 @@ button { font: inherit; cursor: pointer; }
 .tutorial-cell.is-collector::after { content:""; position:absolute; inset:4px; border:2px dotted #c6e0d1; border-radius:6px; pointer-events:none; }
 .tutorial-cell.is-wet { background:linear-gradient(145deg,#85c6d9,#438da6); box-shadow:inset 0 0 12px #e1ffffcc,0 0 7px #b3edf3; }
 .tutorial-cell.is-wet::after { inset:3px; border:2px solid #d9faff; border-radius:11px 7px 12px 8px; background:radial-gradient(circle at 12% 16%,#f4ffff 0 2px,transparent 3px),radial-gradient(circle at 82% 77%,#e9ffff 0 2px,transparent 3px),radial-gradient(circle at 70% 14%,#e9ffff 0 1px,transparent 2px); box-shadow:inset 0 0 0 2px #8ddde699,0 0 7px #ddffff; }
+
+/* Keep a recognizable exit in reach while long menus scroll. */
+.modal-close { display:grid; place-items:center; flex:none; width:44px; height:44px; min-width:44px; min-height:44px; padding:0; border:2px solid #e0bd82; border-radius:11px; background:#255663; color:#ffe0a0; box-shadow:0 2px 0 #092934; cursor:pointer; }
+.modal-close:hover:not(:disabled) { background:#37717a; }
+.modal-close:focus-visible { outline:3px solid #8de8d8; outline-offset:3px; }
+.modal-close:disabled { opacity:.5; cursor:not-allowed; }
+.modal-sticky-header { position:sticky; z-index:5; top:0; display:flex; align-items:center; justify-content:space-between; gap:10px; flex:none; min-height:44px; background:#173c46; }
+.settings-card { width:min(560px,calc(100% - 24px)); max-height:calc(100% - 28px); overflow:hidden; gap:0; padding:clamp(10px,2.5cqh,22px); }
+.settings-scroll { display:flex; flex-direction:column; align-items:stretch; gap:9px; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; padding:8px 3px 2px; }
+.tutorial-library { display:flex; flex-direction:column; overflow:hidden; }
+.tutorial-library-list.modal-scroll-body { min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+.party-card { display:flex; flex-direction:column; overflow:hidden; }
+.party-list.modal-scroll-body { min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+.tool-lesson-header,.tool-gift-header,.reward-inbox header,.reward-gift header { display:grid; grid-template-columns:minmax(0,1fr) 44px; align-items:center; column-gap:8px; }
+.tool-lesson-header h2,.tool-gift-header h2,.reward-inbox header h2,.reward-gift header h2 { grid-column:1/-1; }
+.install-card { display:flex; flex-direction:column; }
+.install-card .modal-sticky-header { margin-bottom:8px; }

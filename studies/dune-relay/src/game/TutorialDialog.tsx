@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { assetUrl } from "./assetUrl";
 import { COMPANIONS } from "./chapters";
+import { ModalCloseButton } from "./ModalCloseButton";
 import type { Tutorial, TutorialId } from "./tutorials";
 
 type Cell = "W" | "L" | "G" | "H" | "V" | "F" | "R" | "S" | "S2" | "P" | "PC" | "C" | ".";
@@ -87,8 +88,9 @@ function boardFor(id: TutorialId, step: number): { board: Cell[][]; hot: number[
   return {board:b,hot,beam,arrow,fall};
 }
 export function TutorialDialog({tutorial,mode,reducedMotion,onSkip,onContinue,onBack}: {tutorial:Tutorial;mode:"intro"|"replay";reducedMotion:boolean;onSkip:()=>void;onContinue:()=>void;onBack:()=>void}) {
-  const [step,setStep]=useState(0),[finished,setFinished]=useState(false);
-  const [run,setRun]=useState(0),[hidden,setHidden]=useState(false);
+  const [step,setStep]=useState(0);
+  const [run,setRun]=useState(0),[hidden,setHidden]=useState(false),[paused,setPaused]=useState(false);
+  const [readRun,setReadRun]=useState(0);
   const firstButton=useRef<HTMLButtonElement>(null);
   const opener=useRef<HTMLElement|null>(null);
   useEffect(()=>{
@@ -101,17 +103,19 @@ export function TutorialDialog({tutorial,mode,reducedMotion,onSkip,onContinue,on
       });
     };
   },[tutorial.id,mode]);
-  useEffect(()=>{setStep(0);setFinished(false);},[tutorial.id,run]);
+  useEffect(()=>{setStep(0);setPaused(false);setReadRun(value=>value+1);},[tutorial.id,run]);
   useEffect(()=>{
     const visibility=()=>setHidden(document.hidden);visibility();
     document.addEventListener("visibilitychange",visibility);
     return ()=>document.removeEventListener("visibilitychange",visibility);
   },[]);
   useEffect(()=>{
-    if(hidden || finished) return;
-    const timer=window.setTimeout(()=>{if(step<tutorial.stages.length-1)setStep(step+1);else setFinished(true);},step===tutorial.stages.length-1?900:reducedMotion?1450:tutorial.stages.length===5?1450:1850);
+    if(hidden || paused || step===tutorial.stages.length-1) return;
+    const copy=`${tutorial.stages[step]} ${step===0?tutorial.summary:""}`;
+    const wordCount=copy.trim().split(/\s+/).length;
+    const timer=window.setTimeout(()=>setStep(value=>Math.min(value+1,tutorial.stages.length-1)),Math.max(4500,1800+wordCount*320));
     return ()=>clearTimeout(timer);
-  },[hidden,finished,step,run,reducedMotion,tutorial.stages.length]);
+  },[hidden,paused,step,readRun,tutorial]);
   const scene=boardFor(tutorial.id,step);
   const routePaths=tutorial.id==="current"?[{cells:loopPath,id:1,frozen:false}]:tutorial.id==="wrapCurrent"?[{cells:wrapPath,id:1,frozen:false}]:tutorial.id==="frozenCurrent"?[{cells:frozenPath,id:1,frozen:step<2},{cells:flowingPath,id:2,frozen:false}]:[];
   const movingPaths=tutorial.id==="current"&&step===2?[loopPath]:tutorial.id==="wrapCurrent"&&step===2?[wrapPath]:tutorial.id==="frozenCurrent"&&step===1?[flowingPath]:tutorial.id==="frozenCurrent"&&step===3?[frozenPath,flowingPath]:[];
@@ -122,9 +126,10 @@ export function TutorialDialog({tutorial,mode,reducedMotion,onSkip,onContinue,on
   const motionArt=scene.fall ? tutorial.id==="crate" ? "delivery-crate.png" : "seedpod-cracked.png" : tutorial.id==="prism"&&step===2 ? "prism.png" : tutorial.id==="salt"||tutorial.id==="layeredSalt"||tutorial.id==="seedpod"&&step!==2 ? "tutorial-water.png" : scene.arrow ? art[scene.board[Math.floor(scene.arrow[0]/5)][scene.arrow[0]%5] as Exclude<Cell,".">] : null;
   const direction=scene.arrow ? scene.arrow[1]-scene.arrow[0]===1 ? "→" : scene.arrow[1]-scene.arrow[0]===-1 ? "←" : scene.arrow[1]>scene.arrow[0] ? "↓" : "↑" : "";
   const motionStyle=moving ? {"--from-c":moving[0]%5,"--from-r":Math.floor(moving[0]/5),"--to-c":moving[1]%5,"--to-r":Math.floor(moving[1]/5)} as CSSProperties : undefined;
-  return <div className="scrim tutorial-scrim" onKeyDown={event=>{if(event.key!=="Tab")return; const controls=Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not([disabled])"));if(!controls.length)return;const first=controls[0],last=controls[controls.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}}>
-    <section className="tutorial-card" role="dialog" aria-modal="true" aria-label={`${tutorial.title} lesson`} data-tutorial={tutorial.id} data-stage={step} data-finished={finished} data-hidden={hidden}>
-      <header className="tutorial-header"><div className="tutorial-speaker"><img src={tutorialSpeaker.portrait} alt=""/><div><span className="speaker">{tutorialSpeaker.name.toUpperCase()} SHOWS YOU</span><h2>{tutorial.title}</h2></div></div><span className="tutorial-demo-label">DEMO · NO MOVES USED</span></header>
+  const finalStep=step===tutorial.stages.length-1;
+  return <div className="scrim tutorial-scrim" onKeyDown={event=>{if(event.key==="Escape"){event.preventDefault();onBack();return;}if(event.key!=="Tab")return; const controls=Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not([disabled])"));if(!controls.length)return;const first=controls[0],last=controls[controls.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}}>
+    <section className="tutorial-card" role="dialog" aria-modal="true" aria-label={`${tutorial.title} lesson`} data-tutorial={tutorial.id} data-stage={step} data-finished={finalStep} data-hidden={hidden} data-paused={paused}>
+      <header className="tutorial-header"><div className="tutorial-speaker"><img src={tutorialSpeaker.portrait} alt=""/><div><span className="speaker">{tutorialSpeaker.name.toUpperCase()} SHOWS YOU</span><h2>{tutorial.title}</h2></div></div><div className="tutorial-header-actions"><span className="tutorial-demo-label">DEMO · NO MOVES USED</span><ModalCloseButton label={mode==="intro"?"Back to boosters":"Close lesson and return to lessons"} onClick={onBack}/></div></header>
       <div className="tutorial-content"><div className={`tutorial-board tutorial-beam-${scene.beam ?? "none"}`} aria-label="Scripted example board" data-motion={Boolean(moving)} data-reduced={reducedMotion} data-stage={step}>
         {scene.board.flat().map((cell,index)=><div className={`tutorial-cell ${tutorial.id==="condensation" && [6,7,8,11,12,13,16,17,18].includes(index) ? "is-collector" : ""} ${tutorial.id==="condensation" && (index===11 || step>=2 && [12,13].includes(index) || step>=4 && [6,7,8,16,17,18].includes(index)) ? "is-wet" : ""} ${scene.hot.includes(index)?"is-hot":""} ${routePaths.some(path=>path.cells.includes(index))?"is-current":""} ${riverMoving&&movingPaths.some(path=>path.includes(index))?"is-moving-route":""} ${cell==="."?"is-empty":""}`} key={index}>
           {cell!=="."&&<img src={assetUrl(`/sprites/${art[cell]}`)} alt="" draggable={false}/>}
@@ -140,7 +145,7 @@ export function TutorialDialog({tutorial,mode,reducedMotion,onSkip,onContinue,on
         {step===2&&["jet","flywheel","combo"].includes(tutorial.id)&&<div className="tutorial-activation" aria-hidden="true"/>}
         {moving&&motionArt&&<img key={`${tutorial.id}-${step}-${run}`} className={`tutorial-motion ${scene.fall?"is-fall":""}`} style={motionStyle} src={assetUrl(`/sprites/${motionArt}`)} alt="" aria-hidden="true"/>}
       </div><div className="tutorial-copy"><span className="tutorial-step">{step+1} / {tutorial.stages.length}</span><p role="status">{tutorial.stages[step]}</p><small>{tutorial.summary}</small></div></div>
-      <footer className="tutorial-actions"><button ref={firstButton} className="quiet" onClick={mode==="intro"?onSkip:onBack}>{mode==="intro"?"Skip lesson":"Back to lessons"}</button><button className="quiet" onClick={()=>{setRun(v=>v+1);}}>Watch again</button>{finished&&<button className="primary" onClick={mode==="intro"?onContinue:onBack}>{mode==="intro"?"Let's go":"Back to lessons"} <span>→</span></button>}</footer>
+      <footer className="tutorial-actions"><button ref={firstButton} className="quiet" onClick={mode==="intro"?onSkip:onBack}>{mode==="intro"?"Skip lesson":"Back to lessons"}</button><button className="quiet" onClick={()=>setRun(v=>v+1)}>Watch again</button>{!finalStep&&<><button className="quiet" aria-pressed={paused} onClick={()=>{setPaused(value=>!value);setReadRun(value=>value+1);}}>{paused?"Resume":"Pause"}</button><button className="primary" onClick={()=>setStep(value=>Math.min(value+1,tutorial.stages.length-1))}>Next <span>→</span></button></>}{finalStep&&<button className="primary" onClick={mode==="intro"?onContinue:onBack}>{mode==="intro"?"Let's go":"Back to lessons"} <span>→</span></button>}</footer>
     </section>
   </div>;
 }
