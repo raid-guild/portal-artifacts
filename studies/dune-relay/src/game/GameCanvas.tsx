@@ -1790,7 +1790,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       if (!completed && !this.introActive) return;
       if (completed && this.revealSkipped) { banner.destroy(); return; }
       props.audio?.play("banner");
-      await (completed ? this.wait(1000) : this.introWait(1300));
+      await (completed ? this.wait(1000) : this.introWait(goals.length >= 3 ? 3200 : 2600));
       if (!completed && !this.introActive) return;
       if (completed && this.revealSkipped) { banner.destroy(); return; }
       await animate(banner, props.reducedMotion ? { alpha: 0, duration: 120 } : { y: hiddenY, duration: 280, ease: "Cubic.easeIn" });

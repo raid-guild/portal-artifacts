@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { assetUrl } from "./assetUrl";
+import { ModalCloseButton } from "./ModalCloseButton";
 
 type Props = { open: boolean; ios: boolean; embedded: boolean; onClose: () => void };
 
@@ -31,6 +32,7 @@ export function InstallDialog({ open, ios, embedded, onClose }: Props) {
   const directUrl = typeof window === "undefined" ? assetUrl("/") : `${window.location.origin}${assetUrl("/")}`;
   return <div className="install-scrim" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div ref={cardRef} className="install-card" role="dialog" aria-modal="true" aria-label="Install Dune Relay">
+      <div className="modal-sticky-header"><span className="speaker">INSTALL DUNE RELAY</span><ModalCloseButton buttonRef={closeRef} label="Close install help" onClick={onClose}/></div>
       <img src={assetUrl("/icons/dune-relay-192.png")} alt="" width="72" height="72" />
       <span className="speaker">TAKE THE JOURNEY WITH YOU</span>
       <h2>Install Dune Relay</h2>
@@ -40,7 +42,7 @@ export function InstallDialog({ open, ios, embedded, onClose }: Props) {
       <p className="install-online">An internet connection is currently required. Guest saves may stay in the original browser on some phones. Sign in with Portal first if you want progress to follow you into the installed app and across devices.</p>
       <div className="install-actions">
         {embedded && <a className="primary" href={directUrl} target="_blank" rel="noopener noreferrer">Open game ↗</a>}
-        <button ref={closeRef} className="quiet" onClick={onClose}>Close</button>
+        <button className="quiet" onClick={onClose}>Close</button>
       </div>
     </div>
   </div>;

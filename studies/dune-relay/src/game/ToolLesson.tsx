@@ -2,6 +2,7 @@
 
 import { assetUrl } from "./assetUrl";
 import type { ToolKind } from "./inventory";
+import { ModalCloseButton } from "./ModalCloseButton";
 
 const water = assetUrl("/sprites/tutorial-water.png");
 const leaf = assetUrl("/sprites/tutorial-leaf.png");
@@ -14,7 +15,7 @@ export function ToolLesson({ kind, replay, reducedMotion, onDone, onBack }: {
   const bomb = kind === "tileBomb";
   const cells = [leaf, water, gear, water, leaf, gear, gear, water, leaf];
   return <div className="scrim tutorial-scrim"><div className="dialog-card tool-lesson" role="dialog" aria-modal="true" aria-label={`${bomb ? "Tile Bomb" : "Free Swap"} lesson`}>
-    <header className="tool-lesson-header"><span className="speaker">FIELD TOOLS · {bomb ? "TILE BOMB" : "FREE SWAP"}</span>
+    <header className="tool-lesson-header"><span className="speaker">FIELD TOOLS · {bomb ? "TILE BOMB" : "FREE SWAP"}</span><ModalCloseButton label="Close tool lesson" onClick={onBack}/>
       <h2>{bomb ? "Pick one tile to bust" : "Move a tile into place"}</h2></header>
     <div className="tool-lesson-body">
       <div className={`tool-lesson-demo ${bomb ? "bomb" : "swap"}${reducedMotion ? " still" : ""}`} aria-hidden="true">

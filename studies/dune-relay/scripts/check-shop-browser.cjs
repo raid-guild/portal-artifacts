@@ -63,10 +63,12 @@ async function main() {
     await map.locator('.awning-wipe').waitFor({state:'detached'});await tapPump();
     await map.getByRole('button',{name:'Back to story'}).waitFor({timeout:15000});
     await map.getByRole('button',{name:/Start level/}).click();
-    await map.getByRole('button',{name:'Back',exact:true}).click();
-    await map.getByRole('button',{name:'Back to story'}).click();
-    assert.equal(await map.locator('.dialog-card').count(),0,'briefing exits to map');
+    await map.getByRole('button',{name:'Back from starting boosters',exact:true}).click();
+    await map.locator('.awning-wipe').waitFor({state:'detached'});
+    assert.equal(await map.locator('.dialog-card').count(),0,'booster X exits directly to story');
     await tapPump();await map.getByRole('button',{name:'Back to story'}).waitFor({timeout:15000});
+    await map.getByRole('button',{name:'Close level briefing',exact:true}).click();
+    assert.equal(await map.locator('.dialog-card').count(),0,'briefing X exits to story');
     await story.close();
     console.log('Shop browser checks passed: low-balance choices, free bypass, cumulative affordability, paid charge, mobile and desktop; briefing exits and reopens.');
   } finally { await browser.close(); }
