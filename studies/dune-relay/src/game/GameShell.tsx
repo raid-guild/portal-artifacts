@@ -2411,6 +2411,7 @@ export default function GameShell() {
         {playtest ? <>
           <a className="setting" href={`${assetUrl("/soundboard/")}?playtest=1`}>Open soundboard <span aria-hidden="true">→</span></a>
           <a className="setting" href={`${assetUrl("/condensation/")}?playtest=1`}>Test Condensation <span aria-hidden="true">→</span></a>
+          <a className="setting" href={`${assetUrl("/glitch/")}?playtest=1`}>Test 9.1 · Countdown tiles <span aria-hidden="true">→</span></a>
           <button className="setting" onClick={() => setFarmlandPreview(value=>!value)}>Preview Farmland access <strong>{farmlandPreview ? "Unlocked" : "Locked"}</strong></button>
           <button className="setting" onClick={()=>{giftPreviewClaimed.current=false;setGiftError(null);setSettings(false);setOverlay('toolGift');}}>Preview Fieldkeeper gift</button>
           <button className="setting" onClick={()=>{rewardReturnOverlay.current=overlay==='start'?'start':null;rewardPreview.current=true;setSettings(false);setOverlay('gifts');}}>Preview daily and chapter gifts</button>

@@ -1,7 +1,7 @@
 export type SymbolKind = "water" | "gear" | "leaf" | "pennant" | "key";
 export type Direction = "row" | "column";
 export type Power = "flywheel" | "prism";
-export type Tile = { id: number; kind: SymbolKind | "seedpod" | "crate"; jet?: Direction; power?: Power; hp?: number };
+export type Tile = { id: number; kind: SymbolKind | "seedpod" | "crate"; jet?: Direction; power?: Power; hp?: number; glitchAlternate?: SymbolKind; glitchCountdown?: number };
 export type Board = (Tile | null)[][];
 export type BoardMask = boolean[][];
 export type CrustGrid = number[][];
@@ -22,7 +22,7 @@ export type PuzzleAction = { kind: "swap" | "freeSwap"; from: Cell; to: Cell } |
 export type CurrentEdge = "left" | "right" | "top" | "bottom";
 export type CurrentRoute = { id: string; cells: Cell[]; closure: "loop" } | { id: string; cells: Cell[]; closure: "edgeWrap"; entry: CurrentEdge; exit: CurrentEdge };
 export type CurrentMotion = { routeId: string; tileId: number; from: Cell; to: Cell; wrap?: { entry: CurrentEdge; exit: CurrentEdge } };
-export type Goals = { water: number; leaf: number; pennant?: number; key?: number; crust?: number; seedpod?: number; crate?: number; condensation?: number };
+export type Goals = { water: number; leaf: number; pennant?: number; key?: number; crust?: number; seedpod?: number; crate?: number; condensation?: number; glitch?: number };
 export type GoalKind = keyof Goals;
 import type { LevelDefinition, PlayableLevelDefinition } from "./levels";
 export type Puzzle = {
@@ -62,7 +62,7 @@ export type Turn = {
 export type TurnStats = { symbolsCleared: Partial<Record<SymbolKind, number>>; powersCreated: Record<"jet" | Power, number>; powersActivated: Record<"jet" | Power, number>; combinations: Record<string, number>; companionGrants: number; saltHits: number; saltBlocksBroken: number; seedpodHits: number; seedpodsOpened: number; cratesDelivered: number; reshuffles: number; tilesCleared: number };
 function emptyTurnStats(): TurnStats { return { symbolsCleared: {}, powersCreated: { jet: 0, flywheel: 0, prism: 0 }, powersActivated: { jet: 0, flywheel: 0, prism: 0 }, combinations: {}, companionGrants: 0, saltHits: 0, saltBlocksBroken: 0, seedpodHits: 0, seedpodsOpened: 0, cratesDelivered: 0, reshuffles: 0, tilesCleared: 0 }; }
 export type TurnStep = {
-  kind: "swap" | "bomb" | "convert" | "clear" | "fall" | "deliver" | "refill" | "keeper" | "shuffle" | "current";
+  kind: "swap" | "bomb" | "convert" | "clear" | "fall" | "deliver" | "refill" | "keeper" | "shuffle" | "current" | "glitch";
   board: Board;
   crust: CrustGrid;
   wet?: BoardMask;
@@ -70,6 +70,7 @@ export type TurnStep = {
   cells: Cell[];
   currentMotions?: CurrentMotion[];
   currentRouteIds?: string[];
+  glitchTransformed?: Cell[];
   collections?: { cell: Cell; kind: GoalKind }[];
   deliveries?: { cell: Cell; id: number }[];
   crustHits?: Cell[];
@@ -218,11 +219,11 @@ function fill(board: Board, mask: BoardMask, seed: number, nextId: number, requi
   // (and every tile ID) in place so their special behavior survives a rescue.
   for (let row = 0; row < BOARD_SIZE; row++) for (let col = 0; col < BOARD_SIZE; col++) {
     const tile = board[row][col];
-    if (!mask[row][col] || crust[row][col] || isSpecial(tile) || isPod(tile) || isCrate(tile)) continue;
+    if (!mask[row][col] || crust[row][col] || isSpecial(tile) || isPod(tile) || isCrate(tile) || tile?.glitchCountdown) continue;
     board[row][col] = { id: tile?.id ?? nextId++, kind: symbols[(row + col) % symbols.length] };
   }
   if (requireMove && !hasLegalMove(board)) {
-    const rescue = board.flat().find(tile => tile && isSymbol(tile));
+    const rescue = board.flat().find(tile => tile && isSymbol(tile) && !tile.glitchCountdown);
     if (rescue) rescue.jet = "row";
   }
   return { seed: random(seed)[0], nextId, shuffled: true };
@@ -244,7 +245,7 @@ function settle(board: Board, mask: BoardMask, crust: CrustGrid = emptyCrust()):
 }
 
 function newBoard(seed: number, nextId: number, mask: BoardMask, symbols: SymbolKind[] = kinds, crust: CrustGrid = emptyCrust(), carry?: Board): { board: Board; seed: number; nextId: number } {
-  const board: Board = Array.from({ length: BOARD_SIZE }, (_, row) => Array.from({ length: BOARD_SIZE }, (_, col) => carry?.[row][col] && (isPod(carry[row][col]) || isCrate(carry[row][col]) || isSpecial(carry[row][col])) ? { ...carry[row][col]! } : null));
+  const board: Board = Array.from({ length: BOARD_SIZE }, (_, row) => Array.from({ length: BOARD_SIZE }, (_, col) => carry?.[row][col] && (isPod(carry[row][col]) || isCrate(carry[row][col]) || isSpecial(carry[row][col]) || carry[row][col]?.glitchCountdown) ? { ...carry[row][col]! } : null));
   const result = fill(board, mask, seed, nextId, true, symbols, crust);
   return { board, ...result };
 }
@@ -382,6 +383,17 @@ export function createPuzzle(seedOrLevel: number | PlayableLevelDefinition = Dat
     }
   }
   if ((level?.seedpods?.length || level?.crates?.length) && !hasLegalMove(fresh.board)) fresh = newBoard(fresh.seed, fresh.nextId, mask, symbols, crust, fresh.board);
+  if (level?.glitches) {
+    if (level.goals.glitch !== level.glitches.length || !level.glitches.length) throw new Error("Glitch goal must match marked tiles");
+    const placed = new Set<string>();
+    for (const cell of level.glitches) {
+      const tile = playable(mask, cell) ? fresh.board[cell.row][cell.col] : null;
+      if (placed.has(key(cell)) || !tile || (tile.kind !== "water" && tile.kind !== "leaf") || isSpecial(tile) || crust[cell.row][cell.col]) throw new Error(`Invalid glitch tile at ${cell.row},${cell.col}`);
+      placed.add(key(cell));
+      tile.glitchAlternate = tile.kind === "water" ? "leaf" : "water";
+      tile.glitchCountdown = 3;
+    }
+  } else if (level?.goals.glitch) throw new Error("Glitch goal requires marked tiles");
   return { ...fresh, mask, crust, ...(current ? { current } : {}), ...(currents ? { currents } : {}), ...(condensation ? { condensation: { collectors, wet } } : {}), symbols: [...symbols], chargeSymbol: level?.chargeSymbol ?? "leaf", grantedPower: level?.grantedPower ?? "jets", grantCount: level?.grantCount ?? 2, moves: level?.moves ?? START_MOVES,
     goals: level ? { ...level.goals } : { ...TARGETS },
     keeperCharge: 0, keeperTarget: level?.keeperTarget ?? KEEPER_TARGET, keeperFired: false, grantedJetDirection: level?.grantedJetDirection, status: "playing",
@@ -539,6 +551,12 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
   // A Prism combo transforms normal tiles before detonating them. Retain their
   // original symbol for goal and Keeper credit while the tiles are special.
   const convertedOriginals = new Map<number, SymbolKind>();
+  const stabilizeGlitch = (tile: Tile | null, cell: Cell, collections: NonNullable<TurnStep["collections"]>) => {
+    if (!tile?.glitchCountdown) return;
+    delete tile.glitchCountdown;
+    delete tile.glitchAlternate;
+    if ((state.goals.glitch ?? 0) > 0) { state.goals.glitch!--; collections.push({ cell, kind: "glitch" }); }
+  };
   const record = (kind: TurnStep["kind"], cells: Cell[] = [], jets: TurnStep["jets"] = [], effects: NonNullable<TurnStep["effects"]> = [], sequence: NonNullable<TurnStep["sequence"]> = [], crustHits: Cell[] = [], crustEvents: NonNullable<TurnStep["crustEvents"]> = [], podHits: Cell[] = [], podEvents: NonNullable<TurnStep["podEvents"]> = [], collections: NonNullable<TurnStep["collections"]> = [], spread: Cell[] = []) => {
     steps.push({ kind, board: copy(board), crust: copyCrust(state.crust), cells: cells.map(cell => ({ ...cell })), crustHits: crustHits.map(cell => ({ ...cell })), crustEvents, podHits: podHits.map(cell => ({ ...cell })), podEvents, jets: jets.map(jet => ({ cell: { ...jet.cell }, direction: jet.direction })), effects, sequence,
       collections: collections.map(credit => ({ cell: { ...credit.cell }, kind: credit.kind })), ...(state.condensation ? { wet: copyMask(state.condensation.wet), spread: spread.map(cell => ({ ...cell })) } : {}), goals: { ...state.goals }, keeperCharge: state.keeperCharge });
@@ -558,6 +576,7 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
     const crustBefore = state.condensation ? copyCrust(state.crust) : undefined;
     const wasWet = (cell: Cell) => Boolean(wetBefore?.[cell.row]?.[cell.col]);
     const removal = new Map<string, Cell>();
+    const collections: NonNullable<TurnStep["collections"]> = [];
     for (const group of groups) for (const cell of group) removal.set(key(cell), cell);
     for (const cell of forced) removal.set(key(cell), cell);
     if (groups.length) for (const component of matchComponents(groups)) {
@@ -572,10 +591,12 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
       const center = line[Math.floor((line.length - 1) / 2)];
       const origin = [firstWave ? to : undefined, firstWave ? from : undefined, intersection, center, ...cells].find(cell => cell && cells.some(member => key(member) === key(cell)) && isSymbol(at(board, cell)))!;
       const tile = at(board, origin)!;
+      const previousPower = isSpecial(tile);
       if (five && state.unlocked.includes("prism")) tile.power = "prism";
       else if (cross && state.unlocked.includes("flywheel")) tile.power = "flywheel";
       else if (four) tile.jet = four[0].row === four[1].row ? "row" : "column";
       else continue;
+      if (!previousPower) stabilizeGlitch(tile, origin, collections);
       createdThisTurn.add(tile.id);
       powersCreated.push({ cell: origin, power: tile.power ?? "jet" });
       stats.powersCreated[tile.power ?? "jet"]++;
@@ -668,6 +689,7 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
         for (const hit of hits) event.wetTargets.set(key(hit), hit);
         for (const cell of hits) {
           const tile = at(board, cell)!;
+          stabilizeGlitch(tile, cell, collections);
           if (event.wetOrigin) wetPrismCopies.add(tile.id);
           convertedOriginals.set(tile.id, tile.kind as SymbolKind);
           if (partner.jet) tile.jet = partner.jet;
@@ -676,7 +698,8 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
         // This snapshot lets the rainbow rays visibly turn symbols into powers
         // before any of the copied powers fire in the following clear step.
         record("convert", hits, [], [{ cell: left.power === "prism" ? from : to, power: "prism", targets: hits, selected: target,
-          convertedTo: partner.jet ? "jet" : "flywheel" }]);
+          convertedTo: partner.jet ? "jet" : "flywheel" }], [], [], [], [], [], collections);
+        collections.length = 0;
         // Conversion is not a power hit. The copied powers each make their own event.
         for (const hit of hits) { if (!removal.has(key(hit))) removal.set(key(hit), hit); queue.push(hit); }
         fired.delete(partner.id); // The original partner joins the same chain.
@@ -725,7 +748,6 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
     const podEvents: NonNullable<TurnStep["podEvents"]> = [];
     const openedPods: Cell[] = [];
     const crustEvents: NonNullable<TurnStep["crustEvents"]> = [];
-    const collections: NonNullable<TurnStep["collections"]> = [];
     const spread: Cell[] = [];
     const freedByWetEvent = new Map<(typeof events)[number], Cell[]>();
     for (const event of events) {
@@ -790,6 +812,7 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
       if (bomb && iterations === 1 && key(cell) === key(from) && (previous.crust[from.row][from.col] > 0 || isPod(tile))) continue;
       if (tile.power === "prism" && !selectedPrisms.has(tile.id)) continue;
       if (isCrate(tile) || isPod(tile)) continue;
+      stabilizeGlitch(tile, cell, collections);
       const collected = convertedOriginals.get(tile.id) ?? (isSymbol(tile) ? tile.kind : undefined);
       stats.tilesCleared++;
       if (collected) stats.symbolsCleared[collected] = (stats.symbolsCleared[collected] ?? 0) + 1;
@@ -863,9 +886,32 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
       }
     }
   }
+  if (action.kind === "swap" && previous.goals.glitch !== undefined) {
+    const transformed: Cell[] = [];
+    for (let row = 0; row < BOARD_SIZE; row++) for (let col = 0; col < BOARD_SIZE; col++) {
+      const tile = board[row][col];
+      if (!tile?.glitchCountdown || !tile.glitchAlternate || isSpecial(tile)) continue;
+      if (tile.glitchCountdown > 1) { tile.glitchCountdown--; continue; }
+      const oldKind = tile.kind as SymbolKind;
+      tile.kind = tile.glitchAlternate;
+      tile.glitchAlternate = oldKind;
+      tile.glitchCountdown = 3;
+      transformed.push({ row, col });
+    }
+    record("glitch", transformed);
+    steps[steps.length - 1].glitchTransformed = transformed;
+    const glitchGroups = matches(board);
+    if (glitchGroups.length) {
+      resolveGroups(glitchGroups, []);
+      refill = fill(board, state.mask, state.seed, state.nextId, false, state.symbols, state.crust);
+      state.seed = refill.seed; state.nextId = refill.nextId;
+      record(refill.shuffled ? "shuffle" : "refill");
+      refillShuffled ||= refill.shuffled;
+    }
+  }
   if (state.keeperCharge >= state.keeperTarget) {
     const positions: Cell[] = [];
-    for (let row = 0; row < BOARD_SIZE; row++) for (let col = 0; col < BOARD_SIZE; col++) if (isSymbol(board[row][col])) positions.push({ row, col });
+    for (let row = 0; row < BOARD_SIZE; row++) for (let col = 0; col < BOARD_SIZE; col++) if (isSymbol(board[row][col]) && !board[row][col]?.glitchCountdown) positions.push({ row, col });
     if (positions.length >= state.grantCount) {
       for (let index = 0; index < state.grantCount; index++) {
         const [next, roll] = random(state.seed); state.seed = next;

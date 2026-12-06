@@ -26,6 +26,7 @@ export type LevelDefinition = {
   current?: Cell[];
   currents?: CurrentRoute[];
   condensation?: { collectors: Cell[]; wet: Cell[] };
+  glitches?: Cell[];
   briefing: string;
   victoryEyebrow: string;
   victoryTitle: string;

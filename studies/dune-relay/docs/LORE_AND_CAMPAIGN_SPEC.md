@@ -206,7 +206,7 @@ Only marked tiles glitch. For the first experiment, use reeds and water: a marke
 - Refills contain ordinary tiles. The player can gradually clean up the board; reshuffles must preserve surviving marks and their progress.
 - A successful move-consuming action ticks the countdown once, after its normal clears and cascades. Invalid swaps, Tile Bombs, and Free Swaps do not tick it.
 - A transformation can form a match and cause normal free cascades. Those cascades do not tick the countdown again. Resolve a final-move transformation before deciding whether the player has won or run out of moves.
-- Begin with one standalone **9.1** playtest level, a simple board, a small marked set, and a standard goal to clear those glitches. Further chapter levels follow only after testing the rule.
+- Begin with one standalone **9.1** playtest level, a simple board, a small marked set, and a standard goal to clear those glitches. Further chapter levels follow only after testing the rule. The [authored experiment](../src/game/experiments/glitch.ts) and [playtest page](../src/app/glitch/page.tsx) are separate from campaign progression and unlocks.
 
 #### Chapter 10 — work with the shifting network
 
