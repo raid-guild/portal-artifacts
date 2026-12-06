@@ -36,6 +36,12 @@ async function move(page, from, to) {
       console.log('Intro started');
       await page.locator('canvas[data-play-ready="true"]').waitFor({ timeout: 60000 });
       console.log('Board ready');
+      const canvasBounds = await page.locator('canvas').boundingBox();
+      const navBounds = await page.locator('.glitch-nav').boundingBox();
+      assert(canvasBounds && navBounds);
+      const scale = canvasBounds.height / 540;
+      const boardEdge = canvasBounds.x + canvasBounds.width / 2 + (330 - 480 - 12) * scale;
+      assert(navBounds.x + navBounds.width <= boardEdge, 'prototype controls stay left of the board and countdown badges');
       assert.equal(await page.locator('canvas').getAttribute('data-glitch-remaining'), '8');
       assert.equal(await page.locator('canvas').getAttribute('data-glitch-countdown'), '3');
       await page.screenshot({ path: `/tmp/glitch-${mobile ? 'mobile-667x375' : 'desktop'}.png` });
