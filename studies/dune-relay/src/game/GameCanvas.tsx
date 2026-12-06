@@ -62,7 +62,7 @@ export type GameEvent =
   | { type: "lose"; puzzle: Puzzle };
 
 type Props = {
-  prototype?: "condensation";
+  prototype?: "condensation" | "glitch";
   mode: "map" | "puzzle";
   region: Region;
   activeCompanion: CompanionId | null;
@@ -216,7 +216,7 @@ function prepareSmallTexture(scene: Phaser.Scene, sourceKey: string, targetKey: 
   return targetKey;
 }
 
-function drawPiece(scene: Phaser.Scene, x: number, y: number, kind: SymbolKind | "seedpod" | "crate", jet?: "row" | "column", pulseEnabled = true, power?: Power, hp?: number) {
+function drawPiece(scene: Phaser.Scene, x: number, y: number, kind: SymbolKind | "seedpod" | "crate", jet?: "row" | "column", pulseEnabled = true, power?: Power, hp?: number, glitchCountdown?: number) {
   if (kind === "crate") return scene.add.container(x, y, [scene.add.image(0, 0, prepareSmallTexture(scene, "deliveryCrate", "deliveryCrate-small", 128)).setDisplaySize(44, 44)]);
   if (kind === "seedpod") {
     const texture = hp === 1 ? "seedpodCracked" : "seedpod";
@@ -245,6 +245,13 @@ function drawPiece(scene: Phaser.Scene, x: number, y: number, kind: SymbolKind |
     });
     art.once("destroy", () => pulse.remove());
   }
+  if (glitchCountdown) {
+    const ghost = scene.add.image(2.5, -1.5, art.texture.key, art.frame.name).setDisplaySize(art.displayWidth, art.displayHeight).setTint(0xc9a0ff).setAlpha(0.22);
+    const outline = scene.add.graphics().lineStyle(2, 0xdab0ff, 0.95).strokeRoundedRect(-24, -24, 48, 48, 8);
+    const badge = scene.add.circle(17, -17, 11, 0x422a62, 0.98).setStrokeStyle(2, 0xf0d8ff);
+    const count = scene.add.text(17, -18, String(glitchCountdown), { fontFamily: "Arial, sans-serif", fontSize: "16px", fontStyle: "bold", color: "#fff8ff" }).setOrigin(0.5);
+    return scene.add.container(x, y, [ghost, art, outline, badge, count]);
+  }
   return scene.add.container(x, y, [art]);
 }
 
@@ -262,13 +269,21 @@ function drawGoalIcon(scene: Phaser.Scene, x: number, y: number, kind: GoalKind,
     paintCollectorTank(tank, collectorCoverage?.covered ?? 3, collectorCoverage?.total ?? 25);
     return tank;
   }
+  if (kind === "glitch") {
+    const icon = scene.add.graphics().setPosition(x, y);
+    icon.fillStyle(0x664c9d, 0.9).fillRoundedRect(-18, -18, 36, 36, 6);
+    icon.lineStyle(2, 0xead5ff).strokeRoundedRect(-18, -18, 36, 36, 6);
+    icon.lineStyle(3, 0xeed9ff, 0.95).lineBetween(-10, 7, 2, -8).lineBetween(2, -8, 11, 1);
+    icon.lineStyle(2, 0x9cf4e8, 0.85).lineBetween(-7, 11, 5, -4);
+    return icon;
+  }
   if (kind === "crate") return drawPiece(scene, x, y, "crate", undefined, false);
   if (kind === "seedpod") return drawPiece(scene, x, y, "seedpod", undefined, false, undefined, 2);
   if (kind === "crust") return scene.add.image(x, y, prepareSmallTexture(scene, "saltCrust", "saltCrust-small", 128)).setDisplaySize(43, 43);
   return drawPiece(scene, x, y, kind);
 }
 
-function goalName(kind: GoalKind, amount = 2): string { return kind === "condensation" ? "NETS" : kind === "leaf" ? "REEDS" : kind === "pennant" ? "PENNANTS" : kind === "key" ? "KEYS" : kind === "crust" ? "SALT" : kind === "seedpod" ? "PODS" : kind === "crate" ? amount === 1 ? "DELIVERY" : "DELIVERIES" : kind.toUpperCase(); }
+function goalName(kind: GoalKind, amount = 2): string { return kind === "condensation" ? "NETS" : kind === "glitch" ? "GLITCHES" : kind === "leaf" ? "REEDS" : kind === "pennant" ? "PENNANTS" : kind === "key" ? "KEYS" : kind === "crust" ? "SALT" : kind === "seedpod" ? "PODS" : kind === "crate" ? amount === 1 ? "DELIVERY" : "DELIVERIES" : kind.toUpperCase(); }
 function remainingGoalLabel(kind: GoalKind, goals: Goals, total = 25): string {
   const remaining=Math.max(0,goals[kind] ?? 0);
   if (kind === "condensation") return `${total - remaining} / ${total} WET`;
@@ -1321,7 +1336,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
     condensationVisual?: Phaser.GameObjects.Graphics;
     displayWet?: BoardMask;
     lastTap: { cell: Cell; time: number } | null = null;
-    pieces = new Map<number, { graphic: Phaser.GameObjects.Container; kind: SymbolKind | "seedpod" | "crate"; hp?: number; jet?: "row" | "column"; power?: Power }>();
+    pieces = new Map<number, { graphic: Phaser.GameObjects.Container; kind: SymbolKind | "seedpod" | "crate"; hp?: number; jet?: "row" | "column"; power?: Power; glitchCountdown?: number; glitchAlternate?: SymbolKind }>();
     lessonHint?: Phaser.GameObjects.Graphics;
     lessonPowerId?: number;
     lessonPowerHint?: Phaser.GameObjects.Graphics;
@@ -1394,6 +1409,12 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         this.boardRoot.add(this.condensationVisual);
         this.paintCondensation(this.puzzle.condensation.wet);
         if (isPlaytestMode(window.location.search)) this.game.canvas.dataset.condensationWet = String(this.collectorTotal - (this.puzzle.goals.condensation ?? 0));
+      }
+      if (props.prototype === "glitch" && isPlaytestMode(window.location.search)) {
+        this.game.canvas.dataset.glitchRemaining = String(this.puzzle.goals.glitch ?? 0);
+        this.game.canvas.dataset.glitchCountdown = String(this.puzzle.board.flat().find(tile => tile?.glitchCountdown)?.glitchCountdown ?? 0);
+        this.game.canvas.dataset.glitchToggles = "0";
+        this.game.canvas.dataset.glitchTurn = "0";
       }
       const routes=this.puzzle.currents ?? (this.puzzle.current ? [{id:"main",cells:this.puzzle.current,closure:"loop" as const}] : []);
       for (const [routeIndex, path] of routes.entries()) {
@@ -1689,7 +1710,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         await this.deliverStartingBoosters();
       }
       if (!this.introActive) return;
-      this.showLessonHint();
+      if (props.prototype !== "glitch") this.showLessonHint();
       if (!this.puzzle.opening) this.setMessage(this.puzzle.condensation ? "Match through a wet net to spread the silver film." : "Drag or tap adjacent symbols to swap");
       this.busy = false;
       this.game.canvas.dataset.introPhase = "ready";
@@ -2084,18 +2105,18 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         visible.add(tile.id);
         const position = this.center({ row, col });
         let item = this.pieces.get(tile.id);
-        if (item && (item.kind !== tile.kind || item.jet !== tile.jet || item.power !== tile.power || item.hp !== tile.hp)) {
+        if (item && (item.kind !== tile.kind || item.jet !== tile.jet || item.power !== tile.power || item.hp !== tile.hp || item.glitchCountdown !== tile.glitchCountdown || item.glitchAlternate !== tile.glitchAlternate)) {
           item.graphic.destroy(); this.pieces.delete(tile.id); item = undefined;
         }
         if (!item) {
-          const graphic = drawPiece(this, 0, 0, tile.kind, tile.jet, !props.reducedMotion, tile.power, tile.hp);
+          const graphic = drawPiece(this, 0, 0, tile.kind, tile.jet, !props.reducedMotion, tile.power, tile.hp, tile.glitchCountdown);
           this.boardRoot?.add(graphic);
           graphic.setDepth(5);
           let segmentTop = row;
           while (segmentTop > 0 && this.puzzle.mask[segmentTop - 1][col] && !this.displayCrust[segmentTop - 1][col]) segmentTop--;
           graphic.setPosition(position.x, kind === "refill" && duration > 0 && !props.reducedMotion ? GRID_Y + segmentTop * CELL - CELL - (stagger.get(`${row},${col}`) ?? 0) * 0.35 : position.y);
           if (kind === "refill" && duration > 0) graphic.setAlpha(0.2);
-          item = { graphic, kind: tile.kind, hp: tile.hp, jet: tile.jet, power: tile.power };
+          item = { graphic, kind: tile.kind, hp: tile.hp, jet: tile.jet, power: tile.power, glitchCountdown: tile.glitchCountdown, glitchAlternate: tile.glitchAlternate };
           this.pieces.set(tile.id, item);
         }
         if (duration > 0) {
@@ -2350,9 +2371,32 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         await this.showPowers(step.effects ?? []);
         if (!this.sceneAlive) return;
         await this.syncTiles(step.board, 0, step.kind);
+        if (step.collections?.length) await this.showCollections(step);
         await this.wait(short ? 60 : 240);
         if (!this.sceneAlive) return;
         this.displayBoard = step.board;
+        return;
+      }
+      if (step.kind === "glitch") {
+        const transformed = step.glitchTransformed ?? [];
+        const ghosts: Phaser.GameObjects.Container[] = [];
+        if (transformed.length && !short) for (const cell of transformed) {
+          const old = this.displayBoard[cell.row][cell.col];
+          if (!old) continue;
+          const pos = this.center(cell);
+          const ghost = drawPiece(this, pos.x + 5, pos.y - 3, old.kind, undefined, false, undefined, undefined, old.glitchCountdown).setAlpha(0.55).setDepth(18);
+          this.boardRoot?.add(ghost);
+          ghosts.push(ghost);
+        }
+        await this.syncTiles(step.board, short ? 30 : 140, step.kind);
+        if (ghosts.length) await Promise.all(ghosts.map(ghost => this.tween(ghost, { x: ghost.x - 8, alpha: 0, duration: 190 }).then(() => ghost.destroy())));
+        if (!this.sceneAlive) { ghosts.forEach(ghost => ghost.destroy()); return; }
+        this.displayBoard = step.board;
+        if (isPlaytestMode(window.location.search)) {
+          this.game.canvas.dataset.glitchRemaining = String(step.goals.glitch ?? 0);
+          this.game.canvas.dataset.glitchCountdown = String(step.board.flat().find(tile => tile?.glitchCountdown)?.glitchCountdown ?? 0);
+          this.game.canvas.dataset.glitchToggles = String(Number(this.game.canvas.dataset.glitchToggles ?? 0) + (transformed.length ? 1 : 0));
+        }
         return;
       }
       if (step.kind === "deliver") {
@@ -2446,7 +2490,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       if (step.kind === "shuffle") {
         props.audio?.play("shuffle");
         this.setMessage("Refreshing the board…");
-        const survivingPowers = new Set(this.displayBoard.flat().filter(tile => isSpecial(tile) || (tile?.kind === "seedpod" || tile?.kind === "crate")).map(tile => tile!.id));
+        const survivingPowers = new Set(this.displayBoard.flat().filter(tile => isSpecial(tile) || tile?.glitchCountdown || (tile?.kind === "seedpod" || tile?.kind === "crate")).map(tile => tile!.id));
         const emptyBoard: Board = step.board.map(row => row.map(tile => tile && survivingPowers.has(tile.id) ? tile : null));
         await this.syncTiles(emptyBoard, short ? 70 : 220, "clear");
         if (!this.sceneAlive) return;
@@ -2524,6 +2568,11 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       if (!this.sceneAlive) return;
       this.puzzle = turn.state;
       if (isPlaytestMode(window.location.search)) this.game.canvas.dataset.waterRemaining = String(turn.state.goals.water);
+      if (props.prototype === "glitch" && isPlaytestMode(window.location.search)) {
+        this.game.canvas.dataset.glitchRemaining = String(turn.state.goals.glitch ?? 0);
+        this.game.canvas.dataset.glitchCountdown = String(turn.state.board.flat().find(tile => tile?.glitchCountdown)?.glitchCountdown ?? 0);
+        this.game.canvas.dataset.glitchTurn = String(Number(this.game.canvas.dataset.glitchTurn ?? 0) + 1);
+      }
       const lessonPower = turn.powersCreated.find(created => created.power === props.level.lesson);
       if (lessonPower && !this.lessonPowerId) {
         const creation = turn.steps.find(step => {
@@ -2537,7 +2586,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       props.onEvent({ type: "turn", puzzle: turn.state, cleared: turn.cleared.length, keeper: turn.keeperJets.length > 0 });
       if (turn.state.status === "won") {
         this.clearChainCallout();
-        if (props.prototype === "condensation") {
+        if (props.prototype) {
           props.onEvent({ type: "victory", puzzle: turn.state });
           await this.showGoalBanner(true);
           if (this.sceneAlive) props.onEvent({ type: "win", puzzle: turn.state });

@@ -1,6 +1,6 @@
 {
   "rulesVersion": "condensation-1",
-  "contentVersion": "chapter-8-1",
+  "contentVersion": "chapter-8-2",
   "levels": [
     {
       "id": "pumpHouse",
@@ -334,7 +334,7 @@
     },
     {
       "id": "reedbankDeliveries",
-      "moves": 26,
+      "moves": 24,
       "chapter": "river"
     },
     {
@@ -344,7 +344,7 @@
     },
     {
       "id": "saltwindMooring",
-      "moves": 28,
+      "moves": 25,
       "chapter": "river"
     },
     {
@@ -359,7 +359,7 @@
     },
     {
       "id": "meshWalk",
-      "moves": 25,
+      "moves": 22,
       "chapter": "collection"
     },
     {
@@ -369,7 +369,7 @@
     },
     {
       "id": "reservoirGlass",
-      "moves": 27,
+      "moves": 24,
       "chapter": "collection"
     },
     {
@@ -394,7 +394,7 @@
     },
     {
       "id": "recirculationDeck",
-      "moves": 29,
+      "moves": 26,
       "chapter": "collection"
     },
     {

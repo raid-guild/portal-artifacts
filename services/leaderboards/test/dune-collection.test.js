@@ -15,18 +15,24 @@ const fields = { ...emptyCampaign(), oasisTransition:'ready', gatehouseReady:tru
 const step = (profile, changes) => applyCheckpoint(profile, { ...profile.campaign, ...changes });
 
 test('Chapter 8 adds ten paid levels without changing old move caps', () => {
-  assert.equal(content.contentVersion, 'chapter-8-1');
+  assert.equal(content.contentVersion, 'chapter-8-2');
   assert.equal(content.rulesVersion, 'condensation-1');
   assert.equal(RIVER_LEVEL_COUNT, 70);
   assert.equal(COLLECTION_LEVEL_COUNT, 80);
   assert.deepEqual(content.levels.slice(70).map(({id,moves,chapter})=>[id,moves,chapter]), [
-    ['firstDew',26,'collection'], ['meshWalk',25,'collection'],
-    ['pairedCollectors',27,'collection'], ['reservoirGlass',27,'collection'],
+    ['firstDew',26,'collection'], ['meshWalk',22,'collection'],
+    ['pairedCollectors',27,'collection'], ['reservoirGlass',24,'collection'],
     ['saltedFittings',28,'collection'], ['supplyGantry',28,'collection'],
     ['condensingBanks',29,'collection'], ['collectionTwinTanks',29,'collection'],
-    ['recirculationDeck',29,'collection'], ['openTheSkyRoute',30,'collection'],
+    ['recirculationDeck',26,'collection'], ['openTheSkyRoute',30,'collection'],
   ]);
-  for (const level of content.levels.slice(0,70)) assert.equal(moveCapForVersion(level,'chapter-7-7'),level.moves,level.id);
+  for (const level of content.levels.slice(0,70)) if (!['reedbankDeliveries','saltwindMooring'].includes(level.id)) assert.equal(moveCapForVersion(level,'chapter-7-7'),level.moves,level.id);
+  for (const [id,prior,current] of [['reedbankDeliveries',26,24],['saltwindMooring',28,25],['meshWalk',25,22],['reservoirGlass',27,24],['recirculationDeck',29,26]]) {
+    const level=content.levels.find(item=>item.id===id);
+    assert.equal(moveCapForVersion(level,'chapter-8-1'),prior,`${id} retains the pre-tuning cap`);
+    assert.equal(moveCapForVersion(level,'chapter-8-2'),current,`${id} uses the tuned cap`);
+  }
+  assert.equal(moveCapForVersion(content.levels[71],'unknown'),null,'unknown content cannot claim a finish');
   assert.equal(moveCapForVersion(content.levels[70],'chapter-7-7'),null);
   assert.equal(accessTierForLevel({...content.levels[70],index:70}),'campaign-pass');
   assert.deepEqual(companionAbilities.artificer,{chargeSymbol:'key',keeperTarget:11,grantedPower:'prism',grantCount:1});
