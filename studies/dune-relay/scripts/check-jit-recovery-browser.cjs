@@ -78,4 +78,57 @@ async function previousContentToolRecovery(browser,phase,version){
  assert.equal(calls,phase==='pending'?1:0,'reload does not spend the recovered tool again');
  await context.close();
 }
-(async()=>{const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||'/usr/bin/google-chrome',args:['--no-sandbox','--disable-dev-shm-usage']});try{if(process.env.DUNE_LEGACY_TOOL_ONLY){for(const version of ['chapter-7-5','chapter-7-4']){await previousContentToolRecovery(browser,'pending',version);await previousContentToolRecovery(browser,'applied',version);}console.log('Previous-content tool recovery browser checks passed.');return;}await uncertainUse(browser,true);await uncertainUse(browser,false);await uncertainUse(browser,true,true);await rejectedCached(browser,'consume');await rejectedCached(browser,'purchase');await rejectedCached(browser,'consume',true);await cachedReceiptRace(browser,'consume');await cachedReceiptRace(browser,'purchase');for(const version of ['chapter-7-5','chapter-7-4']){await previousContentToolRecovery(browser,'pending',version);await previousContentToolRecovery(browser,'applied',version);}console.log('JIT recovery browser checks passed: uncertain before/after commit, blocked input, exact retry, reload, deterministic rejection, sign-out, cross-device progress, stale receipt races, and previous-content recovery.');}finally{await browser.close();}})().catch(error=>{console.error(error);process.exitCode=1;});
+async function previousContentSecondTool(browser){
+ const version='chapter-8-1',context=await browser.newContext({viewport:{width:844,height:390},reducedMotion:'reduce'});
+ const prior={...journal('applied'),contentVersion:version};
+ let server=profile(6,1),calls=0;
+ await seed(context,{profile:server,localSave:campaign,pending:[],toolJournal:prior});
+ const page=await context.newPage();
+ await routeCloud(page,async(route,path)=>{
+  if(!path.endsWith('/tools'))return false;
+  calls++;
+  const body=route.request().postDataJSON();
+  assert.notEqual(body.requestId,prior.requestId,'second tool has a fresh request ID');
+  assert.equal(body.toolSequence,2,'second tool follows the recovered sequence');
+  server=profile(7,0);
+  await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({profile:server,toolSequence:2})});
+  return true;
+ },()=>server);
+ await page.goto(url);await ready(page);
+ await page.getByRole('button',{name:'Tile Bomb, 1 owned',exact:true}).click();
+ await tap(page,action.target);
+ await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)||'null')?.toolJournal?.toolSequence===2,cacheKey,{timeout:15000});
+ const next=await stored(page);
+ assert.equal(next.toolJournal.contentVersion,version,'a second tool keeps the restored budget version');
+ assert.equal(next.toolJournal.phase,'applied');
+ assert.equal(next.profile.inventory.tileBomb,0);
+ assert.equal(calls,1);
+ await context.close();
+}
+async function previousContentFinish(browser){
+ const version='chapter-8-1',levelId='reedbankDeliveries';
+ const context=await browser.newContext({viewport:{width:844,height:390},reducedMotion:'reduce'});
+ const local=normalizeSave({...campaign,completed:LEVEL_ORDER.slice(0,66),region:'river',townReady:true,castleReady:true,riverReady:true,activeCompanion:'keeper'});
+ const oldBoard=createPuzzle(LEVELS[levelId]);oldBoard.moves=26;
+ const won={...clone(oldBoard),moves:25,status:'won',goals:Object.fromEntries(Object.keys(oldBoard.goals).map(key=>[key,0]))};
+ const prior={...journal('applied'),levelId,contentVersion:version,before:clone(oldBoard),after:won,movesRemaining:26};
+ let server={...profile(6,0),campaign:local},finish;
+ await seed(context,{profile:server,localSave:local,pending:[],toolJournal:prior});
+ const page=await context.newPage();
+ await routeCloud(page,async(route,path)=>{
+  if(!path.endsWith('/finish'))return false;
+  finish=route.request().postDataJSON();
+  server={...server,revision:7,campaign:normalizeSave({...local,completed:LEVEL_ORDER.slice(0,67)})};
+  await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({profile:server,reward:105})});
+  return true;
+ },()=>server);
+ await page.goto(url);
+ await page.waitForFunction(()=>document.querySelector('.frame[data-mode="puzzle"]'),null,{timeout:15000});
+ await page.waitForFunction(()=>document.querySelector('.cloud-pill')?.textContent?.includes('Saved to Portal'),null,{timeout:15000});
+ assert(finish,'recovered win submits a finish operation');
+ assert.equal(finish.levelId,levelId);
+ assert.equal(finish.remainingMoves,25,'the old board can finish above the new 24-move cap');
+ assert.equal(finish.contentVersion,version,'finish uses the recovered board version');
+ await context.close();
+}
+(async()=>{const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||'/usr/bin/google-chrome',args:['--no-sandbox','--disable-dev-shm-usage']});try{if(process.env.DUNE_TUNING_ONLY){await previousContentToolRecovery(browser,'pending','chapter-8-1');await previousContentToolRecovery(browser,'applied','chapter-8-1');await previousContentSecondTool(browser);await previousContentFinish(browser);console.log('Chapter 8 old-cap recovery, second tool, and finish checks passed.');return;}if(process.env.DUNE_LEGACY_TOOL_ONLY){for(const version of ['chapter-8-1','chapter-7-5','chapter-7-4']){await previousContentToolRecovery(browser,'pending',version);await previousContentToolRecovery(browser,'applied',version);}await previousContentSecondTool(browser);await previousContentFinish(browser);console.log('Previous-content tool recovery browser checks passed.');return;}await uncertainUse(browser,true);await uncertainUse(browser,false);await uncertainUse(browser,true,true);await rejectedCached(browser,'consume');await rejectedCached(browser,'purchase');await rejectedCached(browser,'consume',true);await cachedReceiptRace(browser,'consume');await cachedReceiptRace(browser,'purchase');for(const version of ['chapter-8-1','chapter-7-5','chapter-7-4']){await previousContentToolRecovery(browser,'pending',version);await previousContentToolRecovery(browser,'applied',version);}await previousContentSecondTool(browser);await previousContentFinish(browser);console.log('JIT recovery browser checks passed: uncertain before/after commit, blocked input, exact retry, reload, deterministic rejection, sign-out, cross-device progress, stale receipt races, and previous-content recovery.');}finally{await browser.close();}})().catch(error=>{console.error(error);process.exitCode=1;});

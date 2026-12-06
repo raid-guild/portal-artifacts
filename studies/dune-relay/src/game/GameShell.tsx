@@ -34,7 +34,7 @@ import { pendingKingdomPreview } from "./kingdomPreview";
 const GameCanvas = dynamic(() => import("./GameCanvas"), { ssr: false });
 const usesSelectableCompanion = (id: LevelId) => LEVELS[id].chapter === "castle" || LEVELS[id].chapter === "river" || LEVELS[id].chapter === "collection";
 type Overlay = "start" | "keeper" | "briefing" | "shop" | "replayPicker" | "replayBriefing" | "finale" | "lost" | "film" | "handoff" | "atlas" | "kingdom" | "farmland" | "dunePass" | "party" | "quartermaster" | "castleOpen" | "skiff" | "riverOpen" | "artificer" | "collectionOpen" | "wayfinder" | "gatewright" | "fieldkeeper" | "towncrier" | "townOpen" | "companionChat" | "harvestOpen" | "routeLit" | "crossingOpen" | "demoThanks" | "cloudChoice" | "toolGift" | "toolBuy" | "gifts" | "rewardGift" | null;
-type PendingAttempt = { token: number; cloudAttemptId: string; sceneAttempt: number; level: LevelId; selected: BoosterKind[]; cost: number; puzzle: Puzzle; placements: BoosterPlacement[]; companionSnapshot: CompanionSnapshot | null; status: "prepared" | "committed" | "failed" };
+type PendingAttempt = { token: number; cloudAttemptId: string; sceneAttempt: number; level: LevelId; selected: BoosterKind[]; cost: number; puzzle: Puzzle; placements: BoosterPlacement[]; companionSnapshot: CompanionSnapshot | null; status: "prepared" | "committed" | "failed"; contentVersion?: string };
 type FullscreenAttempt = { token: number; started: number; timer: ReturnType<typeof setTimeout> };
 type FinaleReplay = { token: number; generation: number; accountId: string | null; region: Region; returnTo?: "settings" | "map" };
 type PassAccess = "allowed" | "login-required" | "pass-required" | "unavailable";
@@ -838,7 +838,7 @@ export default function GameShell() {
       if(journal?.accountId===session.accountId && cloudApi.recoverableToolJournalVersion(journal.contentVersion) && !loaded.completed.includes(journal.levelId)){
         toolJournal.current=journal;
         const restore=(snapshot:Puzzle)=>{
-          pendingAttempt.current={token:0,cloudAttemptId:journal.attemptId,sceneAttempt:attempt+1,level:journal.levelId,selected:cached?.purchase?.boosters??[],cost:0,puzzle:snapshot,placements:[],companionSnapshot:cached?.purchase?.companionSnapshot??null,status:'committed'};
+          pendingAttempt.current={token:0,cloudAttemptId:journal.attemptId,sceneAttempt:attempt+1,level:journal.levelId,selected:cached?.purchase?.boosters??[],cost:0,puzzle:snapshot,placements:[],companionSnapshot:cached?.purchase?.companionSnapshot??null,status:'committed',contentVersion:journal.contentVersion};
           setActiveLevel(journal.levelId);setPuzzle(snapshot);setMode('puzzle');setAttempt(value=>value+1);setOverlay(null);
         };
         let storedConfirmation=true;
@@ -983,7 +983,7 @@ export default function GameShell() {
     const current=cloudRef.current;
     if (current && !playtest) {
       const attemptId=pendingAttempt.current?.cloudAttemptId ?? cloudApi.newOperationId();
-      current.pending.push({kind:"finish",attemptId,levelId,remainingMoves:movesRemaining,contentVersion:cloudApi.contentVersion,campaignGeneration:current.profile.campaignGeneration??0});
+      current.pending.push({kind:"finish",attemptId,levelId,remainingMoves:movesRemaining,contentVersion:pendingAttempt.current?.level===levelId ? pendingAttempt.current.contentVersion??cloudApi.contentVersion : cloudApi.contentVersion,campaignGeneration:current.profile.campaignGeneration??0});
       cacheCloud(); void flushCloud();
     }
   }
@@ -1357,7 +1357,7 @@ export default function GameShell() {
     const bytes=new TextEncoder().encode(payload);
     const digest=await crypto.subtle.digest('SHA-256',bytes);
     const stateFingerprint=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
-    const journal:cloudApi.ToolJournal=existing?.phase==='pending' ? existing : {accountId:account.accountId,attemptId:current.cloudAttemptId,levelId:activeLevel,requestId:cloudApi.newOperationId(),expectedRevision:account.profile.revision,campaignGeneration:account.profile.campaignGeneration??0,toolSequence:(existing?.toolSequence??0)+1,kind,action,stateFingerprint,movesRemaining:before.moves,contentVersion:cloudApi.contentVersion,before,after:turn.state,phase:'pending'};
+    const journal:cloudApi.ToolJournal=existing?.phase==='pending' ? existing : {accountId:account.accountId,attemptId:current.cloudAttemptId,levelId:activeLevel,requestId:cloudApi.newOperationId(),expectedRevision:account.profile.revision,campaignGeneration:account.profile.campaignGeneration??0,toolSequence:(existing?.toolSequence??0)+1,kind,action,stateFingerprint,movesRemaining:before.moves,contentVersion:current.contentVersion??cloudApi.contentVersion,before,after:turn.state,phase:'pending'};
     toolJournal.current=journal;
     if(!cacheCloud()) {toolJournal.current=existing;setToolError('Could not save the tool action on this device.');return false;}
     setToolPending(true);
