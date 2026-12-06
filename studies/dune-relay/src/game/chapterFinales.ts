@@ -4,6 +4,8 @@ export type ChapterFinale = { source: `/${string}`; poster: `/${string}`; captio
 
 // A chapter gets a replay action when its closing film has been released.
 export const CHAPTER_FINALES: Partial<Record<Region, ChapterFinale>> = {
+  balloon: { source: "/cinematics/balloon-cloud-ascent.mp4", poster: "/cinematics/balloon-cloud-ascent-poster.webp", caption: "The landing relays agree. The airship rises toward Queen Raida's cloud domain.", label: "The airship ascends from the twin towers into the clouds" },
+  raida: { source: "/cinematics/raida-skyway-opens.mp4", poster: "/cinematics/raida-skyway-opens-poster.webp", caption: "The shared signal steadies, and the skyway opens toward Sky Point Castle.", label: "Queen Raida's skyway opens toward Sky Point Castle" },
   collection: { source: "/cinematics/collection-airship-takeoff.mp4", poster: "/cinematics/collection-airship-takeoff-poster.webp", caption: "The reservoirs are full. The airship lifts toward the twin towers.", label: "The airship takes off from the Collection Station" },
   river: { source: "/cinematics/river-upstream-journey.mp4", poster: "/cinematics/river-upstream-journey-poster.webp", caption: "The repair boat heads upstream toward the water collection station.", label: "The repair boat heads upstream along the river" },
   castle: { source: "/cinematics/castle-upstream-departure.mp4", poster: "/cinematics/castle-upstream-departure-poster.webp", caption: "The upstream route opens. The raid’s journey will continue.", label: "The boat departs Castle Island for the upstream route" },

@@ -8,7 +8,7 @@
 
 Use this as a shared reference for the kingdom journey, story, party, and introduction of mechanics. The broad direction was agreed in conversation; chapter names, characters, powers, obstacles, and level counts remain open to revision through writing and playtesting. This is not an implementation checklist or a commitment to build every proposed mechanic.
 
-The route contains sixteen chapters, including two in the sky. Ten levels per chapter would mean 160 total levels, or 80 beyond the current eighty authored levels. That is a planning scale, not a production promise. The demo teaser promises new adventures without a fixed level count.
+The route contains sixteen chapters, including two in the sky. Ten levels per chapter would mean 160 total levels, or 60 beyond the current hundred authored levels. That is a planning scale, not a production promise. The demo teaser promises new adventures without a fixed level count.
 
 ## Story foundation
 
@@ -57,7 +57,7 @@ Keep these names and routes open to story development. Chapter labels should poi
 
 ## Campaign route and progression
 
-Chapters 1–8 have authored levels. Chapter 9 begins with a single playtest prototype; Chapters 9–16 remain flexible plans. Destinations follow the agreed route; mechanics are candidates rather than a requirement to add a new rule at every stop.
+Chapters 1–10 have authored levels. The standalone 9.1 prototype remains a development experiment; Chapters 11–16 remain flexible plans. Destinations follow the agreed route; mechanics are candidates rather than a requirement to add a new rule at every stop.
 
 | Chapter | Destination | Story and reason to continue | Gameplay direction |
 | --- | --- | --- | --- |
@@ -68,7 +68,7 @@ Chapters 1–8 have authored levels. Chapter 9 begins with a single playtest pro
 | 5 | Town on the Hill | Deliver the harvest and help neighborhoods coordinate supplies and information. Meet a birdlike Bard town crier. | Falling delivery crates; every bottom edge of the playable board is an exit. Use five matching symbols initially, with four in levels 5.8–5.10 after difficulty tuning. |
 | 6 | Castle Island | Discover that reservoir records and actual deliveries disagree; meet a beetle quartermaster and organize an upstream investigation. | Introduce active raid-member selection; combine familiar mechanics, retain five symbols, and add no new obstacle. |
 | 7 | River Journey | Follow the missing water upstream aboard a repair boat. | Clearly marked currents that shift pieces after a turn. |
-| 8 | Second Oasis and Water Collection Station | Repair the collection balloons and discover why shipments stopped. Meet an Artificer-inspired companion. | Keep the existing five symbols while testing condensation on marked collector ground; defer any new matching symbol until playtests justify it. |
+| 8 | Second Oasis and Water Collection Station | Repair the collection balloons and discover why shipments stopped. Meet an Artificer-inspired companion. | Condensation on marked collector ground, using the existing five symbols; defer another matching symbol until playtests justify it. |
 | 9 | Balloon Landing Zone | Reach the twin towers, stabilize conflicting docking signals, and prepare the ascent toward Raida. | Introduce marked tiles that toggle symbols every three moves; clearing them cleans up the glitches and refills are ordinary. Retain the existing symbol pool. |
 | 10 | Queen Raida — Sky Castles Arrival | Meet the spectral AI agent who materialized to help the kingdom coordinate; reconnect its scattered reports. | Expand the countdown into a repeating change affecting a whole symbol set, including refills. Plan around the cycle rather than cleaning it up. |
 | 11 | Sky Point Castle (second sky chapter) | Raida assembles the evidence. The party chooses to investigate the mountain infrastructure. | A sky-region climax combining learned mechanics. |
@@ -78,7 +78,7 @@ Chapters 1–8 have authored levels. Chapter 9 begins with a single playtest pro
 | 15 | Lava Pool | Build a crossing through machinery that drains neighboring systems to keep itself running. | Candidate lava spread with visible warnings, bounded growth, and a clear prevention action. |
 | 16 | Moloch | Break the mechanism that keeps the kingdom working against itself. | A multi-phase finale built from learned mechanics and party contributions. |
 
-Chapter 5 has an authored ten-level implementation. Its rules, access gate, level sequence, and test priorities are in the [Chapter 5 implementation spec](CHAPTER_5_TOWN_SPEC.md). Castle Island is implemented as Chapter 6; see the [Chapter 6 implementation spec](CHAPTER_6_CASTLE_SPEC.md). River Journey is implemented as Chapter 7; see the [Chapter 7 implementation spec](CHAPTER_7_RIVER_SPEC.md). Water Collection is implemented as Chapter 8; see the [Chapter 8 implementation spec](CHAPTER_8_COLLECTION_SPEC.md).
+Chapter 5 has an authored ten-level implementation. Its rules, access gate, level sequence, and test priorities are in the [Chapter 5 implementation spec](CHAPTER_5_TOWN_SPEC.md). Castle Island is implemented as Chapter 6; see the [Chapter 6 implementation spec](CHAPTER_6_CASTLE_SPEC.md). River Journey is implemented as Chapter 7; see the [Chapter 7 implementation spec](CHAPTER_7_RIVER_SPEC.md). Water Collection is implemented as Chapter 8; see the [Chapter 8 implementation spec](CHAPTER_8_COLLECTION_SPEC.md). Balloon Landing Zone is implemented as Chapter 9; see the [Chapter 9 implementation spec](CHAPTER_9_BALLOON_SPEC.md). Queen Raida’s Domain is implemented as Chapter 10; see the [Chapter 10 implementation spec](CHAPTER_10_RAIDA_SPEC.md).
 
 The river investigation leads to the second oasis because it houses water-collection balloons. Repairing them supplies transportation to the balloon landing zone and then the sky. This makes the return toward the desert a consequence of the investigation.
 
@@ -206,7 +206,7 @@ Only marked tiles glitch. For the first experiment, use reeds and water: a marke
 - Refills contain ordinary tiles. The player can gradually clean up the board; reshuffles must preserve surviving marks and their progress.
 - A successful move-consuming action ticks the countdown once, after its normal clears and cascades. Invalid swaps, Tile Bombs, and Free Swaps do not tick it.
 - A transformation can form a match and cause normal free cascades. Those cascades do not tick the countdown again. Resolve a final-move transformation before deciding whether the player has won or run out of moves.
-- Begin with one standalone **9.1** playtest level, a simple board, a small marked set, and a standard goal to clear those glitches. Further chapter levels follow only after testing the rule. The [authored experiment](../src/game/experiments/glitch.ts) and [playtest page](../src/app/glitch/page.tsx) are separate from campaign progression and unlocks.
+- The first standalone **9.1** test established the rule with a simple board and eight marked tiles. It is now promoted into a ten-level chapter; the [original experiment](../src/game/experiments/glitch.ts) and [playtest page](../src/app/glitch/page.tsx) remain separate from campaign progression and unlocks.
 
 #### Chapter 10 — work with the shifting network
 
@@ -236,7 +236,7 @@ A possible seven-companion core party is:
 
 Queen Raida remains a major story character without needing to become a selectable companion. Other guide classes can appear as local contacts without expanding the permanent party.
 
-The Raid Party dialogue also records nonplayable contacts, beginning with Castle Island's beetle quartermaster. NPC cards remain visibly distinct from selectable members. The active-member feature begins in Chapter 6 as described above; a new chapter does not require a new playable character or a unique power mechanic.
+The Raid Party dialogue also records nonplayable contacts, beginning with Castle Island's beetle quartermaster. Skiff and Queen Raida also appear as nonplayable contacts. NPC cards remain visibly distinct from selectable members. The active-member feature begins in Chapter 6 as described above; a new chapter does not require a new playable character or a unique power mechanic.
 
 A new companion does not require a new matching symbol. Hold at five through farmland, town, castle, river, and the collection station experiment. Additional symbols remain candidates for later chapters, including the mountains, if playtesting supports them. Six or seven is the working endgame range, not a requirement to use seven if six plays better. New companions may charge from existing symbols or objectives; their exact abilities remain open.
 

@@ -54,7 +54,16 @@ const common: Record<CompanionId, CompanionLine[]> = {
   ],
 };
 
-const companionForRegion: Record<Region, CompanionId> = { oasis: "keeper", caravan: "wayfinder", gatehouse: "gatewright", farmland: "fieldkeeper", town: "towncrier", castle: "towncrier", river: "towncrier", collection: "artificer" };
+const companionForRegion: Record<Region, CompanionId> = { oasis: "keeper", caravan: "wayfinder", gatehouse: "gatewright", farmland: "fieldkeeper", town: "towncrier", castle: "towncrier", river: "towncrier", collection: "artificer", balloon: "artificer", raida: "artificer" };
+const balloonLines: CompanionLine[] = [
+  { id: "balloon-signals", kind: "observation", text: "Two tower relays are giving different answers. The marked symbols change every three moves; clear one to settle its signal." },
+  { id: "balloon-judgment", kind: "handbook", text: "Queen Raida helps preserve Guild knowledge. People still choose what to do with it.", source: handbook.prism },
+];
+const raidaLines: CompanionLine[] = [
+  { id: "raida-shared", kind: "observation", text: "The whole signal follows one three-move rhythm now. Reeds become water, then return; original water remains water." },
+  { id: "raida-agency", kind: "handbook", text: "I can keep a shared memory of the routes. The party still decides which path to take.", source: handbook.prism },
+  { id: "raida-count", kind: "tip", text: "Watch the small countdown on the changing symbols. Match what you see before the next shift." },
+];
 const skiffLines: CompanionLine[] = [
   { id: "skiff-route", kind: "observation", text: "Water is moving. My charts say someone redirected where it should arrive." },
   { id: "skiff-current", kind: "tip", text: "The marked current moves its tiles once after each move settles. Swaps and matches still work in the water." },
@@ -66,12 +75,14 @@ const symbolName = { water: "water", gear: "gears", leaf: "reeds", pennant: "pen
 
 export function eligibleCompanionLines(region: Region, pendingLevel: LevelId | null): CompanionLine[] {
   const companion = companionForRegion[region];
-  const lines = region === "river" ? skiffLines : common[companion];
+  const lines = region === "river" ? skiffLines : region === "balloon" ? balloonLines : region === "raida" ? raidaLines : common[companion];
   const candidate = pendingLevel ? LEVELS[pendingLevel] : null;
   const level = candidate && (candidate.chapter ?? "oasis") === region ? candidate : null;
   if (!level) return [...lines];
   const tips: CompanionLine[] = [];
-  const voice = region === "river" ? "skiff" : companion;
+  const voice = region === "river" ? "skiff" : region === "raida" ? "raida" : region === "balloon" ? "artificer-balloon" : companion;
+  if (level.symbolCycle) tips.push({id:`raida-cycle-${level.id}`,kind:"tip",text:"The marked reeds share a three-move countdown. Every reed refill joins the current phase."});
+  if (level.glitchCount || level.glitches?.length) tips.push({id:`artificer-glitch-${level.id}`,kind:"tip",text:"The marked symbols toggle after three moves. Clear them to settle the conflicting relays."});
   const charge = symbolName[level.chargeSymbol ?? "leaf"];
   const grant = level.grantedPower === "flywheels" ? "Flywheels" : level.grantedPower === "prism" ? "Prism" : "Jets";
   tips.push({ id: `${voice}-charge-${level.keeperTarget ?? 9}-${charge}-${grant}`, kind: "tip", text: `Clear ${level.keeperTarget ?? 9} ${charge} to call in ${level.grantCount ?? 2} ${grant}. The meter starts again after each charge.` });

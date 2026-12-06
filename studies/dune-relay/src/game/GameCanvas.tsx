@@ -50,6 +50,7 @@ export type GameEvent =
   | { type: "towncrier"; position: { x: number; y: number } }
   | { type: "fieldkeeper"; position: { x: number; y: number } }
   | { type: "artificer"; position: { x: number; y: number } }
+  | { type: "raida"; position: { x: number; y: number } }
   | { type: "skiff"; position: { x: number; y: number } }
   | { type: "quartermaster"; position: { x: number; y: number } }
   | { type: "resolvedTurn"; puzzle: Puzzle; turn: import("./core").Turn; from: Cell; to: Cell; action?:PuzzleAction }
@@ -147,7 +148,8 @@ function replayMarkers(scene: Phaser.Scene, props: Props) {
   return props.replayDestinations.map(group => {
     const destination = MAP_DESTINATIONS[group.destination];
     const number = LEVEL_ORDER.indexOf(group.levels[0]) % 10 + 1;
-    const caption = (props.region === "river" || props.region === "collection") ? `${props.region === "river" ? 7 : 8}.${number}` : group.levels.length > 1 ? `${number}–${number + group.levels.length - 1}` : String(number);
+    const chapterNumber = {river:7,collection:8,balloon:9,raida:10}[props.region as "river"|"collection"|"balloon"|"raida"];
+    const caption = chapterNumber ? `${chapterNumber}.${number}` : group.levels.length > 1 ? `${number}–${number + group.levels.length - 1}` : String(number);
     const marker = scene.add.circle(destination.marker.x,destination.marker.y,19,0x173c46,.96).setStrokeStyle(2,0xffdf9e).setDepth(12).setInteractive({useHandCursor:true});
     const text = label(scene,destination.marker.x,destination.marker.y,caption,15).setOrigin(.5).setDepth(13).setInteractive({useHandCursor:true});
     return {group,destination,marker,text};
@@ -163,7 +165,7 @@ function playerScale(props: Props): number {
 }
 function loadPlayerSheet(scene: Phaser.Scene, props: Props) {
   const sheet=playerSheet(props);
-  const localNpc={collection:"artificer",oasis:"keeper",caravan:"wayfinder",gatehouse:"gatewright",farmland:"fieldkeeper",town:"towncrier",castle:"quartermaster",river:"skiff"}[props.region];
+  const localNpc={collection:"artificer",balloon:"artificer",raida:"",oasis:"keeper",caravan:"wayfinder",gatehouse:"gatewright",farmland:"fieldkeeper",town:"towncrier",castle:"quartermaster",river:"skiff"}[props.region];
   if (sheet===localNpc) return;
   scene.load.image(sheet,assetUrl(`/sprites/${sheet}.png`));
 }
@@ -1301,6 +1303,82 @@ function makeCollectionScene(props: Props): typeof Phaser.Scene {
   };
 }
 
+function makeSkyScene(props: Props): typeof Phaser.Scene {
+  const balloon = props.region === "balloon";
+  return class SkyScene extends Phaser.Scene {
+    player = props.mapPosition ?? { x: 180, y: 438 };
+    target = { ...this.player };
+    sprite?: Phaser.GameObjects.Sprite;
+    npc?: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite;
+    keys?: Record<string, Phaser.Input.Keyboard.Key>;
+    locked = false;
+    constructor() { super(balloon ? "BalloonLanding" : "RaidaClouds"); }
+    preload() {
+      this.load.on("loaderror", () => props.onFailure("asset-load"));
+      this.load.image("sky-background", assetUrl(balloon ? "/balloon-landing-zone.webp" : "/raida-cloud-domain.webp"));
+      loadPlayerSheet(this, props);
+      if (balloon) this.load.image("artificer", assetUrl("/sprites/artificer.png"));
+      else this.load.image("raida-npc", assetUrl("/sprites/raida-npc.webp"));
+    }
+    create() {
+      registerFrames(this,playerSheet(props));
+      characterAnimation(this,playerSheet(props),"left");characterAnimation(this,playerSheet(props),"right");
+      if (balloon) registerFrames(this,"artificer");
+      this.add.image(480,270,"sky-background").setDisplaySize(WIDTH,HEIGHT);
+      const title=balloon?"BALLOON LANDING ZONE":"QUEEN RAIDA'S DOMAIN";
+      const subtitle=balloon?"THE TWIN TOWERS":"A SHARED SIGNAL";
+      const hud=[panel(this,24,88,360,70,.91),label(this,43,100,title,balloon?23:22),label(this,43,130,subtitle,13,"#9de4d4")];
+      const npcX=892,npcY=balloon?420:426;
+      this.npc=balloon?this.add.sprite(npcX,npcY,"artificer","4").setOrigin(.5,1).setScale(85/artificerFrames[4].h).setDepth(2):this.add.image(npcX,npcY,"raida-npc").setOrigin(.5,1).setDisplaySize(90,137).setDepth(2);
+      if (!balloon&&!props.reducedMotion) this.tweens.add({targets:this.npc,y:npcY-7,duration:1800,ease:"Sine.easeInOut",yoyo:true,repeat:-1});
+      const npcHit=this.add.zone(npcX,npcY-70,110,150).setInteractive({useHandCursor:true});
+      const npcLabel=label(this,npcX,balloon?295:270,balloon?"ARTIFICER":"QUEEN RAIDA",15).setOrigin(.5).setDepth(4).setInteractive({useHandCursor:true});
+      const arriving=props.nextLevel===(balloon?"signalDrift":"sharedSignal")&&!props.companionIntroduced;
+      const route=props.nextLevel&&LEVELS[props.nextLevel].chapter===props.region&&!arriving?LEVELS[props.nextLevel]:null;
+      const destination=route?MAP_DESTINATIONS[route.destination]:null;
+      let routeHit:Phaser.GameObjects.Zone|undefined,routeLabel:Phaser.GameObjects.Text|undefined;
+      if(destination&&route){
+        const ring=this.add.circle(destination.marker.x,destination.marker.y,17,0xffdd8d,.36).setStrokeStyle(2,0xffe6a2).setDepth(3);
+        if(!props.reducedMotion)this.tweens.add({targets:ring,alpha:.12,scale:1.45,duration:850,yoyo:true,repeat:-1});
+        routeHit=this.add.zone(destination.hit.x,destination.hit.y,destination.hit.width,destination.hit.height).setInteractive({useHandCursor:true});
+        routeLabel=label(this,destination.label.x,destination.label.y,`${props.region==="balloon"?"9":"10"}.${LEVEL_ORDER.indexOf(props.nextLevel!)%10+1} ${route.title}`,13).setOrigin(.5).setDepth(4).setInteractive({useHandCursor:true});
+      }
+      this.sprite=this.add.sprite(this.player.x,this.player.y,playerSheet(props),"0").setOrigin(.5,1).setScale(playerScale(props)).setDepth(5);
+      characterPosition(this.sprite,playerSheet(props),this.player.x,this.player.y);
+      const replay=replayMarkers(this,props);
+      this.input.on("pointerdown",(pointer:Phaser.Input.Pointer,targets:Phaser.GameObjects.GameObject[])=>{
+        if(props.transitioning||props.interactionBlocked||this.locked)return;
+        props.audio?.unlock();
+        const replayPoint=replay.find(point=>targets.includes(point.marker)||targets.includes(point.text));
+        if(replayPoint){this.locked=true;this.target={...replayPoint.destination.walk};this.tweens.add({targets:this.player,x:this.target.x,y:this.target.y,duration:props.reducedMotion?1:500,onComplete:()=>props.onEvent({type:"replayDestination",destination:replayPoint.group.destination,position:{...this.player}})});return;}
+        if(targets.includes(npcHit)||targets.includes(npcLabel)){this.locked=true;this.target={x:npcX-80,y:npcY};this.tweens.add({targets:this.player,x:this.target.x,y:this.target.y,duration:props.reducedMotion?1:440,onComplete:()=>props.onEvent({type:balloon?"artificer":"raida",position:{...this.player}})});return;}
+        if(destination&&(targets.includes(routeHit!)||targets.includes(routeLabel!))){this.locked=true;this.target={...destination.walk};this.tweens.add({targets:this.player,x:this.target.x,y:this.target.y,duration:props.reducedMotion?1:480,onComplete:()=>props.onEvent({type:"pump",position:{...this.player}})});return;}
+        const point=pointer.positionToCamera(this.cameras.main) as Phaser.Math.Vector2;
+        this.target={x:Phaser.Math.Clamp(point.x,50,910),y:Phaser.Math.Clamp(point.y,345,480)};
+      });
+      this.keys=this.input.keyboard?.addKeys("W,A,S,D,UP,DOWN,LEFT,RIGHT") as Record<string,Phaser.Input.Keyboard.Key>;
+      hud.push(panel(this,26,469,390,45,.84));
+      hud.push(label(this,44,480,arriving?`Talk to ${balloon?"the Artificer":"Queen Raida"} →`:route?`Walk to ${route.title} →`:balloon?"The cloud route is open ✓":"The shared signal holds ✓",14));
+      mapHud(this,hud);props.onReady();
+    }
+    update(_:number,delta:number){
+      if(!this.sprite)return;
+      if(!this.locked&&!props.transitioning&&!props.interactionBlocked){
+        const step=delta*.18,dx=Number(this.keys?.D?.isDown||this.keys?.RIGHT?.isDown)-Number(this.keys?.A?.isDown||this.keys?.LEFT?.isDown),dy=Number(this.keys?.S?.isDown||this.keys?.DOWN?.isDown)-Number(this.keys?.W?.isDown||this.keys?.UP?.isDown);
+        if(dx||dy)this.target={x:Phaser.Math.Clamp(this.player.x+dx*step,50,910),y:Phaser.Math.Clamp(this.player.y+dy*step,345,480)};
+        const distance=Math.hypot(this.target.x-this.player.x,this.target.y-this.player.y);
+        if(distance>1){this.player.x+=(this.target.x-this.player.x)/distance*Math.min(step,distance);this.player.y+=(this.target.y-this.player.y)/distance*Math.min(step,distance);}
+      }
+      const facing=this.target.x<this.player.x?"left":"right";
+      const animation=characterAnimation(this,playerSheet(props),facing);
+      if(Math.hypot(this.target.x-this.player.x,this.target.y-this.player.y)>2){if(this.sprite.anims.currentAnim?.key!==animation||!this.sprite.anims.isPlaying)this.sprite.play(animation);}else{this.sprite.stop();this.sprite.setFrame(facing==="left"?"4":"0");}
+      characterPosition(this.sprite,playerSheet(props),this.player.x,this.player.y);
+      if(!balloon&&this.npc)this.npc.setFlipX(this.player.x>(this.npc.x??714));
+      publishPlayerPosition(this,props,this.player);
+    }
+  };
+}
+
 function makePuzzleScene(props: Props): typeof Phaser.Scene {
   const goalCount = Object.values(props.level.goals).filter(count => count > 0).length;
   const crowded = goalCount >= 4;
@@ -1335,8 +1413,9 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
     currentVisuals: CurrentVisual[] = [];
     condensationVisual?: Phaser.GameObjects.Graphics;
     displayWet?: BoardMask;
+    displayCycle: Puzzle["symbolCycle"] = this.puzzle.symbolCycle;
     lastTap: { cell: Cell; time: number } | null = null;
-    pieces = new Map<number, { graphic: Phaser.GameObjects.Container; kind: SymbolKind | "seedpod" | "crate"; hp?: number; jet?: "row" | "column"; power?: Power; glitchCountdown?: number; glitchAlternate?: SymbolKind }>();
+    pieces = new Map<number, { graphic: Phaser.GameObjects.Container; kind: SymbolKind | "seedpod" | "crate"; hp?: number; jet?: "row" | "column"; power?: Power; glitchCountdown?: number; glitchAlternate?: SymbolKind; cycleCountdown?: number; cycleBaseKind?: SymbolKind }>();
     lessonHint?: Phaser.GameObjects.Graphics;
     lessonPowerId?: number;
     lessonPowerHint?: Phaser.GameObjects.Graphics;
@@ -1369,7 +1448,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
     constructor() { super("Puzzle"); }
     preload() {
       this.load.on("loaderror", () => props.onFailure("asset-load"));
-      this.load.image("backdrop", props.level.chapter === "collection" ? assetUrl("/collection-station.webp") : props.level.chapter === "river" ? assetUrl("/river-boat.webp") : props.level.chapter === "castle" ? assetUrl("/castle.webp") : props.level.chapter === "town" ? assetUrl("/town.webp") : props.level.chapter === "farmland" ? assetUrl("/farmland.webp") : props.level.chapter === "gatehouse" ? assetUrl("/gatehouse.webp") : props.level.chapter === "caravan" ? assetUrl("/caravan.webp") : assetUrl("/oasis.webp"));
+      this.load.image("backdrop", props.level.chapter === "raida" ? assetUrl("/raida-cloud-domain.webp") : props.level.chapter === "balloon" ? assetUrl("/balloon-landing-zone.webp") : props.level.chapter === "collection" ? assetUrl("/collection-station.webp") : props.level.chapter === "river" ? assetUrl("/river-boat.webp") : props.level.chapter === "castle" ? assetUrl("/castle.webp") : props.level.chapter === "town" ? assetUrl("/town.webp") : props.level.chapter === "farmland" ? assetUrl("/farmland.webp") : props.level.chapter === "gatehouse" ? assetUrl("/gatehouse.webp") : props.level.chapter === "caravan" ? assetUrl("/caravan.webp") : assetUrl("/oasis.webp"));
       this.load.image("tiles", assetUrl("/sprites/tiles.png"));
       this.load.image("companionAvatar", assetUrl(`/sprites/${props.boardCompanion ?? "keeper"}-avatar.png`));
       this.load.image("pennant", assetUrl("/sprites/pennant.png"));
@@ -1416,6 +1495,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         this.game.canvas.dataset.glitchToggles = "0";
         this.game.canvas.dataset.glitchTurn = "0";
       }
+      if (isPlaytestMode(window.location.search)) this.game.canvas.dataset.completedTurn = "0";
       const routes=this.puzzle.currents ?? (this.puzzle.current ? [{id:"main",cells:this.puzzle.current,closure:"loop" as const}] : []);
       for (const [routeIndex, path] of routes.entries()) {
         const colors=currentColors[routeIndex % currentColors.length];
@@ -2104,19 +2184,20 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         if (!tile) continue;
         visible.add(tile.id);
         const position = this.center({ row, col });
+        const cycleCountdown = tile.cycleBaseKind && !isSpecial(tile) ? this.displayCycle?.remaining : undefined;
         let item = this.pieces.get(tile.id);
-        if (item && (item.kind !== tile.kind || item.jet !== tile.jet || item.power !== tile.power || item.hp !== tile.hp || item.glitchCountdown !== tile.glitchCountdown || item.glitchAlternate !== tile.glitchAlternate)) {
+        if (item && (item.kind !== tile.kind || item.jet !== tile.jet || item.power !== tile.power || item.hp !== tile.hp || item.glitchCountdown !== tile.glitchCountdown || item.glitchAlternate !== tile.glitchAlternate || item.cycleCountdown !== cycleCountdown || item.cycleBaseKind !== tile.cycleBaseKind)) {
           item.graphic.destroy(); this.pieces.delete(tile.id); item = undefined;
         }
         if (!item) {
-          const graphic = drawPiece(this, 0, 0, tile.kind, tile.jet, !props.reducedMotion, tile.power, tile.hp, tile.glitchCountdown);
+          const graphic = drawPiece(this, 0, 0, tile.kind, tile.jet, !props.reducedMotion, tile.power, tile.hp, tile.glitchCountdown ?? cycleCountdown);
           this.boardRoot?.add(graphic);
           graphic.setDepth(5);
           let segmentTop = row;
           while (segmentTop > 0 && this.puzzle.mask[segmentTop - 1][col] && !this.displayCrust[segmentTop - 1][col]) segmentTop--;
           graphic.setPosition(position.x, kind === "refill" && duration > 0 && !props.reducedMotion ? GRID_Y + segmentTop * CELL - CELL - (stagger.get(`${row},${col}`) ?? 0) * 0.35 : position.y);
           if (kind === "refill" && duration > 0) graphic.setAlpha(0.2);
-          item = { graphic, kind: tile.kind, hp: tile.hp, jet: tile.jet, power: tile.power, glitchCountdown: tile.glitchCountdown, glitchAlternate: tile.glitchAlternate };
+          item = { graphic, kind: tile.kind, hp: tile.hp, jet: tile.jet, power: tile.power, glitchCountdown: tile.glitchCountdown, glitchAlternate: tile.glitchAlternate, cycleCountdown, cycleBaseKind: tile.cycleBaseKind };
           this.pieces.set(tile.id, item);
         }
         if (duration > 0) {
@@ -2345,6 +2426,25 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
     async animateStep(step: TurnStep) {
       if (!this.sceneAlive) return;
       const short = props.reducedMotion;
+      if (step.kind === "symbolCycle") {
+        const previousCycle = this.displayCycle;
+        const transformed = step.transformedCells ?? [];
+        const ghosts: Phaser.GameObjects.Container[] = [];
+        if (!short) for (const cell of transformed) {
+          const old = this.displayBoard[cell.row][cell.col];
+          if (!old) continue;
+          const pos = this.center(cell);
+          const ghost = drawPiece(this,pos.x+4,pos.y-3,old.kind,undefined,false,undefined,undefined,previousCycle?.remaining).setAlpha(.48).setDepth(18);
+          this.boardRoot?.add(ghost);ghosts.push(ghost);
+        }
+        if (step.symbolCycle) this.displayCycle = step.symbolCycle;
+        await this.syncTiles(step.board,short?25:130,step.kind);
+        if (ghosts.length) await Promise.all(ghosts.map(ghost=>this.tween(ghost,{x:ghost.x-7,alpha:0,duration:180}).then(()=>ghost.destroy())));
+        this.displayBoard=step.board;
+        if(isPlaytestMode(window.location.search))this.game.canvas.dataset.symbolCycle=String(this.displayCycle?.remaining??0);
+        return;
+      }
+      if (step.symbolCycle) this.displayCycle = step.symbolCycle;
       if (step.kind === "current") {
         this.paintCurrentFreeze();
         this.setMessage((step.currentRouteIds?.length ?? 0) > 1 ? "The currents carry tiles along their arrows…" : "The current carries tiles along its arrows…");
@@ -2608,6 +2708,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
           : turn.state.goals.crust ? "Matches and Prism-cleared tiles crack nearby salt; Jets and Flywheels need a direct hit."
           : "Swap adjacent symbols to collect your goals.");
         this.busy = false;
+        if (isPlaytestMode(window.location.search)) this.game.canvas.dataset.completedTurn = String(Number(this.game.canvas.dataset.completedTurn ?? 0) + 1);
       }
     }
     skipWinningReveal() {
@@ -2771,7 +2872,7 @@ export default function GameCanvas(props: Props) {
         type: Phaser.AUTO, width, height, parent: element, backgroundColor: "#153c48",
         scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.NO_CENTER, width, height },
         render: { pixelArt: false, antialias: true },
-        scene: [props.mode === "map" ? props.region === "collection" ? makeCollectionScene(current) : props.region === "river" ? makeRiverScene(current) : props.region === "castle" ? makeCastleScene(current) : props.region === "town" ? makeTownScene(current) : props.region === "farmland" ? makeFarmlandScene(current) : props.region === "gatehouse" ? makeGatehouseScene(current) : props.region === "caravan" ? makeCaravanScene(current) : makeMapScene(current) : makePuzzleScene(current)],
+        scene: [props.mode === "map" ? props.region === "balloon" || props.region === "raida" ? makeSkyScene(current) : props.region === "collection" ? makeCollectionScene(current) : props.region === "river" ? makeRiverScene(current) : props.region === "castle" ? makeCastleScene(current) : props.region === "town" ? makeTownScene(current) : props.region === "farmland" ? makeFarmlandScene(current) : props.region === "gatehouse" ? makeGatehouseScene(current) : props.region === "caravan" ? makeCaravanScene(current) : makeMapScene(current) : makePuzzleScene(current)],
         audio: { disableWebAudio: true },
       });
       logDiagnostic("game-create", { mode: props.mode, width, height, mobile });
@@ -2827,5 +2928,5 @@ export default function GameCanvas(props: Props) {
     // A scene is recreated by its React key, not by ordinary HUD prop changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.mode]);
-  return <div className="game-canvas" ref={host} data-replay-destinations={props.mode === "map" ? props.replayDestinations.map(group => group.destination).join(",") : undefined} aria-label={props.mode === "map" ? props.region === "collection" ? "Walkable water collection station" : props.region === "river" ? "Walkable river boat" : props.region === "castle" ? "Walkable Castle Island" : props.region === "town" ? "Walkable town" : props.region === "farmland" ? "Walkable farmland" : props.region === "gatehouse" ? "Walkable river gatehouse" : props.region === "caravan" ? "Walkable desert caravan" : "Walkable oasis" : `${props.level.title} puzzle`} />;
+  return <div className="game-canvas" ref={host} data-replay-destinations={props.mode === "map" ? props.replayDestinations.map(group => group.destination).join(",") : undefined} aria-label={props.mode === "map" ? props.region === "raida" ? "Walkable Queen Raida cloud domain" : props.region === "balloon" ? "Walkable balloon landing zone" : props.region === "collection" ? "Walkable water collection station" : props.region === "river" ? "Walkable river boat" : props.region === "castle" ? "Walkable Castle Island" : props.region === "town" ? "Walkable town" : props.region === "farmland" ? "Walkable farmland" : props.region === "gatehouse" ? "Walkable river gatehouse" : props.region === "caravan" ? "Walkable desert caravan" : "Walkable oasis" : `${props.level.title} puzzle`} />;
 }
