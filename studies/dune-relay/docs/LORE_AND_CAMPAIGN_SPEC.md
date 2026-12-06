@@ -2,13 +2,13 @@
 
 **Status:** Flexible starting point for future development
 
-**Updated:** November 25, 2026
+**Updated:** December 6, 2026
 
 ## Purpose and working agreement
 
 Use this as a shared reference for the kingdom journey, story, party, and introduction of mechanics. The broad direction was agreed in conversation; chapter names, characters, powers, obstacles, and level counts remain open to revision through writing and playtesting. This is not an implementation checklist or a commitment to build every proposed mechanic.
 
-The route contains sixteen chapters, including two in the sky. Ten levels per chapter would mean 160 total levels, or 90 beyond the current seventy authored levels. That is a planning scale, not a production promise. The demo teaser promises new adventures without a fixed level count.
+The route contains sixteen chapters, including two in the sky. Ten levels per chapter would mean 160 total levels, or 80 beyond the current eighty authored levels. That is a planning scale, not a production promise. The demo teaser promises new adventures without a fixed level count.
 
 ## Story foundation
 
@@ -57,7 +57,7 @@ Keep these names and routes open to story development. Chapter labels should poi
 
 ## Campaign route and progression
 
-Chapters 1–7 describe the current playable direction. Chapters 8–16 are proposals. Destinations follow the agreed route; mechanics are candidates rather than a requirement to add a new rule at every stop.
+Chapters 1–8 have authored levels. Chapter 9 begins with a single playtest prototype; Chapters 9–16 remain flexible plans. Destinations follow the agreed route; mechanics are candidates rather than a requirement to add a new rule at every stop.
 
 | Chapter | Destination | Story and reason to continue | Gameplay direction |
 | --- | --- | --- | --- |
@@ -69,8 +69,8 @@ Chapters 1–7 describe the current playable direction. Chapters 8–16 are prop
 | 6 | Castle Island | Discover that reservoir records and actual deliveries disagree; meet a beetle quartermaster and organize an upstream investigation. | Introduce active raid-member selection; combine familiar mechanics, retain five symbols, and add no new obstacle. |
 | 7 | River Journey | Follow the missing water upstream aboard a repair boat. | Clearly marked currents that shift pieces after a turn. |
 | 8 | Second Oasis and Water Collection Station | Repair the collection balloons and discover why shipments stopped. Meet an Artificer-inspired companion. | Keep the existing five symbols while testing condensation on marked collector ground; defer any new matching symbol until playtests justify it. |
-| 9 | Balloon Landing Zone | Ride to the twin towers and prepare an ascent into the clouds. | Develop balloon powers, delivery goals, and currents without another symbol. |
-| 10 | Sky Castles Arrival | Reach Raida and reconnect scattered reports from across the kingdom. | Relay objectives: activate a set of connected mechanisms. |
+| 9 | Balloon Landing Zone | Reach the twin towers, stabilize conflicting docking signals, and prepare the ascent toward Raida. | Introduce marked tiles that toggle symbols every three moves; clearing them cleans up the glitches and refills are ordinary. Retain the existing symbol pool. |
+| 10 | Queen Raida — Sky Castles Arrival | Meet the spectral AI agent who materialized to help the kingdom coordinate; reconnect its scattered reports. | Expand the countdown into a repeating change affecting a whole symbol set, including refills. Plan around the cycle rather than cleaning it up. |
 | 11 | Sky Point Castle (second sky chapter) | Raida assembles the evidence. The party chooses to investigate the mountain infrastructure. | A sky-region climax combining learned mechanics. |
 | 12 | Mountain Observatory and Balloon Landing | Land at an isolated maintenance station and meet a Necromancer-inspired restorer. | Seventh and final symbol, if playtesting supports it; simplify other demands during introduction. |
 | 13 | Waterfall | Restore the great cascade and open the route toward the volcanic frontier. | Candidate frozen tile shells, or a chapter focused on vertical drops and transport. |
@@ -78,7 +78,7 @@ Chapters 1–7 describe the current playable direction. Chapters 8–16 are prop
 | 15 | Lava Pool | Build a crossing through machinery that drains neighboring systems to keep itself running. | Candidate lava spread with visible warnings, bounded growth, and a clear prevention action. |
 | 16 | Moloch | Break the mechanism that keeps the kingdom working against itself. | A multi-phase finale built from learned mechanics and party contributions. |
 
-Chapter 5 has an authored ten-level implementation. Its rules, access gate, level sequence, and test priorities are in the [Chapter 5 implementation spec](CHAPTER_5_TOWN_SPEC.md). Castle Island is implemented as Chapter 6; see the [Chapter 6 implementation spec](CHAPTER_6_CASTLE_SPEC.md). River Journey is implemented as Chapter 7; see the [Chapter 7 implementation spec](CHAPTER_7_RIVER_SPEC.md).
+Chapter 5 has an authored ten-level implementation. Its rules, access gate, level sequence, and test priorities are in the [Chapter 5 implementation spec](CHAPTER_5_TOWN_SPEC.md). Castle Island is implemented as Chapter 6; see the [Chapter 6 implementation spec](CHAPTER_6_CASTLE_SPEC.md). River Journey is implemented as Chapter 7; see the [Chapter 7 implementation spec](CHAPTER_7_RIVER_SPEC.md). Water Collection is implemented as Chapter 8; see the [Chapter 8 implementation spec](CHAPTER_8_COLLECTION_SPEC.md).
 
 The river investigation leads to the second oasis because it houses water-collection balloons. Repairing them supplies transportation to the balloon landing zone and then the sky. This makes the return toward the desert a consequence of the investigation.
 
@@ -190,6 +190,35 @@ Retain five matching symbols throughout. Exact board masks, goals, budgets, and 
 ### Chapter 7: River Journey
 
 The Castle manifest leads the raid upstream aboard a repair boat. Skiff, a river pilot, guides the crossing as a supporting NPC in the Raid Party. The player retains their chosen playable raid member. Ten levels follow the boat from helm to intake, cargo, and chart table. The opening levels introduce reversed, bending, paired, and bank-wrapping currents. Salt later freezes one route while another still moves. Cargo can ride an upper current uphill before a match opens a lane to the bottom exits. The finale combines these routes with salt and crate goals. The second oasis water-collection station is visible as the next Coming Soon chapter. See the [Chapter 7 implementation spec](CHAPTER_7_RIVER_SPEC.md) for the rules and authored arc.
+
+### Chapters 9–10: countdown glitches and Queen Raida
+
+**Agreed direction, December 6, 2026.** Keep the Balloon Landing Zone as Chapter 9 and Queen Raida's cloud domain as Chapter 10. Develop one mechanic across both chapters: first stabilize isolated glitches, then learn to play within a persistent shifting system. New matching symbols are unnecessary for this arc. Exact level layouts, budgets, dialogue, and later combinations remain open to playtesting.
+
+In Dune Relay's story, **Queen Raida materialized as an AI agent to help solve coordination problems in the kingdom**. Her presence is spectral, fitting the world's paranormal technology: ghosted images, interrupted transmissions, and machinery carrying a presence beyond its physical parts. She gathers and connects context so people can make informed decisions. The landing zone's conflicting signals provide a way to foreshadow her through brief transmissions before the party meets her in the clouds; the exact introduction is still a writing choice.
+
+#### Chapter 9 — stabilize the landing zone
+
+Only marked tiles glitch. For the first experiment, use reeds and water: a marked tile starts with a small **3**, counts down once per valid move through **2** and **1**, then flickers into the other symbol and resets to **3**. The cycle repeats until that tile is cleared. Remaining marked tiles share the same timing. Other symbol pairs can be tested later.
+
+- Marked tiles can be swapped, matched, dropped, and hit with powers normally. Their marking and countdown travel with them.
+- Matching or blasting a marked tile clears one glitch. Creating a power on it also stabilizes that tile and credits cleanup; powers do not toggle into ordinary symbols.
+- Refills contain ordinary tiles. The player can gradually clean up the board; reshuffles must preserve surviving marks and their progress.
+- A successful move-consuming action ticks the countdown once, after its normal clears and cascades. Invalid swaps, Tile Bombs, and Free Swaps do not tick it.
+- A transformation can form a match and cause normal free cascades. Those cascades do not tick the countdown again. Resolve a final-move transformation before deciding whether the player has won or run out of moves.
+- Begin with one standalone **9.1** playtest level, a simple board, a small marked set, and a standard goal to clear those glitches. Further chapter levels follow only after testing the rule.
+
+#### Chapter 10 — work with the shifting network
+
+Expand the same three-move rhythm to an entire symbol set across the board, including newly refilled tiles. An initial example is that all underlying reeds display and match as water for three moves, then return to reeds for three moves, repeating. Players plan around this continuing phase; clearing tiles does not remove the mechanic, and replacement tiles follow the active phase too. Use ordinary collection or other authored goals rather than a cleanup goal.
+
+Preserve each tile's underlying identity: an original water tile remains water when the reed set switches back, and a reed refilled during the water phase still returns to reed later. Power-ups retain their identity. Other pairs, timings, and combinations are future tuning choices, not extra rules required for the first chapter test.
+
+#### Presentation shared by both chapters
+
+Use a small readable countdown on affected tiles and a restrained doubled-image flicker when their symbol changes. A subtle spectral treatment can identify affected tiles between changes. Keep the numbers legible on mobile and provide a quiet reduced-motion transition. The timing is measured in player moves, never real time.
+
+**Do not add explanatory labels, phase names, arrows, or floating annotations over the board.** Teach through the introductory visual lesson, story dialogue, the tile animation, and the ordinary goal counter. Chapter 9's cleanup and Chapter 10's persistent cycle should be visibly understandable through play.
 
 ## Party and matching symbols
 
