@@ -216,7 +216,7 @@ export class GameAudio {
       this.currentRun?.gain.gain.setTargetAtTime(0, context.currentTime, 0.08);
       return;
     }
-    const id: SoundtrackId = this.track === "auto" ? this.region : this.track;
+    const id: SoundtrackId = this.track === "auto" ? this.region === "balloon" ? "collection" : this.region === "raida" ? "castle" : this.region : this.track;
     if (this.currentRun?.id !== id) this.switchMusic(id);
     else {
       if (!this.scheduler) this.currentRun.gain.gain.setTargetAtTime(1, context.currentTime, 0.15);

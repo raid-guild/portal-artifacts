@@ -5,6 +5,8 @@ export type KingdomPreview = { id: string; title: string; subtitle: string; pred
 
 export const KINGDOM_PREVIEWS: KingdomPreview[] = [
   { id: "balloon", title: "BALLOON LANDING ZONE", subtitle: "Twin towers · Coming soon", predecessor: "collection", anchor: { x: 555, y: 280 }, label: { x: 520, y: 45 } },
+  { id: "raida", title: "QUEEN RAIDA'S DOMAIN", subtitle: "Cloud castles · Coming soon", predecessor: "balloon", anchor: { x: 398, y: 91 }, label: { x: 300, y: 35 } },
+  { id: "skyPoint", title: "SKY POINT CASTLE", subtitle: "More levels coming soon", predecessor: "raida", anchor: { x: 695, y: 112 }, label: { x: 735, y: 58 } },
 ];
 
 // Adding authored levels for a chapter publishes it. A teaser is never a playable destination.

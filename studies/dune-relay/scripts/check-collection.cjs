@@ -14,7 +14,7 @@ const companions=['keeper','wayfinder','gatewright','fieldkeeper','towncrier','a
 const counts=[25,30,24,36,30,35,40,36,35,49],wets=[3,4,4,4,4,5,5,4,5,7];
 const cellKey=({row,col})=>`${row},${col}`;
 const countTrue=grid=>grid.flat().filter(Boolean).length;
-assert.deepEqual(LEVEL_ORDER.slice(70),ids);
+assert.deepEqual(LEVEL_ORDER.slice(70,80),ids);
 assert.deepEqual(LEVEL_ORDER.slice(0,70),Object.keys(frozen),'Chapter 7 order remains frozen');
 assert.deepEqual(cloud.levels.map(({id,moves,chapter})=>({id,moves,chapter})),LEVEL_ORDER.map(id=>({id,moves:LEVELS[id].moves,chapter:LEVELS[id].chapter??'oasis'})));
 assert.equal(witnesses.length,60,'ten levels have six companion witnesses each');

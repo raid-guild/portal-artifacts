@@ -14,6 +14,8 @@ const chapters = [
   ['castle','openTheUpstreamRoute','Upstream Route Open','flywheel'],
   ['river','openTheCollectionRoute','Collection Route Open','prism'],
   ['collection','openTheSkyRoute','Sky Route Open','flywheel'],
+  ['balloon','openTheCloudRoute','Cloud Route Open','jet'],
+  ['raida','openTheSkyway','Skyway Open','prism'],
 ];
 
 export const chapterRewards = Object.freeze(chapters.map(([chapter,finalLevel,title,item])=>{

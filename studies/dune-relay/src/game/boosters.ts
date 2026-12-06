@@ -42,12 +42,12 @@ export function prepareStartingBoosters(puzzle: Puzzle, selected: readonly Boost
   const candidates: Cell[] = [];
   for (let row = 0; row < BOARD_SIZE; row++) for (let col = 0; col < BOARD_SIZE; col++) {
     const tile = board[row][col]; const cell = { row, col };
-    if (puzzle.mask[row][col] && !puzzle.crust[row][col] && tile && !isSpecial(tile) && !isPod(tile) && !excluded.has(cellKey(cell))) candidates.push(cell);
+    if (puzzle.mask[row][col] && !puzzle.crust[row][col] && tile && !isSpecial(tile) && !isPod(tile) && !tile.glitchCountdown && !excluded.has(cellKey(cell))) candidates.push(cell);
   }
   if (candidates.length < selected.length) throw new Error("No room for starting boosters");
   // Stable, dispersed positions. Neither RNG state nor tile identity changes.
   const positions = selected.map((_, index) => candidates.splice(Math.floor(((index + .5) / selected.length) * candidates.length), 1)[0]);
-  const placements = selected.map((kind, index) => { const cell = positions[index]; const tile = board[cell.row][cell.col]!; if (kind === "jet") tile.jet = "row"; else tile.power = kind; return { tileId: tile.id, cell: { ...cell }, kind }; });
-  return { puzzle: { ...puzzle, board, mask: puzzle.mask.map(row => [...row]), crust: puzzle.crust.map(row => [...row]), goals: { ...puzzle.goals }, symbols: [...puzzle.symbols] as SymbolKind[], opening: puzzle.opening && [{ ...puzzle.opening[0] }, { ...puzzle.opening[1] }] }, placements };
+  const placements = selected.map((kind, index) => { const cell = positions[index]; const tile = board[cell.row][cell.col]!; delete tile.cycleBaseKind; if (kind === "jet") tile.jet = "row"; else tile.power = kind; return { tileId: tile.id, cell: { ...cell }, kind }; });
+  return { puzzle: { ...puzzle, board, mask: puzzle.mask.map(row => [...row]), crust: puzzle.crust.map(row => [...row]), goals: { ...puzzle.goals }, symbols: [...puzzle.symbols] as SymbolKind[], ...(puzzle.symbolCycle ? { symbolCycle: { ...puzzle.symbolCycle } } : {}), opening: puzzle.opening && [{ ...puzzle.opening[0] }, { ...puzzle.opening[1] }] }, placements };
 }
 export function applyStartingBoosters(puzzle: Puzzle, selected: readonly BoosterKind[]): Puzzle { return prepareStartingBoosters(puzzle, selected).puzzle; }

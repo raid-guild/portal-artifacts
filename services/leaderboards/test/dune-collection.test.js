@@ -15,11 +15,11 @@ const fields = { ...emptyCampaign(), oasisTransition:'ready', gatehouseReady:tru
 const step = (profile, changes) => applyCheckpoint(profile, { ...profile.campaign, ...changes });
 
 test('Chapter 8 adds ten paid levels without changing old move caps', () => {
-  assert.equal(content.contentVersion, 'chapter-8-2');
-  assert.equal(content.rulesVersion, 'condensation-1');
+  assert.equal(content.contentVersion, 'chapter-10-1');
+  assert.equal(content.rulesVersion, 'signal-phase-1');
   assert.equal(RIVER_LEVEL_COUNT, 70);
   assert.equal(COLLECTION_LEVEL_COUNT, 80);
-  assert.deepEqual(content.levels.slice(70).map(({id,moves,chapter})=>[id,moves,chapter]), [
+  assert.deepEqual(content.levels.slice(70,80).map(({id,moves,chapter})=>[id,moves,chapter]), [
     ['firstDew',26,'collection'], ['meshWalk',22,'collection'],
     ['pairedCollectors',27,'collection'], ['reservoirGlass',24,'collection'],
     ['saltedFittings',28,'collection'], ['supplyGantry',28,'collection'],
@@ -36,7 +36,7 @@ test('Chapter 8 adds ten paid levels without changing old move caps', () => {
   assert.equal(moveCapForVersion(content.levels[70],'chapter-7-7'),null);
   assert.equal(accessTierForLevel({...content.levels[70],index:70}),'campaign-pass');
   assert.deepEqual(companionAbilities.artificer,{chargeSymbol:'key',keeperTarget:11,grantedPower:'prism',grantCount:1});
-  assert.deepEqual(chapterRewards.at(-1).payload,{coins:200,item:'flywheel',quantity:1});
+  assert.deepEqual(chapterRewards.find(reward=>reward.chapter==='collection').payload,{coins:200,item:'flywheel',quantity:1});
 });
 
 test('a completed River account may travel without replay but must finish arrival', () => {

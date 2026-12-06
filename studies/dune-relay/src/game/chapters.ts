@@ -1,6 +1,6 @@
 import { assetUrl } from "./assetUrl";
 import type { CompanionId } from "./save";
-export type ChapterId = "oasis" | "caravan" | "gatehouse" | "farmland" | "town" | "castle" | "river" | "collection";
+export type ChapterId = "oasis" | "caravan" | "gatehouse" | "farmland" | "town" | "castle" | "river" | "collection" | "balloon" | "raida";
 export const CHAPTERS = {
   oasis: { title: "The Oasis", endpoint: "openWaterway", image: assetUrl("/oasis.webp"), companion: "keeper", chargeSymbol: "leaf", grant: { kind: "jet", count: 2 } },
   caravan: { title: "The Open Desert", endpoint: "lightTheRoute", image: assetUrl("/caravan.webp"), companion: "wayfinder", chargeSymbol: "pennant", grant: { kind: "flywheel", count: 2 } },
@@ -10,6 +10,8 @@ export const CHAPTERS = {
   collection: { title: "Water Collection Station", endpoint: "openTheSkyRoute", image: assetUrl("/collection-station.webp"), companion: "artificer", chargeSymbol: "key", grant: { kind: "prism", count: 1 } },
   river: { title: "River Journey", endpoint: "openTheCollectionRoute", image: assetUrl("/river-boat.webp"), companion: "towncrier", chargeSymbol: "pennant", grant: { kind: "jet", count: 2 } },
   castle: { title: "Castle Island", endpoint: "openTheUpstreamRoute", image: assetUrl("/castle.webp"), companion: "towncrier", chargeSymbol: "pennant", grant: { kind: "jet", count: 2 } },
+  balloon: { title: "Balloon Landing Zone", endpoint: "openTheCloudRoute", image: assetUrl("/balloon-landing-zone.webp"), companion: "artificer", chargeSymbol: "key", grant: { kind: "prism", count: 1 } },
+  raida: { title: "Queen Raida's Domain", endpoint: "openTheSkyway", image: assetUrl("/raida-cloud-domain.webp"), companion: "artificer", chargeSymbol: "key", grant: { kind: "prism", count: 1 } },
 } as const;
 export const COMPANIONS: Record<CompanionId, { name: string; portrait: string; biography: string; symbol: string; power: string; chapter: ChapterId }> = {
   keeper: { name: "The Keeper", portrait: assetUrl("/sprites/keeper-avatar.png"), biography: "The pump's engineer knows the old relay network. He joins the water caravan when the Oasis can tend its own machines.", symbol: "Reed seals", power: "Two Pressure Jets every nine reeds", chapter: "oasis" },

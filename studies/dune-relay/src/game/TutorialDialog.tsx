@@ -78,6 +78,12 @@ function boardFor(id: TutorialId, step: number): { board: Cell[][]; hot: number[
     if(step>=2){put(2,1,".");put(2,2,".");put(2,3,".");hot=[11,12,13];}
     if(step>=3){put(2,2,"H");hot=[12];beam="row";}
     if(step>=4){for(let c=0;c<5;c++)put(2,c,".");hot=[];beam=null;}
+  } else if(id==="signalDrift" || id==="sharedSignal") {
+    put(1,1,"L");put(1,2,"L");put(2,1,"L");put(2,2,"L");put(3,2,"L");
+    hot=[6,7,11,12,17];
+    if(step>=2){for(const index of hot)put(Math.floor(index/5),index%5,"W");}
+    if(id==="signalDrift"&&step>=3){put(2,1,".");put(2,2,".");put(3,2,".");hot=[6,7];}
+    if(id==="sharedSignal"&&step>=3){for(const index of hot)put(Math.floor(index/5),index%5,"L");}
   } else if(id==="seedpod") {
     put(2,2,"P");put(3,1,"L");put(3,2,"W");put(3,3,"W");put(4,1,"W");put(4,2,"G");hot=[12,16,17,18,21];arrow=[21,16];
     if(step>=1){put(3,1,"W");put(4,1,"L");put(2,2,"PC");hot=[12,16,17,18];arrow=[21,16];}
@@ -121,7 +127,7 @@ export function TutorialDialog({tutorial,mode,reducedMotion,onSkip,onContinue,on
   const movingPaths=tutorial.id==="current"&&step===2?[loopPath]:tutorial.id==="wrapCurrent"&&step===2?[wrapPath]:tutorial.id==="frozenCurrent"&&step===1?[flowingPath]:tutorial.id==="frozenCurrent"&&step===3?[frozenPath,flowingPath]:[];
   const riverMoving=movingPaths.length>0&&!reducedMotion;
   const riverBefore=tutorial.id==="current"?boardFor("current",1).board:tutorial.id==="wrapCurrent"?boardFor("wrapCurrent",1).board:tutorial.id==="frozenCurrent"?boardFor("frozenCurrent",step===1?0:2).board:base;
-  const tutorialSpeaker = tutorial.speaker === "skiff" ? {name:"Skiff",portrait:assetUrl("/sprites/skiff-avatar.png")} : COMPANIONS[tutorial.speaker];
+  const tutorialSpeaker = tutorial.speaker === "skiff" ? {name:"Skiff",portrait:assetUrl("/sprites/skiff-avatar.png")} : tutorial.speaker === "raida" ? {name:"Queen Raida",portrait:assetUrl("/sprites/raida-avatar.webp")} : COMPANIONS[tutorial.speaker];
   const moving=scene.fall ?? scene.arrow;
   const motionArt=scene.fall ? tutorial.id==="crate" ? "delivery-crate.png" : "seedpod-cracked.png" : tutorial.id==="prism"&&step===2 ? "prism.png" : tutorial.id==="salt"||tutorial.id==="layeredSalt"||tutorial.id==="seedpod"&&step!==2 ? "tutorial-water.png" : scene.arrow ? art[scene.board[Math.floor(scene.arrow[0]/5)][scene.arrow[0]%5] as Exclude<Cell,".">] : null;
   const direction=scene.arrow ? scene.arrow[1]-scene.arrow[0]===1 ? "→" : scene.arrow[1]-scene.arrow[0]===-1 ? "←" : scene.arrow[1]>scene.arrow[0] ? "↓" : "↑" : "";
@@ -131,8 +137,9 @@ export function TutorialDialog({tutorial,mode,reducedMotion,onSkip,onContinue,on
     <section className="tutorial-card" role="dialog" aria-modal="true" aria-label={`${tutorial.title} lesson`} data-tutorial={tutorial.id} data-stage={step} data-finished={finalStep} data-hidden={hidden} data-paused={paused}>
       <header className="tutorial-header"><div className="tutorial-speaker"><img src={tutorialSpeaker.portrait} alt=""/><div><span className="speaker">{tutorialSpeaker.name.toUpperCase()} SHOWS YOU</span><h2>{tutorial.title}</h2></div></div><div className="tutorial-header-actions"><span className="tutorial-demo-label">DEMO · NO MOVES USED</span><ModalCloseButton label={mode==="intro"?"Back to boosters":"Close lesson and return to lessons"} onClick={onBack}/></div></header>
       <div className="tutorial-content"><div className={`tutorial-board tutorial-beam-${scene.beam ?? "none"}`} aria-label="Scripted example board" data-motion={Boolean(moving)} data-reduced={reducedMotion} data-stage={step}>
-        {scene.board.flat().map((cell,index)=><div className={`tutorial-cell ${tutorial.id==="condensation" && [6,7,8,11,12,13,16,17,18].includes(index) ? "is-collector" : ""} ${tutorial.id==="condensation" && (index===11 || step>=2 && [12,13].includes(index) || step>=4 && [6,7,8,16,17,18].includes(index)) ? "is-wet" : ""} ${scene.hot.includes(index)?"is-hot":""} ${routePaths.some(path=>path.cells.includes(index))?"is-current":""} ${riverMoving&&movingPaths.some(path=>path.includes(index))?"is-moving-route":""} ${cell==="."?"is-empty":""}`} key={index}>
+        {scene.board.flat().map((cell,index)=><div className={`tutorial-cell ${tutorial.id==="condensation" && [6,7,8,11,12,13,16,17,18].includes(index) ? "is-collector" : ""} ${tutorial.id==="condensation" && (index===11 || step>=2 && [12,13].includes(index) || step>=4 && [6,7,8,16,17,18].includes(index)) ? "is-wet" : ""} ${scene.hot.includes(index)?"is-hot":""} ${["signalDrift","sharedSignal"].includes(tutorial.id)&&scene.hot.includes(index)?"is-signal":""} ${routePaths.some(path=>path.cells.includes(index))?"is-current":""} ${riverMoving&&movingPaths.some(path=>path.includes(index))?"is-moving-route":""} ${cell==="."?"is-empty":""}`} key={index}>
           {cell!=="."&&<img src={assetUrl(`/sprites/${art[cell]}`)} alt="" draggable={false}/>}
+          {["signalDrift","sharedSignal"].includes(tutorial.id)&&scene.hot.includes(index)&&<span className="tutorial-signal-count" aria-hidden="true">{step===0?3:step===1?2:step===2?3:2}</span>}
           {scene.arrow?.[1]===index&&<span className="tutorial-swap-arrow" aria-hidden="true">{direction}</span>}
         </div>)}
         {routePaths.flatMap(path=>path.cells.map((index,order)=><span key={`river-${path.id}-${index}`} className="tutorial-current-cell" data-route={path.id} data-frozen={path.frozen} data-flow={!path.frozen&&(step>=2||tutorial.id==="frozenCurrent")} style={{"--river-col":index%5,"--river-row":Math.floor(index/5),"--river-order":order} as CSSProperties} aria-hidden="true"/>))}

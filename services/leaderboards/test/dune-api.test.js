@@ -244,6 +244,84 @@ test('fresh account choice creates a campaign without importing guest coins',asy
   assert.equal((await ok(await call('/campaign',cookie))).hasCampaign,true);
   assert.equal((await call('/campaign/import',cookie,{requestId:randomUUID(),guestSave:{...fresh,completed:['pumpHouse'],coins:20}})).status,409);
 });
+test('Balloon and Raida API gates, legacy Chapter 8 arrival, old caps, replay, and reset',async()=>{
+  // Use a local session fixture so the login throttle test keeps its own window.
+  const {rows:[player]}=await pool.query('INSERT INTO artifact_leaderboards.players(issuer,subject,display_name) VALUES($1,$2,$3) RETURNING id',[issuer,`user:${randomUUID()}`,'Sky Tester']);
+  const accountId=String(player.id),sessionToken=createHash('sha256').update(randomUUID()).digest('hex'),cookie=`dune_relay_session=${sessionToken}`;
+  await pool.query("INSERT INTO artifact_leaderboards.sessions VALUES($1,$2,$3,now()+interval '12 hours')",[createHash('sha256').update(sessionToken).digest('hex'),player.id,'dune-relay']);
+  accountByCookie.set(cookie,accountId);
+  const old={...emptyCampaign(),completed:content.levels.slice(0,80).map(level=>level.id),coins:900,
+    oasisTransition:'ready',gatehouseReady:true,farmlandReady:true,townReady:true,castleReady:true,riverReady:true,collectionReady:true,
+    demoEnding:'done',farmlandEnding:'done',townEnding:'done',castleEnding:'done',riverEnding:'done',collectionEnding:'done',region:'collection',activeCompanion:'artificer'};
+  delete old.balloonReady;delete old.balloonEnding;delete old.raidaReady;delete old.raidaEnding;
+  await pool.query('INSERT INTO artifact_leaderboards.dune_profiles(player_id,profile) VALUES($1,$2)',[accountId,{revision:1,campaign:old,imported:false,inventory:{tileBomb:1,freeSwap:2,jet:3,flywheel:4,prism:5}}]);
+  await pool.query("INSERT INTO artifact_leaderboards.dune_entitlements(player_id,entitlement_key,source) VALUES($1,'farmland','demo_completion_bonus')",[accountId]);
+  let pass=false;
+  const service=createDuneApp({pool,origin,issuer,launchSecret:secret,secure:false,commerce:{check:async()=>({state:pass?'active':'locked',unlocked:pass,unlockedAt:null,checkedAt:null,storeUrl:null})}}).listen(0,'127.0.0.1');
+  await new Promise(resolve=>service.once('listening',resolve));
+  const localBase=`http://127.0.0.1:${service.address().port}/leaderboard-api/dune-relay`;
+  const post=(path,body)=>fetch(localBase+path,{method:'POST',headers:{Cookie:cookie,'X-Dune-Account-ID':accountId,Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  try{
+    const profile=(await ok(await call('/campaign',cookie))).profile;
+    assert.equal(profile.campaign.balloonReady,true,'old completed collection save is eligible');
+    assert.equal(profile.inventory.prism,5);
+    const attemptId=randomUUID(),body={attemptId,levelId:'signalDrift',boosters:[],companionId:'artificer'};
+    assert.equal((await post('/attempts',body)).status,403,'Portal login alone is not a pass');
+    pass=true;
+    const prepared=await ok(await post('/attempts',body));
+    assert.equal(prepared.companionSnapshot.id,'artificer');
+    await ok(await post(`/attempts/${attemptId}/activate`,{expectedRevision:prepared.profile.revision}));
+    assert.equal((await post(`/attempts/${attemptId}/finish`,{levelId:'signalDrift',remainingMoves:1,contentVersion:'chapter-8-2'})).status,400,'old client could not have authored level 9.1');
+    const finish=await ok(await post(`/attempts/${attemptId}/finish`,{levelId:'signalDrift',remainingMoves:1,contentVersion:content.contentVersion}));
+    assert.equal(finish.profile.campaign.completed.length,81);
+    assert.equal(finish.reward,23);
+    const replay=await ok(await post(`/attempts/${attemptId}/finish`,{levelId:'signalDrift',remainingMoves:1,contentVersion:content.contentVersion}));
+    assert.equal(replay.reward,23);assert.equal(replay.alreadyFinished,true);
+    const almostBalloon=deriveCampaign(content.levels.slice(0,89).map(level=>level.id),finish.profile.campaign.coins,{...finish.profile.campaign,region:'balloon',balloonReady:true});
+    const seeded={...finish.profile,revision:finish.profile.revision+1,campaign:almostBalloon};
+    await pool.query('UPDATE artifact_leaderboards.dune_profiles SET profile=$2 WHERE player_id=$1',[accountId,seeded]);
+    const finaleId=randomUUID(),finaleBody={attemptId:finaleId,levelId:'openTheCloudRoute',boosters:[],companionId:'artificer'};
+    const finalePrepared=await ok(await post('/attempts',finaleBody));
+    await ok(await post(`/attempts/${finaleId}/activate`,{expectedRevision:finalePrepared.profile.revision}));
+    const finale=await ok(await post(`/attempts/${finaleId}/finish`,{levelId:'openTheCloudRoute',remainingMoves:2,contentVersion:content.contentVersion}));
+    assert.equal(finale.profile.campaign.balloonEnding,'film','winning 9.10 starts its cutscene');
+    assert.equal(finale.profile.campaign.raidaReady,false,'9.10 does not skip the next arrival');
+    const acknowledged=await ok(await post('/campaign/checkpoint',{requestId:randomUUID(),campaign:{...finale.profile.campaign,balloonEnding:'thanks'},expectedRevision:finale.profile.revision}));
+    assert.equal(acknowledged.profile.campaign.balloonEnding,'thanks');
+    const done=await ok(await post('/campaign/checkpoint',{requestId:randomUUID(),campaign:{...acknowledged.profile.campaign,balloonEnding:'done'},expectedRevision:acknowledged.profile.revision}));
+    const raida=done.profile.campaign;
+    assert.equal((await post('/attempts',{attemptId:randomUUID(),levelId:'sharedSignal',boosters:[],companionId:'artificer'})).status,409,'Raida requires arrival');
+    let saved=raida,revision=done.profile.revision;
+    for(const changes of [
+      {transition:{from:'balloon',to:'raida',stage:'handoff'}},
+      {transition:{from:'balloon',to:'raida',stage:'atlas'}},
+      {transition:{from:'balloon',to:'raida',stage:'arrival'},region:'raida'},
+      {raidaReady:true,transition:null,region:'raida'},
+    ]){
+      const response=await ok(await post('/campaign/checkpoint',{requestId:randomUUID(),campaign:{...saved,...changes},expectedRevision:revision}));
+      saved=response.profile.campaign;revision=response.profile.revision;
+    }
+    assert.equal(saved.activeCompanion,'artificer');
+    assert.equal((await post('/attempts',{attemptId:randomUUID(),levelId:'sharedSignal',boosters:[],companionId:'artificer'})).status,200);
+    const almostRaida=deriveCampaign(content.levels.slice(0,99).map(level=>level.id),saved.coins,{...saved,region:'raida',raidaReady:true});
+    revision++;
+    await pool.query('UPDATE artifact_leaderboards.dune_profiles SET profile=$2 WHERE player_id=$1',[accountId,{...done.profile,revision,campaign:almostRaida}]);
+    const skywayId=randomUUID(),skywayBody={attemptId:skywayId,levelId:'openTheSkyway',boosters:[],companionId:'artificer'};
+    const skywayPrepared=await ok(await post('/attempts',skywayBody));
+    await ok(await post(`/attempts/${skywayId}/activate`,{expectedRevision:skywayPrepared.profile.revision}));
+    const skyway=await ok(await post(`/attempts/${skywayId}/finish`,{levelId:'openTheSkyway',remainingMoves:1,contentVersion:content.contentVersion}));
+    assert.equal(skyway.profile.campaign.raidaEnding,'film','winning 10.10 starts its cutscene');
+    assert.equal(skyway.profile.campaign.region,'raida','Chapter 11 remains coming soon');
+    const skywayThanks=await ok(await post('/campaign/checkpoint',{requestId:randomUUID(),campaign:{...skyway.profile.campaign,raidaEnding:'thanks'},expectedRevision:skyway.profile.revision}));
+    const skywayDone=await ok(await post('/campaign/checkpoint',{requestId:randomUUID(),campaign:{...skywayThanks.profile.campaign,raidaEnding:'done'},expectedRevision:skywayThanks.profile.revision}));
+    revision=skywayDone.profile.revision;
+    const reset=await ok(await post('/campaign/reset',{requestId:randomUUID(),expectedRevision:revision,campaignGeneration:0}));
+    assert.equal(reset.profile.campaign.completed.length,0);
+    assert.equal(reset.profile.campaign.raidaReady,false);
+    assert.equal(reset.profile.campaign.coins,0);
+  }finally{await new Promise(resolve=>service.close(resolve));}
+});
+
 test('login issuance cleans expired intents and bounds requests per client',async()=>{
   const stale=createHash('sha256').update(randomUUID()).digest('hex');
   await pool.query("INSERT INTO artifact_leaderboards.dune_launch_intents(nonce_hash,expires_at) VALUES($1,now()-interval '1 second')",[stale]);
@@ -643,7 +721,7 @@ test('Farmland expands the reserved item pool and mixed daily ledger grants rema
 });
 
 test('chapter reward catalog honors canonical completion and catches up imported chapters',async()=>{
-  assert.deepEqual(chapterRewards.map(item=>item.completedCount),[10,20,30,40,50,60,70,80]);
+  assert.deepEqual(chapterRewards.map(item=>item.completedCount),[10,20,30,40,50,60,70,80,90,100]);
   const {cookie}=await launch(),playerId=accountByCookie.get(cookie);
   const demo={...emptyCampaign(),completed:content.levels.slice(0,30).map(level=>level.id),coins:0,oasisTransition:'ready',gatehouseReady:true,demoEnding:'done'};
   await ok(await call('/campaign/import',cookie,{requestId:randomUUID(),guestSave:demo}));
@@ -663,8 +741,8 @@ test('chapter reward catalog honors canonical completion and catches up imported
   const finished=await Promise.all(chapterRewards.map(reward=>call('/rewards/claim',full.cookie,{requestId:randomUUID(),rewardKey:reward.key})));
   for(const response of finished)assert.equal(response.status,200);
   const current=(await ok(await call('/campaign',full.cookie))).profile;
-  assert.equal(current.campaign.coins,1600);
-  assert.deepEqual(current.inventory,{tileBomb:1,freeSwap:1,jet:1,flywheel:3,prism:2});
+  assert.equal(current.campaign.coins,2000);
+  assert.deepEqual(current.inventory,{tileBomb:1,freeSwap:1,jet:2,flywheel:3,prism:3});
   const duplicate=await ok(await call('/rewards/claim',full.cookie,{requestId:randomUUID(),rewardKey:'chapter:oasis'}));
   assert.equal(duplicate.profile.revision,current.revision);assert.equal(duplicate.award.payload.coins,200);
   const cap=await launch(),capId=accountByCookie.get(cap.cookie);

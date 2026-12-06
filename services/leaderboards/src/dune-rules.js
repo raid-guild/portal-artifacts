@@ -30,7 +30,7 @@ export function boosterFunding(selected,inventory) {
   for (const kind of validBoosters(selected)) (inventory[kind]>0 ? owned : purchased).push(kind);
   return {owned,purchased,coinCost:purchased.reduce((sum,kind)=>sum+boosterPrices[kind],0)};
 }
-export const emptyCampaign = () => ({ version: 5, completed: [], coins: 0, region: 'oasis', companions: [], oasisTransition: 'locked', transition: null, gatehouseReady: false, farmlandReady: false, townReady: false, castleReady: false, riverReady: false, collectionReady: false, activeCompanion: null, demoEnding: 'locked', farmlandEnding: 'locked', townEnding: 'locked', castleEnding: 'locked', riverEnding: 'locked', collectionEnding: 'locked' });
+export const emptyCampaign = () => ({ version: 5, completed: [], coins: 0, region: 'oasis', companions: [], oasisTransition: 'locked', transition: null, gatehouseReady: false, farmlandReady: false, townReady: false, castleReady: false, riverReady: false, collectionReady: false, balloonReady: false, raidaReady: false, activeCompanion: null, demoEnding: 'locked', farmlandEnding: 'locked', townEnding: 'locked', castleEnding: 'locked', riverEnding: 'locked', collectionEnding: 'locked', balloonEnding: 'locked', raidaEnding: 'locked' });
 export const emptyProfile = () => ({ revision: 0, campaignGeneration:0, campaign: emptyCampaign(), imported: false, inventory:emptyInventory(), rewardClaims:{},dailyVisit:null });
 export const rewardFor = moves => 20 + 3 * moves;
 // This boundary stays at the Gatehouse finale when later chapters add levels.
@@ -40,6 +40,8 @@ export const TOWN_LEVEL_COUNT = content.levels.findIndex(level=>level.id==='open
 export const CASTLE_LEVEL_COUNT = content.levels.findIndex(level=>level.id==='openTheUpstreamRoute') + 1;
 export const RIVER_LEVEL_COUNT = content.levels.findIndex(level=>level.id==='openTheCollectionRoute') + 1;
 export const COLLECTION_LEVEL_COUNT = content.levels.findIndex(level=>level.id==='openTheSkyRoute') + 1;
+export const BALLOON_LEVEL_COUNT = content.levels.findIndex(level=>level.id==='openTheCloudRoute') + 1;
+export const RAIDA_LEVEL_COUNT = content.levels.findIndex(level=>level.id==='openTheSkyway') + 1;
 export const PASS_LEVEL_START = FARMLAND_LEVEL_COUNT;
 // Authoring metadata, not a browser-supplied unlock flag, decides the access tier.
 export function accessTierForLevel(level) {
@@ -49,6 +51,7 @@ export function accessTierForLevel(level) {
   return 'campaign-pass';
 }
 export function accessTierForCampaign(campaign) {
+  if (Array.isArray(campaign?.completed) && campaign.completed.length > PASS_LEVEL_START || campaign?.balloonReady || campaign?.raidaReady || campaign?.balloonEnding && campaign.balloonEnding !== 'locked' || campaign?.raidaEnding && campaign.raidaEnding !== 'locked') return 'campaign-pass';
   if (campaign?.region === 'town' || campaign?.region === 'castle' || campaign?.transition?.to === 'town' || campaign?.transition?.to === 'castle' || campaign?.townReady || campaign?.castleReady || campaign?.townEnding && campaign.townEnding !== 'locked' || campaign?.castleEnding && campaign.castleEnding !== 'locked') return 'campaign-pass';
   if (campaign?.region && !['oasis','caravan','gatehouse','farmland'].includes(campaign.region) || campaign?.transition?.to && !['caravan','gatehouse','farmland'].includes(campaign.transition.to)) return 'campaign-pass';
   if (campaign?.region === 'farmland' || campaign?.transition?.to === 'farmland' || campaign?.farmlandReady) return 'farmland';
@@ -74,7 +77,9 @@ export function requireCurrentLevel(campaign, level) {
   if (level.index >= PASS_LEVEL_START && level.index < TOWN_LEVEL_COUNT && !campaign.townReady) throw fail(409, 'Finish the Town arrival before entering the next chapter.');
   if (level.index >= TOWN_LEVEL_COUNT && level.index < CASTLE_LEVEL_COUNT && (!campaign.castleReady || !campaign.activeCompanion)) throw fail(409, 'Arrive at Castle Island and choose an active raid member first.');
   if (level.index >= CASTLE_LEVEL_COUNT && level.index < RIVER_LEVEL_COUNT && (!campaign.riverReady || !campaign.activeCompanion)) throw fail(409, 'Arrive at the River and choose an active raid member first.');
-  if (level.index >= RIVER_LEVEL_COUNT && (!campaign.collectionReady || !campaign.activeCompanion)) throw fail(409, 'Arrive at the Collection Station and choose an active raid member first.');
+  if (level.index >= RIVER_LEVEL_COUNT && level.index < COLLECTION_LEVEL_COUNT && (!campaign.collectionReady || !campaign.activeCompanion)) throw fail(409, 'Arrive at the Collection Station and choose an active raid member first.');
+  if (level.index >= COLLECTION_LEVEL_COUNT && level.index < BALLOON_LEVEL_COUNT && (!campaign.balloonReady || !campaign.activeCompanion)) throw fail(409, 'Arrive at the Balloon Landing Zone and choose an active raid member first.');
+  if (level.index >= BALLOON_LEVEL_COUNT && level.index < RAIDA_LEVEL_COUNT && (!campaign.raidaReady || !campaign.activeCompanion)) throw fail(409, 'Arrive at Queen Raida’s Domain and choose an active raid member first.');
 }
 export function validPrefix(value) {
   if (!Array.isArray(value) || value.length > content.levels.length || value.some((id, index) => id !== content.levels[index].id)) throw fail(400, 'Invalid completed levels.');
@@ -84,7 +89,7 @@ export function deriveCampaign(completed, coins, requested = {}) {
   validPrefix(completed);
   if (!Number.isSafeInteger(coins) || coins < 0 || coins > 1000000) throw fail(400, 'Invalid coin balance.');
   const count = completed.length;
-  const oasisDone = count >= 10, caravanDone = count >= 20, gatehouseDone = count >= 30, farmlandDone = FARMLAND_LEVEL_COUNT > 0 && count >= FARMLAND_LEVEL_COUNT, townDone = TOWN_LEVEL_COUNT > 0 && count >= TOWN_LEVEL_COUNT, castleDone = CASTLE_LEVEL_COUNT > 0 && count >= CASTLE_LEVEL_COUNT, riverDone = RIVER_LEVEL_COUNT > 0 && count >= RIVER_LEVEL_COUNT, collectionDone = COLLECTION_LEVEL_COUNT > 0 && count >= COLLECTION_LEVEL_COUNT;
+  const oasisDone = count >= 10, caravanDone = count >= 20, gatehouseDone = count >= 30, farmlandDone = FARMLAND_LEVEL_COUNT > 0 && count >= FARMLAND_LEVEL_COUNT, townDone = TOWN_LEVEL_COUNT > 0 && count >= TOWN_LEVEL_COUNT, castleDone = CASTLE_LEVEL_COUNT > 0 && count >= CASTLE_LEVEL_COUNT, riverDone = RIVER_LEVEL_COUNT > 0 && count >= RIVER_LEVEL_COUNT, collectionDone = COLLECTION_LEVEL_COUNT > 0 && count >= COLLECTION_LEVEL_COUNT, balloonDone = BALLOON_LEVEL_COUNT > 0 && count >= BALLOON_LEVEL_COUNT, raidaDone = RAIDA_LEVEL_COUNT > 0 && count >= RAIDA_LEVEL_COUNT;
   const oasisStages = ['locked','film','keeper','atlas','arrival','ready'];
   const endingStages = ['locked','gate','film','thanks','done'];
   const oasisTransition = oasisDone && oasisStages.includes(requested.oasisTransition) && requested.oasisTransition !== 'locked' ? requested.oasisTransition : oasisDone ? 'film' : 'locked';
@@ -96,6 +101,10 @@ export function deriveCampaign(completed, coins, requested = {}) {
   // Preserve that account's access without skipping the arrival on new saves.
   const riverReady = Boolean(castleDone && (requested.riverReady || count > CASTLE_LEVEL_COUNT || !Object.hasOwn(requested, 'riverReady') && requested.castleEnding === 'done'));
   const collectionReady = Boolean(riverDone && (requested.collectionReady || count > RIVER_LEVEL_COUNT));
+  // Chapter 8 was once the end of the game. Let those completed accounts
+  // enter Chapter 9 without replaying its finale, but retain explicit new handoffs.
+  const balloonReady = Boolean(collectionDone && (Object.hasOwn(requested,'balloonReady') ? requested.balloonReady : count > COLLECTION_LEVEL_COUNT || requested.collectionEnding === 'done'));
+  const raidaReady = Boolean(balloonDone && (Object.hasOwn(requested,'raidaReady') ? requested.raidaReady : count > BALLOON_LEVEL_COUNT || requested.balloonEnding === 'done'));
   let transition = null;
   if (oasisDone && oasisTransition !== 'ready') {
     transition = { from: 'oasis', to: 'caravan', stage: oasisTransition === 'keeper' ? 'handoff' : oasisTransition === 'atlas' ? 'atlas' : oasisTransition === 'arrival' ? 'arrival' : 'film' };
@@ -117,6 +126,12 @@ export function deriveCampaign(completed, coins, requested = {}) {
   } else if (riverDone && !collectionReady && requested.transition?.from === 'river' && requested.transition?.to === 'collection' && requested.riverEnding === 'done') {
     const stage = ['handoff','atlas','arrival'].includes(requested.transition.stage) ? requested.transition.stage : 'handoff';
     transition = { from: 'river', to: 'collection', stage };
+  } else if (collectionDone && !balloonReady && requested.transition?.from === 'collection' && requested.transition?.to === 'balloon' && requested.collectionEnding === 'done') {
+    const stage = ['handoff','atlas','arrival'].includes(requested.transition.stage) ? requested.transition.stage : 'handoff';
+    transition = { from: 'collection', to: 'balloon', stage };
+  } else if (balloonDone && !raidaReady && requested.transition?.from === 'balloon' && requested.transition?.to === 'raida' && requested.balloonEnding === 'done') {
+    const stage = ['handoff','atlas','arrival'].includes(requested.transition.stage) ? requested.transition.stage : 'handoff';
+    transition = { from: 'balloon', to: 'raida', stage };
   }
   const demoEnding = gatehouseDone && endingStages.includes(requested.demoEnding) && requested.demoEnding !== 'locked' ? requested.demoEnding : gatehouseDone ? 'gate' : 'locked';
   const farmlandStages = ['locked','film','thanks','done'];
@@ -127,11 +142,15 @@ export function deriveCampaign(completed, coins, requested = {}) {
   const riverEnding = riverDone && townStages.includes(requested.riverEnding) && requested.riverEnding !== 'locked' ? requested.riverEnding : riverDone ? 'film' : 'locked';
   const collectionStages = ['locked','celebration','thanks','done'];
   const collectionEnding = collectionDone && collectionStages.includes(requested.collectionEnding) && requested.collectionEnding !== 'locked' ? requested.collectionEnding : collectionDone ? 'celebration' : 'locked';
+  const balloonEnding = balloonDone && townStages.includes(requested.balloonEnding) && requested.balloonEnding !== 'locked' ? requested.balloonEnding : balloonDone ? 'film' : 'locked';
+  const raidaEnding = raidaDone && townStages.includes(requested.raidaEnding) && requested.raidaEnding !== 'locked' ? requested.raidaEnding : raidaDone ? 'film' : 'locked';
   const companions = [ ...(oasisStages.indexOf(oasisTransition) >= 3 ? ['keeper'] : []), ...(oasisTransition === 'ready' ? ['wayfinder'] : []), ...(gatehouseReady ? ['gatewright'] : []), ...(farmlandReady ? ['fieldkeeper'] : []), ...(townReady ? ['towncrier'] : []), ...(collectionReady ? ['artificer'] : []) ];
   const activeCompanion = castleReady && companions.includes(requested.activeCompanion) ? requested.activeCompanion : null;
   const region = transition?.stage === 'arrival' ? transition.to
     : demoEnding !== 'locked' && demoEnding !== 'done' && transition?.to !== 'farmland' && transition?.to !== 'town' && transition?.to !== 'castle' ? 'gatehouse'
     : farmlandEnding === 'film' || farmlandEnding === 'thanks' && transition?.to !== 'town' ? 'farmland'
+    : requested.region === 'raida' && raidaReady ? 'raida'
+    : requested.region === 'balloon' && balloonReady ? 'balloon'
     : requested.region === 'collection' && collectionReady ? 'collection'
     : requested.region === 'river' && riverReady ? 'river'
     : requested.region === 'castle' && castleReady ? 'castle'
@@ -141,7 +160,7 @@ export function deriveCampaign(completed, coins, requested = {}) {
     : requested.region === 'oasis' ? 'oasis'
     : oasisTransition === 'ready' ? 'caravan' : 'oasis';
   return { version: 5, completed, coins, region,
-    companions, oasisTransition, transition, gatehouseReady, farmlandReady, townReady, castleReady, riverReady, collectionReady, activeCompanion, demoEnding, farmlandEnding, townEnding, castleEnding, riverEnding, collectionEnding };
+    companions, oasisTransition, transition, gatehouseReady, farmlandReady, townReady, castleReady, riverReady, collectionReady, balloonReady, raidaReady, activeCompanion, demoEnding, farmlandEnding, townEnding, castleEnding, riverEnding, collectionEnding, balloonEnding, raidaEnding };
 }
 export function normalizeProfile(value) {
   if (!value || typeof value !== 'object') return emptyProfile();
@@ -154,7 +173,7 @@ export function normalizeProfile(value) {
 export function guestImport(value) {
   if (!value || value.version !== 5) throw fail(400, 'Invalid guest save.');
   const completed = validPrefix(value.completed);
-  if (completed.length > DEMO_LEVEL_COUNT || value.farmlandReady || value.townReady || value.castleReady || value.riverReady || value.collectionReady || value.activeCompanion || Array.isArray(value.companions) && value.companions.includes('artificer') || value.region === 'farmland' || value.region === 'town' || value.region === 'castle' || value.region === 'river' || value.region === 'collection' || value.transition?.to === 'farmland' || value.transition?.to === 'town' || value.transition?.to === 'castle' || value.transition?.to === 'river' || value.transition?.to === 'collection' || value.riverEnding && value.riverEnding !== 'locked' || value.collectionEnding && value.collectionEnding !== 'locked') throw fail(400, 'Paid chapter progress cannot be imported from a guest save.');
+  if (completed.length > DEMO_LEVEL_COUNT || value.farmlandReady || value.townReady || value.castleReady || value.riverReady || value.collectionReady || value.balloonReady || value.raidaReady || value.activeCompanion || Array.isArray(value.companions) && value.companions.includes('artificer') || ['farmland','town','castle','river','collection','balloon','raida'].includes(value.region) || ['farmland','town','castle','river','collection','balloon','raida'].includes(value.transition?.to) || value.riverEnding && value.riverEnding !== 'locked' || value.collectionEnding && value.collectionEnding !== 'locked' || value.balloonEnding && value.balloonEnding !== 'locked' || value.raidaEnding && value.raidaEnding !== 'locked') throw fail(400, 'Paid chapter progress cannot be imported from a guest save.');
   // Guest saves do not record the version of each win. Accept a bounded balance
   // earned under any known authored budget without changing the saved coins.
   const maximum = completed.reduce((sum, id) => sum + rewardFor(maximumKnownMoveCap(levels.get(id))), 0);
@@ -169,19 +188,30 @@ export function applyCheckpoint(profile, requested) {
   if (Object.hasOwn(requested,'riverReady') && requested.riverReady && !before.riverReady && before.transition?.from !== 'castle') throw fail(400, 'River arrival is incomplete.');
   if (Object.hasOwn(requested,'collectionReady') && requested.collectionReady && !before.collectionReady && before.transition?.from !== 'river') throw fail(400, 'Collection Station arrival is incomplete.');
   if (before.collectionReady && requested.collectionReady === false) throw fail(400, 'Collection Station arrival cannot be undone.');
+  if (Object.hasOwn(requested,'balloonReady') && requested.balloonReady && !before.balloonReady && before.transition?.from !== 'collection') throw fail(400, 'Balloon Landing Zone arrival is incomplete.');
+  if (before.balloonReady && requested.balloonReady === false) throw fail(400, 'Balloon Landing Zone arrival cannot be undone.');
+  if (Object.hasOwn(requested,'raidaReady') && requested.raidaReady && !before.raidaReady && before.transition?.from !== 'balloon') throw fail(400, 'Queen Raida arrival is incomplete.');
+  if (before.raidaReady && requested.raidaReady === false) throw fail(400, 'Queen Raida arrival cannot be undone.');
   if (requested.transition?.from === 'town' && requested.transition?.to === 'castle' && before.transition?.from !== 'town' && before.townEnding !== 'done' && !(before.townEnding === 'thanks' && requested.townEnding === 'done' && requested.transition.stage === 'handoff')) throw fail(400, 'Finish Town before travelling to Castle Island.');
   if (requested.transition?.from === 'castle' && requested.transition?.to === 'river' && before.transition?.from !== 'castle' && before.castleEnding !== 'done' && !(before.castleEnding === 'thanks' && requested.castleEnding === 'done' && requested.transition.stage === 'handoff')) throw fail(400, 'Finish Castle before travelling to the River.');
   if (requested.transition?.from === 'river' && requested.transition?.to === 'collection' && before.transition?.from !== 'river' && before.riverEnding !== 'done' && !(before.riverEnding === 'thanks' && requested.riverEnding === 'done' && requested.transition.stage === 'handoff')) throw fail(400, 'Finish River before travelling to the Collection Station.');
+  if (requested.transition?.from === 'collection' && requested.transition?.to === 'balloon' && before.transition?.from !== 'collection' && before.collectionEnding !== 'done' && !(before.collectionEnding === 'thanks' && requested.collectionEnding === 'done' && requested.transition.stage === 'handoff')) throw fail(400, 'Finish Collection before travelling to the Balloon Landing Zone.');
+  if (requested.transition?.from === 'balloon' && requested.transition?.to === 'raida' && before.transition?.from !== 'balloon' && before.balloonEnding !== 'done' && !(before.balloonEnding === 'thanks' && requested.balloonEnding === 'done' && requested.transition.stage === 'handoff')) throw fail(400, 'Finish Balloon Landing Zone before travelling to Queen Raida.');
   if (before.farmlandEnding && before.farmlandEnding !== 'locked' && requested.farmlandEnding === 'locked') throw fail(400, 'Invalid Farmland ending checkpoint.');
   if (before.townEnding && before.townEnding !== 'locked' && requested.townEnding === 'locked') throw fail(400, 'Invalid Town ending checkpoint.');
   if (before.castleEnding && before.castleEnding !== 'locked' && requested.castleEnding === 'locked') throw fail(400, 'Invalid Castle ending checkpoint.');
   if (before.riverEnding && before.riverEnding !== 'locked' && requested.riverEnding === 'locked') throw fail(400, 'Invalid River ending checkpoint.');
   if (before.collectionEnding && before.collectionEnding !== 'locked' && requested.collectionEnding === 'locked') throw fail(400, 'Invalid Collection Station ending checkpoint.');
+  if (before.balloonEnding && before.balloonEnding !== 'locked' && requested.balloonEnding === 'locked') throw fail(400, 'Invalid Balloon Landing Zone ending checkpoint.');
+  if (before.raidaEnding && before.raidaEnding !== 'locked' && requested.raidaEnding === 'locked') throw fail(400, 'Invalid Queen Raida ending checkpoint.');
   // An older client can still send a legal River checkpoint after Chapter 8
   // ships. Missing new fields must never roll back a saved collection arrival.
   const olderCollectionCheckpoint = !Object.hasOwn(requested,'collectionReady') && !Object.hasOwn(requested,'collectionEnding');
   const preservedCollectionTransition = olderCollectionCheckpoint && before.transition?.from === 'river' && requested.transition === null;
-  const after = deriveCampaign(before.completed, before.coins, { ...before, ...requested, farmlandEnding: requested.farmlandEnding ?? before.farmlandEnding, townEnding: requested.townEnding ?? before.townEnding, castleEnding: requested.castleEnding ?? before.castleEnding, riverEnding: requested.riverEnding ?? before.riverEnding, collectionEnding: requested.collectionEnding ?? before.collectionEnding, townReady: requested.townReady ?? before.townReady, castleReady: requested.castleReady ?? before.castleReady, riverReady: requested.riverReady ?? before.riverReady, collectionReady: requested.collectionReady ?? before.collectionReady, activeCompanion: requested.activeCompanion === undefined ? before.activeCompanion : requested.activeCompanion, transition: preservedCollectionTransition || requested.transition === undefined ? before.transition : requested.transition, region: olderCollectionCheckpoint && before.collectionReady && requested.region === 'river' ? before.region : requested.region ?? before.region });
+  const olderBalloonCheckpoint = !Object.hasOwn(requested,'balloonReady') && !Object.hasOwn(requested,'balloonEnding');
+  const olderRaidaCheckpoint = !Object.hasOwn(requested,'raidaReady') && !Object.hasOwn(requested,'raidaEnding');
+  const preservedNewTransition = (olderBalloonCheckpoint && before.transition?.from === 'collection' || olderRaidaCheckpoint && before.transition?.from === 'balloon') && requested.transition === null;
+  const after = deriveCampaign(before.completed, before.coins, { ...before, ...requested, farmlandEnding: requested.farmlandEnding ?? before.farmlandEnding, townEnding: requested.townEnding ?? before.townEnding, castleEnding: requested.castleEnding ?? before.castleEnding, riverEnding: requested.riverEnding ?? before.riverEnding, collectionEnding: requested.collectionEnding ?? before.collectionEnding, balloonEnding: requested.balloonEnding ?? before.balloonEnding, raidaEnding: requested.raidaEnding ?? before.raidaEnding, townReady: requested.townReady ?? before.townReady, castleReady: requested.castleReady ?? before.castleReady, riverReady: requested.riverReady ?? before.riverReady, collectionReady: requested.collectionReady ?? before.collectionReady, balloonReady: requested.balloonReady ?? before.balloonReady, raidaReady: requested.raidaReady ?? before.raidaReady, activeCompanion: requested.activeCompanion === undefined ? before.activeCompanion : requested.activeCompanion, transition: preservedCollectionTransition || preservedNewTransition || requested.transition === undefined ? before.transition : requested.transition, region: olderCollectionCheckpoint && before.collectionReady && requested.region === 'river' || olderBalloonCheckpoint && before.balloonReady && requested.region === 'collection' || olderRaidaCheckpoint && before.raidaReady && requested.region === 'balloon' ? before.region : requested.region ?? before.region });
   const oasisStages = ['locked','film','keeper','atlas','arrival','ready'];
   const priorOasis = oasisStages.indexOf(before.oasisTransition), nextOasis = oasisStages.indexOf(after.oasisTransition);
   if (nextOasis < priorOasis || nextOasis > priorOasis + 1) throw fail(400, 'Invalid Oasis checkpoint.');
@@ -230,6 +260,15 @@ export function applyCheckpoint(profile, requested) {
     const next = after.transition?.from === 'river' ? collectionOrder.indexOf(after.transition.stage) : after.collectionReady ? 3 : -1;
     if (next < prior || next > prior + 1) throw fail(400, 'Invalid Collection Station checkpoint.');
   }
+  for (const [from,to,ready,label] of [['collection','balloon','balloonReady','Balloon Landing Zone'],['balloon','raida','raidaReady','Queen Raida']]) {
+    if (after.transition?.from === from && before.transition?.from !== from && after.transition.stage !== 'handoff') throw fail(400, `Begin the ${label} handoff before travelling.`);
+    if (before.transition?.from === from) {
+      const travelOrder = ['handoff','atlas','arrival'];
+      const prior = travelOrder.indexOf(before.transition.stage);
+      const next = after.transition?.from === from ? travelOrder.indexOf(after.transition.stage) : after[ready] ? 3 : -1;
+      if (next < prior || next > prior + 1) throw fail(400, `Invalid ${label} checkpoint.`);
+    }
+  }
   const ending = ['locked','gate','film','thanks','done'];
   const priorEnd = ending.indexOf(before.demoEnding), nextEnd = ending.indexOf(after.demoEnding);
   if (nextEnd < priorEnd || nextEnd > priorEnd + 1) throw fail(400, 'Invalid ending checkpoint.');
@@ -247,11 +286,18 @@ export function applyCheckpoint(profile, requested) {
   const collectionStages = ['locked','celebration','thanks','done'];
   const priorCollection = collectionStages.indexOf(before.collectionEnding ?? 'locked'), nextCollection = collectionStages.indexOf(after.collectionEnding);
   if (nextCollection < priorCollection || nextCollection > priorCollection + 1) throw fail(400, 'Invalid Collection Station ending checkpoint.');
+  for (const [key,label] of [['balloonEnding','Balloon Landing Zone'],['raidaEnding','Queen Raida']]) {
+    const stages = ['locked','film','thanks','done'];
+    const prior = stages.indexOf(before[key] ?? 'locked'), next = stages.indexOf(after[key]);
+    if (next < prior || next > prior + 1 && !(before[key] === 'film' && after[key] === 'done')) throw fail(400, `Invalid ${label} ending checkpoint.`);
+  }
   if (after.gatehouseReady && !before.gatehouseReady && before.transition?.stage !== 'arrival') throw fail(400, 'Gatehouse arrival is incomplete.');
   if (after.farmlandReady && !before.farmlandReady && before.transition?.from !== 'gatehouse' || after.farmlandReady && !before.farmlandReady && before.transition?.stage !== 'arrival') throw fail(400, 'Farmland arrival is incomplete.');
   if (after.townReady && !before.townReady && (before.transition?.from !== 'farmland' || before.transition?.stage !== 'arrival')) throw fail(400, 'Town arrival is incomplete.');
   if (after.castleReady && !before.castleReady && (before.transition?.from !== 'town' || before.transition?.stage !== 'arrival')) throw fail(400, 'Castle arrival is incomplete.');
   if (after.riverReady && !before.riverReady && (before.transition?.from !== 'castle' || before.transition?.stage !== 'arrival')) throw fail(400, 'River arrival is incomplete.');
   if (after.collectionReady && !before.collectionReady && (before.transition?.from !== 'river' || before.transition?.stage !== 'arrival')) throw fail(400, 'Collection Station arrival is incomplete.');
+  if (after.balloonReady && !before.balloonReady && (before.transition?.from !== 'collection' || before.transition?.stage !== 'arrival')) throw fail(400, 'Balloon Landing Zone arrival is incomplete.');
+  if (after.raidaReady && !before.raidaReady && (before.transition?.from !== 'balloon' || before.transition?.stage !== 'arrival')) throw fail(400, 'Queen Raida arrival is incomplete.');
   return { ...profile, revision: profile.revision + 1, campaign: after };
 }

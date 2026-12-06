@@ -1,6 +1,6 @@
 import type { Cell, CurrentRoute, Goals, SymbolKind } from "./core";
 
-export const LEVEL_ORDER = ["pumpHouse", "primePump", "prismTower", "oasisRelay", "palmIntake", "irrigationChannels", "twinTanks", "pressureManifold", "aqueductRise", "openWaterway", "caravanPennants", "pennantLine", "walkersFoot", "caravanLaunch", "saltSealedIntake", "cisternFlush", "saltwindCrossing", "twinReservoirs", "beaconAscent", "lightTheRoute", "gatehouseApproach", "gatewrightWorkshop", "signalBalcony", "bridgeControls", "saltboundHinges", "riverSluice", "counterweightRoom", "pairedWinches", "gatehouseCrown", "openTheCrossing", "seedStore", "threshingYard", "irrigationBeds", "terraceChannels", "saltedFurrows", "pairedGranaries", "sluiceGarden", "harvestTerraces", "convoyStores", "openTheHarvestRoad", "marketArrival", "courierSteps", "terraceDeliveries", "splitMarket", "saltedStorefronts", "awningLanes", "seedExchange", "neighborhoodRounds", "townLedger", "openTheMarket", "castleReceivingDock", "provisionStores", "saltboundStorehouse", "castleSeedVault", "dividedCourtyard", "terraceDispatch", "contradictoryOrders", "reservoirLedger", "reservoirControls", "openTheUpstreamRoute", "riverBend", "reedwaterReach", "broadwaterTurn", "saltlockedEddy", "clearingTheBend", "driftingCargo", "reedbankDeliveries", "splitwaterCargo", "saltwindMooring", "openTheCollectionRoute", "firstDew", "meshWalk", "pairedCollectors", "reservoirGlass", "saltedFittings", "supplyGantry", "condensingBanks", "collectionTwinTanks", "recirculationDeck", "openTheSkyRoute"] as const;
+export const LEVEL_ORDER = ["pumpHouse", "primePump", "prismTower", "oasisRelay", "palmIntake", "irrigationChannels", "twinTanks", "pressureManifold", "aqueductRise", "openWaterway", "caravanPennants", "pennantLine", "walkersFoot", "caravanLaunch", "saltSealedIntake", "cisternFlush", "saltwindCrossing", "twinReservoirs", "beaconAscent", "lightTheRoute", "gatehouseApproach", "gatewrightWorkshop", "signalBalcony", "bridgeControls", "saltboundHinges", "riverSluice", "counterweightRoom", "pairedWinches", "gatehouseCrown", "openTheCrossing", "seedStore", "threshingYard", "irrigationBeds", "terraceChannels", "saltedFurrows", "pairedGranaries", "sluiceGarden", "harvestTerraces", "convoyStores", "openTheHarvestRoad", "marketArrival", "courierSteps", "terraceDeliveries", "splitMarket", "saltedStorefronts", "awningLanes", "seedExchange", "neighborhoodRounds", "townLedger", "openTheMarket", "castleReceivingDock", "provisionStores", "saltboundStorehouse", "castleSeedVault", "dividedCourtyard", "terraceDispatch", "contradictoryOrders", "reservoirLedger", "reservoirControls", "openTheUpstreamRoute", "riverBend", "reedwaterReach", "broadwaterTurn", "saltlockedEddy", "clearingTheBend", "driftingCargo", "reedbankDeliveries", "splitwaterCargo", "saltwindMooring", "openTheCollectionRoute", "firstDew", "meshWalk", "pairedCollectors", "reservoirGlass", "saltedFittings", "supplyGantry", "condensingBanks", "collectionTwinTanks", "recirculationDeck", "openTheSkyRoute", "signalDrift", "mooringLines", "towerSignals", "landingChecks", "crossedOrders", "saltedRelays", "pairedTowers", "signalGarden", "clearTheAir", "openTheCloudRoute", "sharedSignal", "cloudCourtyard", "echoGalleries", "signalWindows", "cloudDeliveries", "pairedInstructions", "highCourtyard", "sharedManifest", "resolveTheEcho", "openTheSkyway"] as const;
 export type LevelId = (typeof LEVEL_ORDER)[number];
 export type LevelDefinition = {
   id: LevelId;
@@ -8,7 +8,7 @@ export type LevelDefinition = {
   seed: number;
   moves: number;
   goals: Goals;
-  chapter?: "oasis" | "caravan" | "gatehouse" | "farmland" | "town" | "castle" | "river" | "collection";
+  chapter?: "oasis" | "caravan" | "gatehouse" | "farmland" | "town" | "castle" | "river" | "collection" | "balloon" | "raida";
   symbols?: SymbolKind[];
   chargeSymbol?: SymbolKind;
   grantedPower?: "jets" | "flywheels" | "prism";
@@ -27,6 +27,8 @@ export type LevelDefinition = {
   currents?: CurrentRoute[];
   condensation?: { collectors: Cell[]; wet: Cell[] };
   glitches?: Cell[];
+  glitchCount?: number;
+  symbolCycle?: { source: SymbolKind; alternate: SymbolKind; period: number };
   briefing: string;
   victoryEyebrow: string;
   victoryTitle: string;
@@ -72,6 +74,24 @@ function collectionLevel(id: LevelId, title: string, seed: number, moves: number
     condensation: { collectors, wet }, ...options, briefing,
     victoryEyebrow: "WATER COLLECTION STATION", victoryTitle: isFinale ? "The sky route is open!" : "Another collector is filling!",
     victoryMessage: isFinale ? "The reservoirs are full. The Artificer can launch the water balloons toward the twin towers." : "Follow the wet collector path to bring the next reservoir online." };
+}
+
+
+function balloonLevel(id: LevelId, title: string, seed: number, moves: number, glitchCount: number, goals: Partial<Goals>, briefing: string, options: Pick<LevelDefinition, "boardShape" | "boardLayout" | "crust" | "glitches"> = {}): LevelDefinition {
+  const finale = id === "openTheCloudRoute";
+  return { id, title, seed, moves, goals: { ...goals, water: goals.water ?? 0, leaf: goals.leaf ?? 0, glitch: glitchCount }, chapter: "balloon", lesson: "practice", destination: id as keyof typeof MAP_DESTINATIONS,
+    symbols: ["water", "gear", "leaf", "pennant", "key"], chargeSymbol: "key", grantedPower: "prism", grantCount: 1, keeperTarget: 11,
+    glitchCount: options.glitches ? undefined : glitchCount, ...options, briefing,
+    victoryEyebrow: "BALLOON LANDING ZONE", victoryTitle: finale ? "The cloud route is open!" : "Another signal holds!",
+    victoryMessage: finale ? "The towers have a clear route into Raida's cloud domain." : "Follow the next signal across the landing zone." };
+}
+function raidaLevel(id: LevelId, title: string, seed: number, moves: number, goals: Goals, briefing: string, options: Pick<LevelDefinition, "boardShape" | "boardLayout" | "crates"> = {}): LevelDefinition {
+  const finale = id === "openTheSkyway";
+  return { id, title, seed, moves, goals, chapter: "raida", lesson: "practice", destination: id as keyof typeof MAP_DESTINATIONS,
+    symbols: ["water", "gear", "leaf", "pennant", "key"], chargeSymbol: "key", grantedPower: "prism", grantCount: 1, keeperTarget: 11,
+    symbolCycle: { source: "leaf", alternate: "water", period: 3 }, ...options, briefing,
+    victoryEyebrow: "RAIDA'S CLOUD DOMAIN", victoryTitle: finale ? "The skyway is clear!" : "The signal is resolving!",
+    victoryMessage: finale ? "Raida's shared signal is stable. The route toward the mountain observatory is open." : "Raida traces the next instruction through the cloud." };
 }
 
 export const LEVELS: Record<LevelId, LevelDefinition> = {
@@ -231,6 +251,27 @@ export const LEVELS: Record<LevelId, LevelDefinition> = {
   collectionTwinTanks: collectionLevel("collectionTwinTanks", "TWIN TANKS", 19167, 29, [...collectorRect(1,1,6,3),...collectorRect(1,5,6,7)], [{row:2,col:2},{row:5,col:2},{row:2,col:6},{row:5,col:6}], "Two salt-sealed nets divide the tank banks. Break them, wet both sides, and guide four crates to the exits.", {boardLayout:["#########","####.####","####.####","#########","#########","#########","####.####","####.####","#########"],crust:[{row:3,col:2,hp:1},{row:4,col:6,hp:1}],crates:[{row:1,col:1},{row:1,col:7},{row:2,col:3},{row:2,col:5}]}),
   recirculationDeck: collectionLevel("recirculationDeck", "RECIRCULATION DECK", 19187, 26, collectorRect(2,1,6,7), [{row:2,col:2},{row:3,col:5},{row:4,col:4},{row:5,col:2},{row:6,col:6}], "The recirculation ring shifts symbols while wet nets stay put. Break three salt-sealed nets to complete the circuit.", {crust:[{row:2,col:4,hp:1},{row:3,col:3,hp:1},{row:5,col:5,hp:1}],currents:[{id:"recirculation-ring",cells:currentPerimeter(2,1,6,7),closure:"loop"}]}),
   openTheSkyRoute: collectionLevel("openTheSkyRoute", "SKY ROUTE", 19207, 30, collectorRect(1,1,7,7), [{row:1,col:2},{row:2,col:5},{row:3,col:3},{row:4,col:6},{row:5,col:2},{row:6,col:5},{row:7,col:4}], "The last reservoir needs every net wet. Clear four salt seals and deliver four supply crates to open the sky route.", {crust:[{row:2,col:2,hp:1},{row:3,col:5,hp:1},{row:5,col:4,hp:1},{row:6,col:6,hp:1}],crates:[{row:0,col:1},{row:0,col:3},{row:0,col:5},{row:0,col:7}]}),
+  signalDrift: balloonLevel("signalDrift", "SIGNAL DRIFT", 19377, 26, 8, {}, "Marked symbols switch between reeds and water every three moves. Clear all eight to steady the first landing signal.", { glitches: [{row:0,col:0},{row:0,col:4},{row:1,col:1},{row:2,col:1},{row:3,col:0},{row:4,col:7},{row:7,col:4},{row:8,col:3}] }),
+  mooringLines: balloonLevel("mooringLines", "MOORING LINES", 19417, 26, 10, {water:28}, "The mooring lines need water. Clear ten shifting symbols and refill the canteens.", {boardShape:"clippedCorners"}),
+  towerSignals: balloonLevel("towerSignals", "TOWER SIGNALS", 19457, 25, 12, {leaf:24,water:20}, "Two signal towers share a narrow bridge. Clear their shifting symbols to join the message.", {boardShape:"twinChambers"}),
+  landingChecks: balloonLevel("landingChecks", "LANDING CHECKS", 19497, 26, 12, {leaf:30}, "The stepped landing deck needs reed seals as well as a clean signal.", {boardShape:"steppedBasin"}),
+  crossedOrders: balloonLevel("crossedOrders", "CROSSED ORDERS", 19537, 27, 14, {water:48}, "Signals cross at the middle of the platform. Clear the marked symbols and gather water for the ascent.", {boardLayout:["..#####..",".#######.","#########","#########","#########","#########","#########",".#######.","..#####.."]}),
+  saltedRelays: balloonLevel("saltedRelays", "SALTED RELAYS", 19577, 27, 14, {crust:2,water:48}, "Two salt seals interrupt the relays. Break them while clearing the shifting signals.", {boardLayout:[".########","#########","#########","#########","#########","#########","#########","#########","########."],crust:[{row:4,col:2,hp:1},{row:4,col:6,hp:1}]}),
+  pairedTowers: balloonLevel("pairedTowers", "PAIRED TOWERS", 19617, 27, 16, {leaf:34}, "The twin towers disagree. Gather reeds and clear the marked symbols on both sides.", {boardLayout:["###...###","###...###","#########","#########","#########","#########","#########","###...###","###...###"]}),
+  signalGarden: balloonLevel("signalGarden", "SIGNAL GARDEN", 19657, 26, 18, {water:38}, "Signals flicker across a diamond deck. Clear every marked symbol before the next airship arrives.", {boardLayout:["...###...","..#####..",".#######.","#########","#########","#########",".#######.","..#####..","...###..."]}),
+  clearTheAir: balloonLevel("clearTheAir", "CLEAR THE AIR", 19697, 28, 18, {crust:4,water:40}, "Four saltbound fittings and eighteen shifting signals stand between the towers and open air.", {boardLayout:["..#####..",".#######.","#########","#########","####.####","#########","#########",".#######.","..#####.."],crust:[{row:2,col:1,hp:1},{row:2,col:7,hp:1},{row:6,col:1,hp:1},{row:6,col:7,hp:1}]}),
+  openTheCloudRoute: balloonLevel("openTheCloudRoute", "CLOUD ROUTE", 19737, 28, 20, {water:34}, "Clear the last shifting signals and fill the water stores. Raida's cloud domain waits above.", {boardLayout:[".#######.","#########","#########","###...###","#########","###...###","#########","#########",".#######."]}),
+  sharedSignal: raidaLevel("sharedSignal", "SHARED SIGNAL", 20117, 28, {water:48,leaf:24}, "Raida's signal changes every reed on the board to water after three moves, then back again. The new symbols match and count toward either goal.", {boardLayout:[".########","#########","#########","#########","#########","#########","#########","#########","#########"]}),
+  cloudCourtyard: raidaLevel("cloudCourtyard", "CLOUD COURTYARD", 20157, 28, {water:60,leaf:30}, "The cloud courtyard keeps the signal cycling. Watch the reeds change as fresh symbols fall.", {boardLayout:["..#####..","#########","#########","#########","#########","#########","#########","#########","..#####.."]}),
+  echoGalleries: raidaLevel("echoGalleries", "ECHO GALLERIES", 20197, 28, {water:44,leaf:22}, "Each gallery reflects the same shared signal. Clear water and reeds through both chambers.", {boardLayout:["##.....##","##.....##","#########","#########","#########","#########","#########","##.....##","##.....##"]}),
+  signalWindows: raidaLevel("signalWindows", "SIGNAL WINDOWS", 20237, 29, {water:46,leaf:24}, "The stepped windows narrow the pattern. Time your matches as the symbols change together.", {boardLayout:["...###...","..#####..",".#######.",".#######.","#########","#########","#########","#########","#########"]}),
+  cloudDeliveries: raidaLevel("cloudDeliveries", "CLOUD DELIVERIES", 20277, 28, {water:46,leaf:36,crate:3}, "Raida needs three crates at the exits. The shared signal can open water matches beneath them.", {boardLayout:["..#####..",".#######.","#########","#########","#########","#########","#########","#########","#########"],crates:[{row:0,col:3},{row:0,col:5},{row:1,col:7}]}),
+  pairedInstructions: raidaLevel("pairedInstructions", "PAIRED INSTRUCTIONS", 20317, 29, {water:50,leaf:26}, "The paired courts carry one instruction. Use the changing reeds to join long chains.", {boardLayout:["###...###","###...###","#########","#########","#########","#########","#########","##.....##","##.....##"]}),
+  highCourtyard: raidaLevel("highCourtyard", "HIGH COURTYARD", 20357, 29, {water:60,leaf:36}, "The high courtyard bends around open sky. Track the shared three-move rhythm.", {boardLayout:["..#####..",".#######.","#########","#########","#########","#########","#########","..#####..","...###..."]}),
+  sharedManifest: raidaLevel("sharedManifest", "SHARED MANIFEST", 20397, 30, {water:50,leaf:28,crate:4}, "Four manifest crates need exits. A phase change can open lanes without costing another move.", {boardLayout:[".#######.","#########","#########","#########","#########","#########","#########","#########","..#####.."],crates:[{row:0,col:1},{row:0,col:3},{row:0,col:5},{row:0,col:7}]}),
+  resolveTheEcho: raidaLevel("resolveTheEcho", "RESOLVE THE ECHO", 20437, 29, {water:62,leaf:32}, "Two cloud terraces echo the same command. Clear both colors through the changing pattern.", {boardLayout:["..#####..",".#######.","#########","#########","###...###","#########","#########",".#######.","..#####.."]}),
+  openTheSkyway: raidaLevel("openTheSkyway", "OPEN THE SKYWAY", 20477, 30, {water:64,leaf:40}, "Follow the last shared instruction through the skyway. The mountain route appears beyond the clouds.", {boardLayout:[".#######.","#########","#########","#########","#########","#########","#########","..#####..","..#####.."]}),
+
 };
 
 
@@ -363,5 +404,25 @@ export const MAP_DESTINATIONS = {
   collectionTwinTanks: {marker:{x:650,y:465},label:{x:650,y:420},walk:{x:650,y:475},hit:{x:650,y:465,width:66,height:66}},
   recirculationDeck: {marker:{x:455,y:425},label:{x:455,y:380},walk:{x:455,y:460},hit:{x:455,y:430,width:66,height:66}},
   openTheSkyRoute: {marker:{x:275,y:430},label:{x:275,y:385},walk:{x:275,y:465},hit:{x:275,y:435,width:66,height:66}},
+  signalDrift: {marker:{x:175,y:335},label:{x:175,y:293},walk:{x:175,y:393},hit:{x:175,y:335,width:64,height:64}},
+  mooringLines: {marker:{x:290,y:305},label:{x:290,y:263},walk:{x:290,y:363},hit:{x:290,y:305,width:64,height:64}},
+  towerSignals: {marker:{x:405,y:275},label:{x:405,y:233},walk:{x:405,y:333},hit:{x:405,y:275,width:64,height:64}},
+  landingChecks: {marker:{x:520,y:245},label:{x:520,y:203},walk:{x:520,y:303},hit:{x:520,y:245,width:64,height:64}},
+  crossedOrders: {marker:{x:635,y:225},label:{x:635,y:183},walk:{x:635,y:283},hit:{x:635,y:225,width:64,height:64}},
+  saltedRelays: {marker:{x:745,y:225},label:{x:745,y:183},walk:{x:745,y:283},hit:{x:745,y:225,width:64,height:64}},
+  pairedTowers: {marker:{x:825,y:275},label:{x:825,y:233},walk:{x:825,y:333},hit:{x:825,y:275,width:64,height:64}},
+  signalGarden: {marker:{x:740,y:345},label:{x:740,y:303},walk:{x:740,y:403},hit:{x:740,y:345,width:64,height:64}},
+  clearTheAir: {marker:{x:580,y:385},label:{x:580,y:343},walk:{x:580,y:443},hit:{x:580,y:385,width:64,height:64}},
+  openTheCloudRoute: {marker:{x:395,y:405},label:{x:395,y:363},walk:{x:395,y:463},hit:{x:395,y:405,width:64,height:64}},
+  sharedSignal: {marker:{x:160,y:400},label:{x:160,y:358},walk:{x:160,y:458},hit:{x:160,y:400,width:64,height:64}},
+  cloudCourtyard: {marker:{x:295,y:365},label:{x:295,y:323},walk:{x:295,y:423},hit:{x:295,y:365,width:64,height:64}},
+  echoGalleries: {marker:{x:430,y:330},label:{x:430,y:288},walk:{x:430,y:388},hit:{x:430,y:330,width:64,height:64}},
+  signalWindows: {marker:{x:570,y:295},label:{x:570,y:253},walk:{x:570,y:353},hit:{x:570,y:295,width:64,height:64}},
+  cloudDeliveries: {marker:{x:710,y:270},label:{x:710,y:228},walk:{x:710,y:328},hit:{x:710,y:270,width:64,height:64}},
+  pairedInstructions: {marker:{x:825,y:305},label:{x:825,y:263},walk:{x:825,y:363},hit:{x:825,y:305,width:64,height:64}},
+  highCourtyard: {marker:{x:750,y:385},label:{x:750,y:343},walk:{x:750,y:443},hit:{x:750,y:385,width:64,height:64}},
+  sharedManifest: {marker:{x:605,y:425},label:{x:605,y:383},walk:{x:605,y:480},hit:{x:605,y:425,width:64,height:64}},
+  resolveTheEcho: {marker:{x:440,y:445},label:{x:440,y:403},walk:{x:440,y:480},hit:{x:440,y:445,width:64,height:64}},
+  openTheSkyway: {marker:{x:265,y:450},label:{x:265,y:408},walk:{x:265,y:480},hit:{x:265,y:450,width:64,height:64}},
   openTheHarvestRoad: { marker:{x:875,y:360},label:{x:855,y:310},walk:{x:835,y:440},hit:{x:875,y:375,width:100,height:100} },
 } as const;
