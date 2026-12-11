@@ -136,14 +136,15 @@ noscript{display:block;margin:14px 0;color:var(--coral)}
   <div class="wide">
     <span class="num">01</span>
     <h2>Hardware options</h2>
-    <p>Illustrative examples of the class of hardware a node could use, with rough starting prices as of December 2026. These are not purchase recommendations, and higher-memory configurations cost more.</p>
+    <p>Illustrative examples of the class of hardware a node could use, with rough prices as of December 2026. These are not purchase recommendations.</p>
     <div class="tablewrap">
       <table>
-        <thead><tr><th>Example configuration</th><th>Approx. starting price</th><th>Availability notes</th></tr></thead>
+        <thead><tr><th>Example configuration</th><th>Approx. price</th><th>Availability notes</th></tr></thead>
         <tbody>
-          <tr><td><strong>Apple Mac Studio M5 Max</strong></td><td class="num-cell">~$2,500 starting</td><td>Shipping now.</td></tr>
-          <tr><td><strong>Apple Mac Studio M5 Ultra</strong></td><td class="num-cell">~$5,500 starting</td><td>Base configs shipping. The 512GB configuration may slip to late January.</td></tr>
+          <tr><td><strong>Apple Mac Studio M5 Max</strong></td><td class="num-cell">~$5,000 configured with the memory and storage a node needs</td><td>Shipping now.</td></tr>
+          <tr><td><strong>Apple Mac Studio M5 Ultra</strong></td><td class="num-cell">~$11,000 configured with the memory and storage a node needs</td><td>Base configs shipping. The 512GB configuration may slip to late January.</td></tr>
           <tr><td><strong>Nvidia DGX Spark</strong></td><td class="num-cell">~$7,000</td><td>Units arriving mid-December.</td></tr>
+          <tr><td><strong>Lenovo ThinkStation PGX</strong> (NVIDIA GB10, 128GB unified memory, same chip as DGX Spark). Runs DGX OS, which is Ubuntu-based Linux, and has 200G ConnectX-7 ports for clustering.</td><td class="num-cell">~$5,600</td><td>Shipping now.</td></tr>
         </tbody>
       </table>
     </div>
@@ -158,7 +159,7 @@ noscript{display:block;margin:14px 0;color:var(--coral)}
     <p>All figures are approximate and drawn from the pilot notes. Items with no price in the notes are marked TBD and are left out of the chart.</p>
 
     <div class="panel">
-      <div class="chart-box"><canvas id="costChart" role="img" aria-label="Bar chart of approximate cost ranges: DGX Spark about 7 thousand dollars, Mac Studio M5 Max about 3.5 to 4 thousand, Tesla Powerwall 3 installed about 10 to 15 thousand."></canvas></div>
+      <div class="chart-box"><canvas id="costChart" role="img" aria-label="Bar chart of approximate cost ranges: DGX Spark about 7 thousand dollars, Lenovo ThinkStation PGX about 5.6 thousand, Mac Studio M5 Max about 5 thousand, Tesla Powerwall 3 installed about 10 to 15 thousand."></canvas></div>
       <p class="small" style="margin-bottom:0">Approximate cost in USD. Solid bar is the low estimate; the lighter segment on top is the range up to the high estimate.</p>
     </div>
 
@@ -167,8 +168,9 @@ noscript{display:block;margin:14px 0;color:var(--coral)}
         <thead><tr><th>Item</th><th>Approx. cost</th><th>Notes</th></tr></thead>
         <tbody>
           <tr><td>DGX Spark 128GB</td><td class="num-cell">~$7,000</td><td>Compute node.</td></tr>
-          <tr><td>Mac Studio M5 Max 128GB</td><td class="num-cell">~$3.5-4k</td><td>Alternative compute node.</td></tr>
-          <tr><td>Mac Studio M5 Ultra 256-512GB</td><td class="num-cell">~$5,500 starting (256-512GB configs cost more)</td><td>Larger-memory option.</td></tr>
+          <tr><td>Mac Studio M5 Max 128GB</td><td class="num-cell">~$5,000 configured with the memory and storage a node needs</td><td>Alternative compute node.</td></tr>
+          <tr><td>Mac Studio M5 Ultra 256-512GB</td><td class="num-cell">~$11,000 configured with the memory and storage a node needs</td><td>Larger-memory option.</td></tr>
+          <tr><td>Lenovo ThinkStation PGX 128GB</td><td class="num-cell">~$5,600</td><td>NVIDIA GB10 compute node, same chip as DGX Spark.</td></tr>
           <tr><td>Tesla Powerwall 3 (13.5 kWh)</td><td class="num-cell">~$10-15k installed</td><td>The real battery. See the power section.</td></tr>
           <tr><td>UPS sizing</td><td class="tbd">TBD</td><td>Short bridge for clean shutdown only.</td></tr>
           <tr><td>Networking</td><td class="tbd">TBD</td><td>200GbE switch and QSFP cables for clustering nodes.</td></tr>
@@ -363,13 +365,13 @@ flowchart TB
       Chart.defaults.borderColor=C.line;
 
       // Cost chart: low estimate + range up to high estimate (approximate, USD).
-      var costLabelsWrapped=[["DGX Spark","128GB"],["Mac Studio M5 Max","128GB"],["Powerwall 3 13.5 kWh","(installed)"]];
-      var low=[7000,3500,10000], high=[7000,4000,15000];
+      var costLabelsWrapped=[["DGX Spark","128GB"],["ThinkStation PGX","128GB"],["Mac Studio M5 Max","128GB"],["Powerwall 3 13.5 kWh","(installed)"]];
+      var low=[7000,5600,5000,10000], high=[7000,5600,5000,15000];
       new Chart(document.getElementById("costChart"),{
         type:"bar",
         data:{labels:costLabelsWrapped,datasets:[
-          {label:"Low estimate",data:low,backgroundColor:[C.cyan,C.cyan,C.coral],borderRadius:4,stack:"s"},
-          {label:"Up to high estimate",data:high.map(function(h,i){return h-low[i]}),backgroundColor:["rgba(184,224,223,.35)","rgba(184,224,223,.35)","rgba(238,60,120,.4)"],borderRadius:4,stack:"s"}
+          {label:"Low estimate",data:low,backgroundColor:[C.cyan,C.cyan,C.cyan,C.coral],borderRadius:4,stack:"s"},
+          {label:"Up to high estimate",data:high.map(function(h,i){return h-low[i]}),backgroundColor:["rgba(184,224,223,.35)","rgba(184,224,223,.35)","rgba(184,224,223,.35)","rgba(238,60,120,.4)"],borderRadius:4,stack:"s"}
         ]},
         options:{responsive:true,maintainAspectRatio:false,
           plugins:{legend:{display:false},tooltip:{callbacks:{label:function(c){
