@@ -158,7 +158,7 @@ noscript{display:block;margin:14px 0;color:var(--coral)}
     <p>All figures are approximate and drawn from the pilot notes. Items with no price in the notes are marked TBD and are left out of the chart.</p>
 
     <div class="panel">
-      <div class="chart-box"><canvas id="costChart" role="img" aria-label="Bar chart of approximate cost ranges: DGX Spark about 4 thousand dollars, Mac Studio M5 Max about 3.5 to 4 thousand, Tesla Powerwall 3 installed about 10 to 15 thousand."></canvas></div>
+      <div class="chart-box"><canvas id="costChart" role="img" aria-label="Bar chart of approximate cost ranges: DGX Spark about 7 thousand dollars, Mac Studio M5 Max about 3.5 to 4 thousand, Tesla Powerwall 3 installed about 10 to 15 thousand."></canvas></div>
       <p class="small" style="margin-bottom:0">Approximate cost in USD. Solid bar is the low estimate; the lighter segment on top is the range up to the high estimate.</p>
     </div>
 
@@ -166,9 +166,9 @@ noscript{display:block;margin:14px 0;color:var(--coral)}
       <table>
         <thead><tr><th>Item</th><th>Approx. cost</th><th>Notes</th></tr></thead>
         <tbody>
-          <tr><td>DGX Spark 128GB</td><td class="num-cell">~$4k</td><td>Compute node.</td></tr>
+          <tr><td>DGX Spark 128GB</td><td class="num-cell">~$7,000</td><td>Compute node.</td></tr>
           <tr><td>Mac Studio M5 Max 128GB</td><td class="num-cell">~$3.5-4k</td><td>Alternative compute node.</td></tr>
-          <tr><td>Mac Studio M5 Ultra 256-512GB</td><td class="tbd">TBD</td><td>Larger-memory option. No price in the notes yet.</td></tr>
+          <tr><td>Mac Studio M5 Ultra 256-512GB</td><td class="num-cell">~$5,500 starting (256-512GB configs cost more)</td><td>Larger-memory option.</td></tr>
           <tr><td>Tesla Powerwall 3 (13.5 kWh)</td><td class="num-cell">~$10-15k installed</td><td>The real battery. See the power section.</td></tr>
           <tr><td>UPS sizing</td><td class="tbd">TBD</td><td>Short bridge for clean shutdown only.</td></tr>
           <tr><td>Networking</td><td class="tbd">TBD</td><td>200GbE switch and QSFP cables for clustering nodes.</td></tr>
@@ -364,7 +364,7 @@ flowchart TB
 
       // Cost chart: low estimate + range up to high estimate (approximate, USD).
       var costLabelsWrapped=[["DGX Spark","128GB"],["Mac Studio M5 Max","128GB"],["Powerwall 3 13.5 kWh","(installed)"]];
-      var low=[4000,3500,10000], high=[4000,4000,15000];
+      var low=[7000,3500,10000], high=[7000,4000,15000];
       new Chart(document.getElementById("costChart"),{
         type:"bar",
         data:{labels:costLabelsWrapped,datasets:[
