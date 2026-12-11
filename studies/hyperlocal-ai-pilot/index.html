@@ -118,22 +118,42 @@ noscript{display:block;margin:14px 0;color:var(--coral)}
 <div class="wrap">
 <nav class="toc" aria-label="Sections">
   <ol>
-    <li><a href="#cost"><span>1</span>Cost per node</a></li>
-    <li><a href="#architecture"><span>2</span>Architecture</a></li>
-    <li><a href="#network"><span>3</span>Network stacks</a></li>
-    <li><a href="#isp"><span>4</span>ISP risk</a></li>
-    <li><a href="#models"><span>5</span>Model tiers</a></li>
-    <li><a href="#power"><span>6</span>Power</a></li>
+    <li><a href="#hardware"><span>1</span>Hardware options</a></li>
+    <li><a href="#cost"><span>2</span>Cost per node</a></li>
+    <li><a href="#architecture"><span>3</span>Architecture</a></li>
+    <li><a href="#network"><span>4</span>Network stacks</a></li>
+    <li><a href="#isp"><span>5</span>ISP risk</a></li>
+    <li><a href="#models"><span>6</span>Model tiers</a></li>
+    <li><a href="#power"><span>7</span>Power</a></li>
   </ol>
 </nav>
 </div>
 
 <main id="main">
 
-<!-- 1 COST -->
-<section id="cost">
+<!-- 1 HARDWARE -->
+<section id="hardware">
   <div class="wide">
     <span class="num">01</span>
+    <h2>Hardware options</h2>
+    <p>Illustrative examples of the class of hardware a node could use, with rough starting prices as of December 2026. These are not purchase recommendations, and higher-memory configurations cost more.</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Example configuration</th><th>Approx. starting price</th><th>Availability notes</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Apple Mac Studio M5 Max</strong></td><td class="num-cell">~$2,500 starting</td><td>Shipping now.</td></tr>
+          <tr><td><strong>Apple Mac Studio M5 Ultra</strong></td><td class="num-cell">~$5,500 starting</td><td>Base configs shipping. The 512GB configuration may slip to late January.</td></tr>
+          <tr><td><strong>Nvidia DGX Spark</strong></td><td class="num-cell">~$7,000</td><td>Units arriving mid-December.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- 2 COST -->
+<section id="cost">
+  <div class="wide">
+    <span class="num">02</span>
     <h2>Cost per node</h2>
     <p>All figures are approximate and drawn from the pilot notes. Items with no price in the notes are marked TBD and are left out of the chart.</p>
 
@@ -185,10 +205,10 @@ Flat load, no load shifting (approximate)
   </div>
 </section>
 
-<!-- 2 ARCHITECTURE -->
+<!-- 3 ARCHITECTURE -->
 <section id="architecture">
   <div class="wide">
-    <span class="num">02</span>
+    <span class="num">03</span>
     <h2>Architecture</h2>
     <p>Three layers. Each node is personal hardware on a private mesh; a gateway picks the best node; models are replicated by region so a hub can fail over to another.</p>
     <div class="layers">
@@ -224,10 +244,10 @@ flowchart TB
   </div>
 </section>
 
-<!-- 3 NETWORK -->
+<!-- 4 NETWORK -->
 <section id="network">
   <div class="wide">
-    <span class="num">03</span>
+    <span class="num">04</span>
     <h2>Network stack comparison</h2>
     <p>Five ways to join the nodes. The trade-off is how much you get out of the box versus how much you operate and build yourself.</p>
     <div class="tablewrap">
@@ -251,10 +271,10 @@ flowchart TB
   </div>
 </section>
 
-<!-- 4 ISP -->
+<!-- 5 ISP -->
 <section id="isp">
   <div class="wide">
-    <span class="num">04</span>
+    <span class="num">05</span>
     <h2>ISP risk</h2>
     <p>Spectrum is the local ISP here, with Starlink as backup. Both residential plans carry terms that matter for a shared service.</p>
     <div class="tablewrap">
@@ -272,10 +292,10 @@ flowchart TB
   </div>
 </section>
 
-<!-- 5 MODELS -->
+<!-- 6 MODELS -->
 <section id="models">
   <div class="wide">
-    <span class="num">05</span>
+    <span class="num">06</span>
     <h2>Model capability tiers</h2>
     <p>What fits on one 128GB node, and what a second clustered Spark unlocks.</p>
     <div class="panel">
@@ -299,10 +319,10 @@ flowchart TB
   </div>
 </section>
 
-<!-- 6 POWER -->
+<!-- 7 POWER -->
 <section id="power">
   <div class="wide">
-    <span class="num">06</span>
+    <span class="num">07</span>
     <h2>Power resilience</h2>
     <h3>The Powerwall is the battery. The UPS is only a bridge.</h3>
     <ul>
@@ -317,7 +337,7 @@ flowchart TB
     <p>The peak to off-peak spread is about 13-21¢/kWh. One full Powerwall cycle per day, before round-trip losses:</p>
     <div class="math">13.5 kWh x $0.13 = ~$1.75 per day
 13.5 kWh x $0.21 = ~$2.85 per day</div>
-    <p class="small">Gross and approximate. It assumes a full cycle every day and ignores efficiency losses, and it only applies on a utility with time-of-use rates (see the utility check in section 1).</p>
+    <p class="small">Gross and approximate. It assumes a full cycle every day and ignores efficiency losses, and it only applies on a utility with time-of-use rates (see the utility check in section 2).</p>
   </div>
 </section>
 
