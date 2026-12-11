@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Hyperlocal Sovereign AI Pilot</title>
+<meta name="description" content="A community-scale shared inference cluster concept for RaidGuild members: node costs, mesh architecture, network stacks, ISP risk, model tiers, and power resilience. Pilot draft, not a commitment.">
+<link rel="canonical" href="https://artifacts.raidguild.org/hyperlocal-ai-pilot/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="RaidGuild Artifacts">
+<meta property="og:title" content="Hyperlocal Sovereign AI Pilot">
+<meta property="og:description" content="A community-scale shared inference cluster concept for RaidGuild members: node costs, mesh architecture, network stacks, ISP risk, model tiers, and power resilience. Pilot draft, not a commitment.">
+<meta property="og:url" content="https://artifacts.raidguild.org/hyperlocal-ai-pilot/">
+<meta property="og:image" content="https://artifacts.raidguild.org/hyperlocal-ai-pilot/hyperlocal-ai-pilot-social-v1.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Title card for the Hyperlocal Sovereign AI Pilot on a deep navy background with coral and acid lime accents.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Hyperlocal Sovereign AI Pilot">
+<meta name="twitter:description" content="A community-scale shared inference cluster concept for RaidGuild members. Pilot draft, not a commitment.">
+<meta name="twitter:image" content="https://artifacts.raidguild.org/hyperlocal-ai-pilot/hyperlocal-ai-pilot-social-v1.png">
+<meta name="twitter:image:alt" content="Title card for the Hyperlocal Sovereign AI Pilot on a deep navy background with coral and acid lime accents.">
+<style>
+/* Archivo is self-hosted because the site CSP only allows fonts from its own origin. */
+@font-face{font-family:"Archivo";font-style:normal;font-weight:400 800;font-display:swap;src:url("archivo-latin-v25.woff2") format("woff2")}
+:root{
+  --ink:#102D2C; --ink-deep:#071c1d; --navy:#191E4E; --night:#252A61; --night-deep:#12163b;
+  --cyan:#B8E0DF; --parchment:#EFE9D7; --coral:#EE3C78; --lime:#D7E34D;
+  --muted:rgba(239,233,215,.72); --line:rgba(184,224,223,.22);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--night-deep);color:var(--parchment);font-family:"Archivo",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:17px;line-height:1.65;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:
+  radial-gradient(900px 500px at 85% -5%,rgba(184,224,223,.12),transparent 60%),
+  radial-gradient(700px 500px at -10% 30%,rgba(238,60,120,.10),transparent 60%),
+  linear-gradient(180deg,var(--navy),var(--night-deep) 60%)}
+a{color:var(--cyan);text-underline-offset:3px}
+a:hover{color:var(--lime)}
+.wrap{max-width:860px;margin:0 auto;padding:0 22px}
+.wide{max-width:1040px;margin:0 auto;padding:0 22px}
+header.hero{padding:72px 0 40px;border-bottom:1px solid var(--line)}
+.eyebrow{font-size:.78rem;letter-spacing:.16em;text-transform:uppercase;color:var(--lime);font-weight:600}
+h1{font-size:clamp(2.2rem,6.5vw,4.2rem);line-height:1.02;margin:.35em 0 .4em;font-weight:800;letter-spacing:-.02em;font-stretch:125%}
+h1 em{font-style:normal;color:var(--coral)}
+.lede{font-size:1.2rem;color:var(--parchment);max-width:44ch}
+.draft{display:inline-block;margin-top:18px;padding:4px 12px;border:1px solid var(--coral);color:var(--coral);border-radius:999px;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;font-weight:600}
+nav.toc{padding:22px 0;border-bottom:1px solid var(--line);font-size:.92rem}
+nav.toc ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px}
+nav.toc a{text-decoration:none;color:var(--muted)}
+nav.toc a:hover{color:var(--lime)}
+nav.toc span{color:var(--coral);font-weight:700;margin-right:5px}
+section{padding:56px 0 8px}
+section>.wrap>h2,section>.wide>h2{font-size:clamp(1.6rem,4vw,2.3rem);line-height:1.12;margin:.1em 0 .5em;letter-spacing:-.015em}
+.num{display:block;color:var(--coral);font-weight:700;font-size:.85rem;letter-spacing:.14em;text-transform:uppercase}
+h3{font-size:1.1rem;margin:1.8em 0 .4em;color:var(--cyan)}
+p{margin:.7em 0}
+ul{padding-left:1.2em}
+li{margin:.35em 0}
+.small{font-size:.88rem;color:var(--muted)}
+.callout{border-left:3px solid var(--lime);background:rgba(37,42,97,.6);padding:14px 18px;margin:22px 0;border-radius:0 8px 8px 0}
+.callout.warn{border-left-color:var(--coral)}
+.callout strong{color:var(--lime)}
+.callout.warn strong{color:var(--coral)}
+.panel{background:rgba(7,28,29,.55);border:1px solid var(--line);border-radius:10px;padding:18px;margin:22px 0}
+.chart-box{position:relative;height:340px}
+.chart-box.tall{height:380px}
+.tablewrap{overflow-x:auto;margin:18px 0;border:1px solid var(--line);border-radius:10px;background:rgba(7,28,29,.45)}
+table{border-collapse:collapse;width:100%;min-width:560px;font-size:.94rem}
+th,td{text-align:left;padding:10px 14px;vertical-align:top;border-bottom:1px solid var(--line)}
+th{font-size:.74rem;letter-spacing:.1em;text-transform:uppercase;color:var(--lime);background:rgba(37,42,97,.55);white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td.tbd{color:var(--coral);font-weight:600}
+.num-cell{white-space:nowrap;font-weight:600}
+.math{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88rem;background:var(--ink-deep);border:1px solid var(--line);border-radius:8px;padding:14px 16px;overflow-x:auto;line-height:1.7;color:var(--cyan);white-space:pre}
+.mermaid{background:var(--ink-deep);border:1px solid var(--line);border-radius:10px;padding:16px;overflow-x:auto;text-align:center}
+.mermaid svg{min-width:640px;max-width:none!important;height:auto}
+.hint{display:none}
+.layers{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:20px 0}
+.layer{border:1px solid var(--line);border-radius:10px;padding:14px;background:rgba(37,42,97,.45)}
+.layer b{display:block;color:var(--lime);font-size:.78rem;letter-spacing:.12em;text-transform:uppercase}
+.verdict{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:20px 0}
+.verdict div{border-radius:10px;padding:14px;border:1px solid var(--line);background:rgba(7,28,29,.55)}
+.verdict b{display:block;font-size:1.05rem}
+.verdict .l{border-color:var(--lime)} .verdict .m{border-color:var(--cyan)} .verdict .h{border-color:var(--coral)}
+.verdict span{font-size:.78rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;padding:0;list-style:none}
+.chips li{margin:0;padding:3px 11px;border:1px solid var(--line);border-radius:999px;font-size:.84rem;color:var(--cyan)}
+footer{margin-top:72px;padding:36px 0 64px;border-top:1px solid var(--line);color:var(--muted);font-size:.95rem}
+footer strong{color:var(--coral)}
+.skip{position:absolute;left:-999px}
+.skip:focus{left:10px;top:10px;background:var(--lime);color:var(--ink);padding:8px 12px;z-index:9}
+noscript{display:block;margin:14px 0;color:var(--coral)}
+@media (max-width:720px){
+  body{font-size:16px}
+  header.hero{padding:44px 0 28px}
+  .layers,.verdict{grid-template-columns:1fr}
+  .hint{display:block}
+  .chart-box,.chart-box.tall{height:300px}
+  section{padding-top:40px}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="hero">
+  <div class="wrap">
+    <span class="eyebrow">RaidGuild study · AI practice · Pilot draft</span>
+    <h1>Hyperlocal <em>Sovereign</em> AI Pilot</h1>
+    <p class="lede">A community-scale shared inference cluster for RaidGuild members: a handful of machines in members' own homes and garages, joined by a private mesh, serving open models to the guild.</p>
+    <span class="draft">Pilot draft, not a commitment</span>
+  </div>
+</header>
+
+<div class="wrap">
+<nav class="toc" aria-label="Sections">
+  <ol>
+    <li><a href="#cost"><span>1</span>Cost per node</a></li>
+    <li><a href="#architecture"><span>2</span>Architecture</a></li>
+    <li><a href="#network"><span>3</span>Network stacks</a></li>
+    <li><a href="#isp"><span>4</span>ISP risk</a></li>
+    <li><a href="#models"><span>5</span>Model tiers</a></li>
+    <li><a href="#power"><span>6</span>Power</a></li>
+  </ol>
+</nav>
+</div>
+
+<main id="main">
+
+<!-- 1 COST -->
+<section id="cost">
+  <div class="wide">
+    <span class="num">01</span>
+    <h2>Cost per node</h2>
+    <p>All figures are approximate and drawn from the pilot notes. Items with no price in the notes are marked TBD and are left out of the chart.</p>
+
+    <div class="panel">
+      <div class="chart-box"><canvas id="costChart" role="img" aria-label="Bar chart of approximate cost ranges: DGX Spark about 4 thousand dollars, Mac Studio M5 Max about 3.5 to 4 thousand, Tesla Powerwall 3 installed about 10 to 15 thousand."></canvas></div>
+      <p class="small" style="margin-bottom:0">Approximate cost in USD. Solid bar is the low estimate; the lighter segment on top is the range up to the high estimate.</p>
+    </div>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Item</th><th>Approx. cost</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td>DGX Spark 128GB</td><td class="num-cell">~$4k</td><td>Compute node.</td></tr>
+          <tr><td>Mac Studio M5 Max 128GB</td><td class="num-cell">~$3.5-4k</td><td>Alternative compute node.</td></tr>
+          <tr><td>Mac Studio M5 Ultra 256-512GB</td><td class="tbd">TBD</td><td>Larger-memory option. No price in the notes yet.</td></tr>
+          <tr><td>Tesla Powerwall 3 (13.5 kWh)</td><td class="num-cell">~$10-15k installed</td><td>The real battery. See the power section.</td></tr>
+          <tr><td>UPS sizing</td><td class="tbd">TBD</td><td>Short bridge for clean shutdown only.</td></tr>
+          <tr><td>Networking</td><td class="tbd">TBD</td><td>200GbE switch and QSFP cables for clustering nodes.</td></tr>
+          <tr><td>Storage</td><td class="tbd">TBD</td><td>NVMe plus a NAS for model weights.</td></tr>
+          <tr><td>Solar add-on</td><td class="tbd">TBD</td><td>Also required for the Xcel battery rebate below.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Rough monthly electricity at Xcel Colorado time-of-use rates</h3>
+    <p>Rates used: peak about 31-36¢/kWh (5-9pm weekdays), off-peak about 12-14¢/kWh. Load: 1.5-2 kWh/day for a two-Spark setup.</p>
+    <div class="math">Bounds (every kWh billed at one rate), 30 days
+  All off-peak:  1.5 kWh x 30 = 45 kWh   x $0.12 = ~$5.40
+                 2.0 kWh x 30 = 60 kWh   x $0.14 = ~$8.40
+  All peak:      45 kWh x $0.31 = ~$13.95
+                 60 kWh x $0.36 = ~$21.60
+
+Flat load, no load shifting (approximate)
+  Peak share = 4 h / 24 h x 5 / 7 weekdays = ~12% of kWh
+  Low:   45 kWh x (0.12 x $0.31 + 0.88 x $0.12) = ~$6.40
+  High:  60 kWh x (0.12 x $0.36 + 0.88 x $0.14) = ~$10.00</div>
+    <p>Rough answer: about <strong>$6-10 a month</strong> per two-Spark setup if load is flat, and under about $22 even if everything landed in peak hours. Shifting work off-peak pushes it toward the low end.</p>
+
+    <div class="callout">
+      <strong>Incentives to check before buying.</strong>
+      <ul style="margin:.4em 0 0">
+        <li>The Colorado 10% battery tax credit expires <strong>Dec 31, 2026</strong>.</li>
+        <li>Xcel Renewable Battery Connect rebate: $250/kW up to $5k, plus $100/yr for 5 years. Solar charging is required.</li>
+      </ul>
+    </div>
+    <div class="callout warn">
+      <strong>Verify the utility.</strong> Salida and Poncha Springs may be Sangre de Cristo Electric co-op territory, not Xcel. If so, the Xcel rates and the Battery Connect rebate above may not apply. Confirm before relying on any of these numbers.
+    </div>
+  </div>
+</section>
+
+<!-- 2 ARCHITECTURE -->
+<section id="architecture">
+  <div class="wide">
+    <span class="num">02</span>
+    <h2>Architecture</h2>
+    <p>Three layers. Each node is personal hardware on a private mesh; a gateway picks the best node; models are replicated by region so a hub can fail over to another.</p>
+    <div class="layers">
+      <div class="layer"><b>Mesh layer</b>Tailscale or tsnet joins nodes and members privately, with no port forwarding.</div>
+      <div class="layer"><b>Routing layer</b>A latency and load-aware gateway sends each request to a healthy, nearby node.</div>
+      <div class="layer"><b>Model layer</b>Models are replicated across regional hubs: NA, EU, APAC.</div>
+    </div>
+    <pre class="mermaid" id="arch" aria-label="Architecture diagram: members connect over a Tailscale mesh to a latency and load aware gateway, which routes to regional hubs NA, EU and APAC with failover between hubs.">
+flowchart TB
+  M["Member client"]
+  subgraph MESH["Mesh layer: Tailscale / tsnet"]
+    direction TB
+    subgraph ROUTE["Routing layer: latency + load-aware gateway"]
+      direction LR
+      GW["Gateway"]
+      REG["Node registry<br/>and permissions"]
+      GW --- REG
+    end
+    subgraph MODEL["Model layer: regional replication"]
+      direction LR
+      NA["NA hub"]
+      EU["EU hub"]
+      AP["APAC hub"]
+      NA <-. "replicate + failover" .-> EU
+      EU <-. "replicate + failover" .-> AP
+    end
+    ROUTE ==> MODEL
+  end
+  M --> ROUTE
+    </pre>
+    <p class="small hint">Swipe the diagram sideways to see all of it.</p>
+    <noscript>The architecture diagram needs JavaScript. In short: members connect over a Tailscale mesh to a latency and load-aware gateway, which routes to NA, EU, and APAC hubs that replicate models and fail over to each other.</noscript>
+  </div>
+</section>
+
+<!-- 3 NETWORK -->
+<section id="network">
+  <div class="wide">
+    <span class="num">03</span>
+    <h2>Network stack comparison</h2>
+    <p>Five ways to join the nodes. The trade-off is how much you get out of the box versus how much you operate and build yourself.</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Stack</th><th>Shape</th><th>Details</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Inference.club</strong></td><td>Hosted gateway plus open-source agent</td><td>Hosted Django gateway and an open-source tsnet agent. Runs in Docker with no port forwarding. The full stack can be self-hosted on k3s with Forgejo, Harbor, and ArgoCD.</td></tr>
+          <tr><td><strong>Cascadia</strong></td><td>Fully open-source, peer to peer</td><td>Rust and libp2p with no central server. Admission is by CA certificate. Intel and OpenVINO only.</td></tr>
+          <tr><td><strong>DIY Tailscale mesh</strong></td><td>Lightest</td><td>Use the client, or embed tsnet. Hosted coordination server, ACLs, and 180-day node key expiry. Free tier covers 6 users and 100 devices, or $8/user/mo. You build the routing, registry, and permissions yourself.</td></tr>
+          <tr><td><strong>Headscale</strong></td><td>Self-hosted control server</td><td>Runs on a 1-CPU, 1GB VPS. You own TLS, backups, and DERP. No web console.</td></tr>
+          <tr><td><strong>NetBird</strong></td><td>Self-hosted, batteries included</td><td>A single Docker container with a web dashboard and built-in IdP. About 37MB RAM at idle.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>Ops-weight verdict</h3>
+    <div class="verdict">
+      <div class="l"><span>Lightest</span><b>Tailscale</b>Least to run. Most to build on top.</div>
+      <div class="m"><span>Middle</span><b>NetBird</b>Self-hosted with a dashboard and IdP included.</div>
+      <div class="h"><span>Heaviest</span><b>Headscale</b>Full sovereignty, but real operational work.</div>
+    </div>
+  </div>
+</section>
+
+<!-- 4 ISP -->
+<section id="isp">
+  <div class="wide">
+    <span class="num">04</span>
+    <h2>ISP risk</h2>
+    <p>Spectrum is the local ISP here, with Starlink as backup. Both residential plans carry terms that matter for a shared service.</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>ISP</th><th>What to know</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Spectrum residential</strong></td><td>The acceptable use policy covers personal and household use. No servers and no resale. Suspension is at the provider's sole discretion.</td></tr>
+          <tr><td><strong>Starlink residential</strong></td><td>Same kind of language as Spectrum. CGNAT, so there is no inbound IP. Fair-use throttle observed in Sep 2026: about 5TB, then about 10Mbps. Business Local Priority is $55 for 50GB of priority data.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout">
+      <strong>Mitigation framing.</strong> Each node is personal hardware that happens to be reachable through the mesh. It is not a hosted service offered to the public.
+    </div>
+  </div>
+</section>
+
+<!-- 5 MODELS -->
+<section id="models">
+  <div class="wide">
+    <span class="num">05</span>
+    <h2>Model capability tiers</h2>
+    <p>What fits on one 128GB node, and what a second clustered Spark unlocks.</p>
+    <div class="panel">
+      <div class="chart-box tall"><canvas id="modelChart" role="img" aria-label="Bar chart of approximate memory footprints: GLM-4.7-Flash about 20 GB, Qwen3.5 122B-A10B Q4 about 74 GB, gpt-oss-120b MXFP4 about 81 GB, GLM-5.3-Flash EXL3 4bpw about 160 GB."></canvas></div>
+      <p class="small" style="margin-bottom:0">Approximate memory footprint in GB for the models that have a size in the notes. A single node has 128GB; two clustered Sparks have 2 x 128GB.</p>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Tier</th><th>Model</th><th>Details</th></tr></thead>
+        <tbody>
+          <tr><td rowspan="1"><strong>Single 128GB node, daily driver</strong></td><td>GLM-4.7-Flash</td><td>30B-A3B, MIT license, about 200K context, about 20GB at 4-bit.</td></tr>
+          <tr><td rowspan="3"><strong>Max on one node</strong></td><td>Qwen3.5 122B-A10B</td><td>Q4, about 74GB.</td></tr>
+          <tr><td>gpt-oss-120b</td><td>MXFP4, about 81GB.</td></tr>
+          <tr><td>GLM-4.5-Air</td><td>106B.</td></tr>
+          <tr><td rowspan="2"><strong>Two clustered Sparks</strong></td><td>GLM-5.3-Flash</td><td>320B source. EXL3 4bpw, about 160GB. 48-52 tok/s on code.</td></tr>
+          <tr><td>DeepSeek V4 Flash</td><td>Runs at 1M context.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="small">Sources consulted: <a href="https://llamabuilds.ai" rel="noopener">llamabuilds.ai</a>, <a href="https://contextstudios.ai" rel="noopener">contextstudios.ai</a>, <a href="https://getrigbase.com" rel="noopener">getrigbase.com</a> (Dec 2026 recipes), <a href="https://aliteq.com" rel="noopener">aliteq.com</a>. Links go to site roots.</p>
+  </div>
+</section>
+
+<!-- 6 POWER -->
+<section id="power">
+  <div class="wide">
+    <span class="num">06</span>
+    <h2>Power resilience</h2>
+    <h3>The Powerwall is the battery. The UPS is only a bridge.</h3>
+    <ul>
+      <li><strong>Powerwall 3, 13.5 kWh.</strong> At 1.5-2 kWh/day for a two-Spark setup, that is roughly one week of runtime.
+        <div class="math" style="margin-top:8px">13.5 kWh / 2.0 kWh per day = ~6.8 days
+13.5 kWh / 1.5 kWh per day = 9 days</div></li>
+      <li><strong>UPS.</strong> A 3-5 minute bridge for a clean shutdown, not for riding out an outage. NVIDIA forum guidance: stop inference in under 10 seconds, complete shutdown in under 2 minutes.</li>
+      <li><strong>Cold-climate garage.</strong> At 7,800 ft the garage runs cool, which helps with cooling the machines.</li>
+    </ul>
+
+    <h3>Time-of-use arbitrage</h3>
+    <p>The peak to off-peak spread is about 13-21¢/kWh. One full Powerwall cycle per day, before round-trip losses:</p>
+    <div class="math">13.5 kWh x $0.13 = ~$1.75 per day
+13.5 kWh x $0.21 = ~$2.85 per day</div>
+    <p class="small">Gross and approximate. It assumes a full cycle every day and ignores efficiency losses, and it only applies on a utility with time-of-use rates (see the utility check in section 1).</p>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Originating inspiration: <a href="https://x.com/franzbruckhoff/status/2130839147124519241" rel="noopener">Franz Bruckhoff's post on X</a>.</p>
+    <p><strong>Pilot draft, not a commitment.</strong> Figures are approximate and unverified. Check prices, rates, rebates, and provider terms before acting on any of them.</p>
+  </div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.6.3/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mermaid/12.4.1/mermaid.min.js"></script>
+<script>
+(function(){
+  var C={cyan:"#B8E0DF",parch:"#EFE9D7",coral:"#EE3C78",lime:"#D7E34D",night:"#252A61",line:"rgba(184,224,223,.18)"};
+  function run(){
+    if(window.Chart){
+      Chart.defaults.color=C.parch;
+      Chart.defaults.font.family='"Archivo",system-ui,sans-serif';
+      Chart.defaults.font.size=13;
+      Chart.defaults.borderColor=C.line;
+
+      // Cost chart: low estimate + range up to high estimate (approximate, USD).
+      var costLabelsWrapped=[["DGX Spark","128GB"],["Mac Studio M5 Max","128GB"],["Powerwall 3 13.5 kWh","(installed)"]];
+      var low=[4000,3500,10000], high=[4000,4000,15000];
+      new Chart(document.getElementById("costChart"),{
+        type:"bar",
+        data:{labels:costLabelsWrapped,datasets:[
+          {label:"Low estimate",data:low,backgroundColor:[C.cyan,C.cyan,C.coral],borderRadius:4,stack:"s"},
+          {label:"Up to high estimate",data:high.map(function(h,i){return h-low[i]}),backgroundColor:["rgba(184,224,223,.35)","rgba(184,224,223,.35)","rgba(238,60,120,.4)"],borderRadius:4,stack:"s"}
+        ]},
+        options:{responsive:true,maintainAspectRatio:false,
+          plugins:{legend:{display:false},tooltip:{callbacks:{label:function(c){
+            var i=c.dataIndex;
+            return c.datasetIndex===0?"Low: ~$"+low[i].toLocaleString():"High: ~$"+high[i].toLocaleString();}}}},
+          scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,beginAtZero:true,ticks:{callback:function(v){return "$"+(v/1000)+"k"}}}}}
+      });
+
+      // Model chart: approximate memory footprint in GB for models with a stated size.
+      var m=[
+        [["GLM-4.7-Flash","4-bit"],20,C.lime],
+        [["Qwen3.5 122B-A10B","Q4"],74,C.cyan],
+        [["gpt-oss-120b","MXFP4"],81,C.cyan],
+        [["GLM-5.3-Flash","EXL3 4bpw"],160,C.coral]
+      ];
+      new Chart(document.getElementById("modelChart"),{
+        type:"bar",
+        data:{labels:m.map(function(r){return r[0]}),datasets:[{data:m.map(function(r){return r[1]}),backgroundColor:m.map(function(r){return r[2]}),borderRadius:4}]},
+        options:{indexAxis:"y",responsive:true,maintainAspectRatio:false,
+          plugins:{legend:{display:false},tooltip:{callbacks:{label:function(c){return "~"+c.parsed.x+" GB"}}}},
+          scales:{x:{beginAtZero:true,max:256,title:{display:true,text:"Approx. GB of memory (single node = 128, two Sparks = 256)"},ticks:{stepSize:64}},y:{grid:{display:false}}}}
+      });
+    }
+    if(window.mermaid){
+      mermaid.initialize({startOnLoad:false,theme:"base",securityLevel:"strict",flowchart:{htmlLabels:true,curve:"basis"},
+        themeVariables:{darkMode:true,fontFamily:'"Archivo",system-ui,sans-serif',background:"#071c1d",
+          primaryColor:"#252A61",primaryTextColor:"#EFE9D7",primaryBorderColor:"#B8E0DF",
+          secondaryColor:"#102D2C",tertiaryColor:"#191E4E",lineColor:"#B8E0DF",
+          clusterBkg:"#191E4E",clusterBorder:"#B8E0DF",edgeLabelBackground:"#071c1d",titleColor:"#D7E34D"}});
+      mermaid.run({querySelector:".mermaid"}).then(function(){document.documentElement.setAttribute("data-diagram","ready")}).catch(function(e){console.error(e)});
+    }
+  }
+  if(document.fonts&&document.fonts.ready){document.fonts.ready.then(run)}else{run()}
+})();
+</script>
+</body>
+</html>
