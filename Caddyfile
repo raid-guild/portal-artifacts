@@ -13,6 +13,10 @@
 }
 
 :{$PORT:8080} {
+    # Local fonts must also load in Portal's opaque-origin sandbox.
+    @deprecated_land path /the-deprecated-land /the-deprecated-land/*
+    header @deprecated_land Access-Control-Allow-Origin "*"
+    header @deprecated_land Cache-Control "no-cache"
     @neon_drop path /neon-drop /neon-drop/*
     header @neon_drop Access-Control-Allow-Origin "*"
     header @neon_drop Cache-Control "no-cache"

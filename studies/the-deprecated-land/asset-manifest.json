@@ -1,0 +1,38 @@
+{
+  "brandRepository": "https://github.com/raid-guild/brand",
+  "brandCommit": "0297d22bacce901b8e77b4e68c6b02fdd79f8036",
+  "assets": [
+    {
+      "path": "assets/Ubuntu-Variable.ttf",
+      "sha256": "28c4c189a44803b1986fd16074187034dc6d94ad35f5e87de13dd0e786b70b73"
+    },
+    {
+      "path": "assets/UbuntuMono-Regular.ttf",
+      "sha256": "b35dd9d2131d5d83a9b87fe9ad22c6288fa3d17688d43302c14da29812417d63"
+    },
+    {
+      "path": "assets/UbuntuMono-UFL.txt",
+      "sha256": "2f0015108d68627bd788d313f529c21ff4da2c2c42a5e1f3883acc83480f9002"
+    },
+    {
+      "path": "assets/VentureBeyond-Italic-Latin.woff2",
+      "sha256": "e73b3bcb057a50ae23e6949ead450ad48af1bd0d21a1045270799e4ed54310b9"
+    },
+    {
+      "path": "assets/VentureBeyond-Latin.woff2",
+      "sha256": "9e3a32c28f2ba7c1a4d5fd226b23ebd9a77bbfb3fd1dbd5b8c81a7abc7fff076"
+    },
+    {
+      "path": "assets/VentureBeyond-OFL.txt",
+      "sha256": "0387d55af5850385277f7fe4f17a4d7cbc8fb52913903d7ccb9ec9c159061ecd"
+    },
+    {
+      "path": "assets/VentureBeyond-Retalic-Latin.woff2",
+      "sha256": "730d423e8bf0d4b5f4b4b78164416c7b7622b1c43c73cfe627bd12ecfb2d0802"
+    },
+    {
+      "path": "assets/raidguild-sigil.svg",
+      "sha256": "0a1767e96a3ed5f00f2c7e1613925876984bfaca2fb27f902dfee229d1da233b"
+    }
+  ]
+}
