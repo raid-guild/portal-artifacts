@@ -1,5 +1,5 @@
 // Bump this version whenever the app shell or precached assets change.
-const CACHE_NAME = 'little-loop-lab-v2';
+const CACHE_NAME = 'little-loop-lab-v3';
 const CACHE_PREFIX = 'little-loop-lab-';
 const ROOT = new URL('./', self.registration.scope);
 const SHELL = new URL('./index.html', ROOT);
