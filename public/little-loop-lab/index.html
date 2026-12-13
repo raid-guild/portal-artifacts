@@ -21,6 +21,10 @@
   <meta name="twitter:description" content="Make a beat with 50 original sound makers, eight mix slots, touch controls, and a spooky Black Hat mode.">
   <meta name="twitter:image" content="https://artifacts.raidguild.org/little-loop-lab/artifact-social-v1.png">
   <meta name="twitter:image:alt" content="Little Loop Lab with eight colorful characters on the stage and a roster of sound makers underneath.">
+  <meta name="theme-color" content="#f7f3e8">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <script defer src="./pwa.js"></script>
   <style>
     :root { color-scheme: light; --ink:#282824; --paper:#f7f3e8; --panel:#fffdf7; --muted:#696a61; --line:#d9d4c6; --accent:#e85a37; --focus:#3c7bb6; }
     * { box-sizing:border-box; }
@@ -150,7 +154,7 @@
       </section>
       <section class="saved-section" aria-labelledby="saved-title"><h2 id="saved-title">Saved arrangements</h2><p>Tap an empty square to save. Tap a filled square to load. Saved in this browser.</p><div class="saved-grid" id="saved-grid"></div></section>
       <section aria-labelledby="library-title"><div class="library-head"><div><h2 id="library-title">The sound makers</h2><p>Press a shown key or Enter to play one loop. Focus a character and press Shift+Enter to add it.</p></div><div class="filters" id="filters" aria-label="Filter characters"></div></div><div class="roster" id="roster"></div></section>
-      <section class="effects-section" aria-labelledby="effects-title"><h2 id="effects-title">Global sound</h2><p>Shape the entire mix, including character previews.</p><div class="effect-controls"><label class="effect-control"><span class="dial" id="phaser-dial" aria-hidden="true"></span>Phaser<input type="range" id="phaser" min="0" max="100" value="0" aria-label="Phaser amount"><output id="phaser-value">0%</output></label><label class="effect-control"><span class="dial" id="crunch-dial" aria-hidden="true"></span>Crunch<input type="range" id="crunch" min="0" max="100" value="0" aria-label="Crunch amount"><output id="crunch-value">0%</output></label><button type="button" id="reset-effects">Reset effects</button></div></section>
+      <section class="effects-section" aria-labelledby="effects-title"><h2 id="effects-title">Global sound</h2><p>Shape the entire mix, including character previews.</p><div class="effect-controls"><label class="effect-control"><span class="dial" id="phaser-dial" aria-hidden="true"></span>Phaser<input type="range" id="phaser" min="0" max="100" value="0" aria-label="Phaser amount"><output id="phaser-value">0%</output></label><label class="effect-control"><span class="dial" id="crunch-dial" aria-hidden="true"></span>Crunch<input type="range" id="crunch" min="0" max="100" value="0" aria-label="Crunch amount"><output id="crunch-value">0%</output></label><label class="effect-control"><span class="dial" id="echo-dial" aria-hidden="true"></span>Echo<input type="range" id="echo" min="0" max="100" value="0" aria-label="Echo amount"><output id="echo-value">0%</output></label><label class="effect-control"><span class="dial" id="space-dial" aria-hidden="true"></span>Space<input type="range" id="space" min="0" max="100" value="0" aria-label="Space reverb amount"><output id="space-value">0%</output></label><button type="button" id="reset-effects">Reset effects</button></div></section>
     </main>
     <footer>
       <p class="footer-credit">
@@ -224,8 +228,9 @@
   let filter = 'All';
   let playing = false;
   let audio, compressor, master, toneFilter, noiseBuffer, timer;
-  let phaserDry, phaserWet, crunchDry, crunchWet, crunchDrive;
-  const effectValues={phaser:0,crunch:0};
+  let phaserDry, phaserWet, phaserDepth, crunchDry, crunchWet, crunchDrive;
+  let effectsInput, effectsLimiter, reverbImpulse, tailNodes, echoDelay, echoFeedback, echoWet, spaceWet;
+  const effectValues={phaser:0,crunch:0,echo:0,space:0};
   const storageKey='little-loop-lab-arrangements-v1';
   const savedMixes=Array(6).fill(null);
   let afterDark=false;
@@ -382,15 +387,16 @@
     const phaserInput=audio.createGain(), phaserOutput=audio.createGain();
     phaserDry=audio.createGain();phaserWet=audio.createGain();
     phaserDry.gain.value=1;phaserWet.gain.value=0;
-    const stages=Array.from({length:4},(_,index)=>{
+    const stages=Array.from({length:6},(_,index)=>{
       const filter=audio.createBiquadFilter();
-      filter.type='allpass';filter.frequency.value=[360,650,1100,1900][index];filter.Q.value=.65;
+      filter.type='allpass';filter.frequency.value=[220,340,530,830,1390,2400][index];filter.Q.value=.7;
       return filter;
     });
-    const lfo=audio.createOscillator();lfo.type='sine';lfo.frequency.value=.34;
+    const lfo=audio.createOscillator();lfo.type='sine';lfo.frequency.value=.38;
+    phaserDepth=audio.createGain();phaserDepth.gain.value=0;
+    lfo.connect(phaserDepth);
     stages.forEach((filter,index)=>{
-      const depth=audio.createGain();depth.gain.value=[80,125,190,260][index];
-      lfo.connect(depth);depth.connect(filter.frequency);
+      phaserDepth.connect(filter.detune);
       (index?stages[index-1]:phaserInput).connect(filter);
     });
     lfo.start();
@@ -409,25 +415,84 @@
     const limiter=audio.createDynamicsCompressor();
     limiter.threshold.value=-12;limiter.knee.value=9;limiter.ratio.value=8;limiter.attack.value=.003;limiter.release.value=.16;
     compressor.connect(toneFilter);toneFilter.connect(phaserInput);
-    crunchOutput.connect(limiter);limiter.connect(master);master.connect(audio.destination);
+    effectsInput=crunchOutput;
+    effectsLimiter=limiter;
+    limiter.connect(master);master.connect(audio.destination);
+    buildTailEffects();
     updateEffects();
     slotGains=slots.map((_,i)=>{const gain=audio.createGain(); gain.gain.value=isAudible(i)?.48:0; gain.connect(compressor); return gain;});
     noiseBuffer=audio.createBuffer(1,audio.sampleRate*2,audio.sampleRate);
     const samples=noiseBuffer.getChannelData(0); for(let i=0;i<samples.length;i++) samples[i]=Math.random()*2-1;
   }
+  function buildTailEffects() {
+    if(!audio) return;
+    if(tailNodes) {
+      effectsInput.disconnect(tailNodes.input);
+      for(const node of Object.values(tailNodes)) node.disconnect();
+    }
+    const input=audio.createGain();
+    const delay=audio.createDelay(1);
+    const feedback=audio.createGain();
+    const echoFilter=audio.createBiquadFilter();
+    const echoReturn=audio.createGain();
+    const convolver=audio.createConvolver();
+    const spaceReturn=audio.createGain();
+    if(!reverbImpulse) {
+      const seconds=2.2;
+      reverbImpulse=audio.createBuffer(2,Math.ceil(audio.sampleRate*seconds),audio.sampleRate);
+      for(let channel=0;channel<2;channel++) {
+        const samples=reverbImpulse.getChannelData(channel);
+        for(let index=0;index<samples.length;index++) {
+          const decay=(1-index/samples.length)**2.5;
+          samples[index]=(Math.random()*2-1)*decay*.65;
+        }
+      }
+    }
+    convolver.buffer=reverbImpulse;
+    echoFilter.type='lowpass';
+    echoFilter.frequency.value=2200;
+    echoReturn.gain.value=0;
+    spaceReturn.gain.value=0;
+    feedback.gain.value=0;
+    delay.delayTime.value=30/Number($('tempo').value);
+    effectsInput.connect(input);
+    input.connect(effectsLimiter);
+    input.connect(delay);
+    delay.connect(echoReturn);
+    echoReturn.connect(effectsLimiter);
+    delay.connect(echoFilter);
+    echoFilter.connect(feedback);
+    feedback.connect(delay);
+    input.connect(convolver);
+    convolver.connect(spaceReturn);
+    spaceReturn.connect(effectsLimiter);
+    tailNodes={input,delay,feedback,echoFilter,echoReturn,convolver,spaceReturn};
+    echoDelay=delay;
+    echoFeedback=feedback;
+    echoWet=echoReturn;
+    spaceWet=spaceReturn;
+    updateEffects();
+  }
   function updateEffects() {
-    for(const name of ['phaser','crunch']) {
-      $(name).value=effectValues[name];
-      $(name+'-value').textContent=effectValues[name]+'%';
-      $(name+'-dial').style.setProperty('--dial-value',effectValues[name]);
+    for(const name of ['phaser','crunch','echo','space']) {
+      const value=effectValues[name];
+      const slider=$(name);
+      if(slider.valueAsNumber!==value) slider.value=value;
+      $(name+'-value').value=value+'%';
+      $(name+'-dial').style.setProperty('--dial-value',value);
     }
     if(!audio) return;
     const time=audio.currentTime,phaser=effectValues.phaser/100,crunch=effectValues.crunch/100;
-    phaserDry.gain.setTargetAtTime(1-phaser*.27,time,.02);
-    phaserWet.gain.setTargetAtTime(phaser*.55,time,.02);
+    phaserDry.gain.setTargetAtTime(1-phaser*.5,time,.02);
+    phaserWet.gain.setTargetAtTime(phaser*.5,time,.02);
+    phaserDepth.gain.setTargetAtTime(phaser*1800,time,.04);
     crunchDry.gain.setTargetAtTime(1-crunch*.38,time,.02);
     crunchWet.gain.setTargetAtTime(crunch*.42,time,.02);
     crunchDrive.gain.setTargetAtTime(1+crunch*9,time,.02);
+    echoDelay.delayTime.setTargetAtTime(30/Number($('tempo').value),time,.04);
+    echoFeedback.gain.setTargetAtTime(effectValues.echo/100*.44,time,.02);
+    echoWet.gain.setTargetAtTime(effectValues.echo/100*.38,time,.02);
+    spaceWet.gain.setTargetAtTime(effectValues.space/100*.28,time,.02);
   }
   function snapshotArrangement() {
     return {
@@ -454,7 +519,9 @@
       typeof value.afterDark==='boolean'&&
       value.effects&&Number.isFinite(value.effects.phaser)&&
       value.effects.phaser>=0&&value.effects.phaser<=100&&
-      Number.isFinite(value.effects.crunch)&&value.effects.crunch>=0&&value.effects.crunch<=100;
+      Number.isFinite(value.effects.crunch)&&value.effects.crunch>=0&&value.effects.crunch<=100&&
+      (value.effects.echo===undefined||Number.isFinite(value.effects.echo)&&value.effects.echo>=0&&value.effects.echo<=100)&&
+      (value.effects.space===undefined||Number.isFinite(value.effects.space)&&value.effects.space>=0&&value.effects.space<=100);
   }
   function renderSavedMixes() {
     $('saved-grid').innerHTML=savedMixes.map((mix,index)=>{
@@ -486,6 +553,7 @@
   function applyArrangement(mix) {
     if(!validArrangement(mix)) { announce('This saved arrangement is unavailable.'); return; }
     const resume=playing;
+    buildTailEffects();
     if(resume) {
       slots.forEach((_,index)=>stopSlotSources(index));
       previewRequests.clear();
@@ -503,6 +571,8 @@
     $('volume-value').textContent=mix.volume+'%';
     effectValues.phaser=mix.effects.phaser;
     effectValues.crunch=mix.effects.crunch;
+    effectValues.echo=mix.effects.echo??0;
+    effectValues.space=mix.effects.space??0;
     afterDark=mix.afterDark;
     document.body.classList.toggle('after-dark',afterDark);
     $('blackhat').setAttribute('aria-pressed',String(afterDark));
@@ -869,6 +939,7 @@
   }
   function stop() {
     playing=false;window.clearInterval(timer);timer=null;
+    buildTailEffects();
     previewRequests.clear();
     previews.forEach((_,index)=>endPreview(index));
     activeSources.forEach(source=>{try{source.stop();}catch{}});
@@ -917,17 +988,23 @@
     announce(playing?'Playing a new random mix.':'Random mix ready. Press Play to hear it.');
   });
   $('clear').addEventListener('click',()=>{slots.forEach((_,i)=>stopSlotSources(i));slots.fill(null);muted.fill(false);soloSlot=-1;syncSlotAudio();selected=-1;refresh();announce('The stage is clear. Pick a character to begin.');});
-  $('tempo').addEventListener('input',e=>{$('tempo-value').textContent=e.target.value;});
+  $('tempo').addEventListener('input',e=>{$('tempo-value').textContent=e.target.value;updateEffects();});
   $('volume').addEventListener('input',e=>{$('volume-value').textContent=e.target.value+'%';if(master)master.gain.setTargetAtTime(Number(e.target.value)/100*.55,audio.currentTime,.02);});
-  for(const name of ['phaser','crunch']) {
-    $(name).addEventListener('input',event=>{
-      effectValues[name]=Number(event.target.value);
+  for(const name of ['phaser','crunch','echo','space']) {
+    const slider=$(name);
+    const updateAmount=()=>{
+      effectValues[name]=slider.valueAsNumber;
       updateEffects();
-    });
+    };
+    slider.addEventListener('input',updateAmount);
+    slider.addEventListener('change',updateAmount);
   }
   $('reset-effects').addEventListener('click',()=>{
     effectValues.phaser=0;
     effectValues.crunch=0;
+    effectValues.echo=0;
+    effectValues.space=0;
+    buildTailEffects();
     updateEffects();
     announce('Global effects reset.');
   });
