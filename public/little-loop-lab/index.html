@@ -3,24 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Little Loop Lab</title>
+  <title>Clunkeys</title>
   <link rel="canonical" href="https://artifacts.raidguild.org/little-loop-lab/">
   <meta name="description" content="Make a beat with 50 original sound makers, eight mix slots, touch controls, and a spooky Black Hat mode.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="RaidGuild Artifacts">
-  <meta property="og:title" content="Little Loop Lab">
+  <meta property="og:title" content="Clunkeys">
   <meta property="og:description" content="Make a beat with 50 original sound makers, eight mix slots, touch controls, and a spooky Black Hat mode.">
   <meta property="og:url" content="https://artifacts.raidguild.org/little-loop-lab/">
-  <meta property="og:image" content="https://artifacts.raidguild.org/little-loop-lab/artifact-social-v1.png">
+  <meta property="og:image" content="https://artifacts.raidguild.org/little-loop-lab/artifact-social-v2.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Little Loop Lab with eight colorful characters on the stage and a roster of sound makers underneath.">
+  <meta property="og:image:alt" content="Clunkeys with eight colorful characters on the stage and a roster of sound makers underneath.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Little Loop Lab">
+  <meta name="twitter:title" content="Clunkeys">
   <meta name="twitter:description" content="Make a beat with 50 original sound makers, eight mix slots, touch controls, and a spooky Black Hat mode.">
-  <meta name="twitter:image" content="https://artifacts.raidguild.org/little-loop-lab/artifact-social-v1.png">
-  <meta name="twitter:image:alt" content="Little Loop Lab with eight colorful characters on the stage and a roster of sound makers underneath.">
+  <meta name="twitter:image" content="https://artifacts.raidguild.org/little-loop-lab/artifact-social-v2.png">
+  <meta name="twitter:image:alt" content="Clunkeys with eight colorful characters on the stage and a roster of sound makers underneath.">
   <meta name="theme-color" content="#f7f3e8">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
@@ -48,9 +48,6 @@
     .transport .clear { color:#9b3d2b; }
     .transport .blackhat { background:#2d2b36; color:white; }
     .transport .blackhat[aria-pressed=true] { background:#a774d6; color:#211b29; }
-    .control { display:flex; align-items:center; gap:6px; background:#f4f0e6; border:1px solid var(--line); border-radius:10px; padding:5px 9px; font-size:.77rem; font-weight:750; }
-    .control input[type=range] { width:78px; accent-color:var(--accent); }
-    .control output { min-width:27px; text-align:right; }
     .stage { padding:20px; position:relative; background:linear-gradient(180deg,#e5e3d9 0%,#d6d5cb 86%,#bbb8a9 86%,#bbb8a9 100%); }
     .stage::before { content:""; position:absolute; inset:0; pointer-events:none; opacity:.24; background:repeating-linear-gradient(90deg,transparent 0,transparent 73px,#fff 74px,#fff 75px); }
     .slots { position:relative; display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:10px; }
@@ -77,14 +74,14 @@
     .filter { box-shadow:none; font-size:.78rem; padding:7px 10px; }
     .filter.active { background:var(--ink); color:white; }
     .roster { display:grid; grid-template-columns:repeat(10,minmax(0,1fr)); gap:10px; }
-    .card { position:relative; min-width:0; padding:5px 4px 9px; border:1.5px solid var(--ink); border-radius:15px; background:#fffdf7; box-shadow:3px 4px 0 #c9c3b4; color:var(--ink); text-align:center; transition:transform .15s,box-shadow .15s; touch-action:manipulation; }
-    .keycap { position:absolute; top:6px; left:6px; min-width:1.35em; padding:0 3px; border:1px solid var(--line); border-radius:4px; background:var(--panel); color:var(--ink); font:700 .67rem/1.35 system-ui,sans-serif; }
+    .card { position:relative; min-width:0; border:1.5px solid var(--ink); border-radius:15px; background:#fffdf7; box-shadow:3px 4px 0 #c9c3b4; color:var(--ink); text-align:center; transition:transform .15s,box-shadow .15s; }
+    .card-add { display:block; width:100%; height:100%; padding:27px 4px 9px; border:0; border-radius:14px; background:transparent; color:inherit; touch-action:manipulation; }
+    .keycap { position:absolute; top:5px; left:5px; min-width:32px; min-height:28px; padding:2px 5px; border:1px solid var(--ink); border-radius:7px; background:var(--panel); color:var(--ink); font:800 .7rem/1.25 system-ui,sans-serif; touch-action:manipulation; }
     .keycap.shift { font-size:.58rem; }
-    .card:hover { transform:translateY(-3px); box-shadow:3px 7px 0 #c9c3b4; }
-    .card:active { transform:translateY(2px); box-shadow:none; }
-    .card[aria-pressed=true] { border-color:#d65432; background:#fff1d7; }
+    @media (hover:hover) { .card:hover { transform:translateY(-3px); box-shadow:3px 7px 0 #c9c3b4; } }
+    .card.in-mix { border-color:#d65432; background:#fff1d7; }
     .card.previewing { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent); }
-    .preview-progress { position:absolute; left:7px; right:7px; bottom:3px; height:3px; overflow:hidden; border-radius:3px; background:var(--line); opacity:0; }
+    .preview-progress { position:absolute; left:7px; right:7px; bottom:3px; height:3px; overflow:hidden; border-radius:3px; background:var(--line); opacity:0; pointer-events:none; }
     .previewing .preview-progress { opacity:1; }
     .preview-progress::after { content:""; display:block; width:100%; height:100%; background:var(--accent); transform-origin:left; animation:preview-progress var(--preview-length) linear var(--preview-offset,0s) forwards; }
     @keyframes preview-progress { from { transform:scaleX(0); } to { transform:scaleX(1); } }
@@ -101,6 +98,7 @@
     .effects-section { margin-top:30px; padding:16px 18px; border:1.5px solid var(--ink); border-radius:16px; background:var(--panel); }
     .effect-controls { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-top:12px; }
     .effect-control { display:flex; align-items:center; gap:9px; border:1px solid var(--line); border-radius:12px; padding:7px 10px; font-size:.82rem; font-weight:750; }
+    .effect-control.control { background:#f4f0e6; }
     .effect-control input { width:110px; accent-color:var(--accent); }
     .effect-control output { min-width:2.5em; text-align:right; }
     .dial { display:inline-block; width:26px; height:26px; border:3px solid var(--ink); border-radius:50%; background:var(--paper); position:relative; }
@@ -110,7 +108,7 @@
     .touch-ghost { position:fixed; top:0; left:0; z-index:10; width:58px; height:71px; pointer-events:none; opacity:.9; filter:drop-shadow(0 3px 4px #0005); }
     .touch-ghost .portrait { width:100%; height:100%; }
     .touch-hint { display:none; }
-    @media (any-pointer:coarse) { .touch-hint { display:inline; } .mouse-hint { display:none; } .card { -webkit-touch-callout:none; user-select:none; } }
+    @media (any-pointer:coarse) { .touch-hint { display:inline; } .mouse-hint { display:none; } .card { -webkit-touch-callout:none; user-select:none; } .keycap { min-width:44px; min-height:44px; } .card-add { padding-top:43px; } }
     .card-name { display:block; font-size:.76rem; font-weight:850; line-height:1.1; }
     .card-sound { display:block; color:var(--muted); font-size:.66rem; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     footer { font-size:.74rem; color:#77766d; margin-top:22px; text-align:center; }
@@ -132,12 +130,12 @@
     body.after-dark .control { background:#3b334b; }
     body.after-dark .transport button:not(.play):not(.blackhat),body.after-dark .slot-actions button { background:#463b56; color:#f4e9fc; border-color:#a997bd; box-shadow:2px 2px 0 #15111f; }
     body.after-dark .card { background:#30293f; border-color:#a997bd; box-shadow:3px 4px 0 #0e0c15; }
-    body.after-dark .card[aria-pressed=true] { background:#563d67; }
+    body.after-dark .card.in-mix { background:#563d67; }
     body.after-dark .filter { background:#342c43; color:#f4e9fc; border-color:#a997bd; }
     body.after-dark .filter.active { background:#a774d6; color:#211b29; }
     body.after-dark .status,body.after-dark footer { color:#c7bbd2; }
     @media(max-width:1050px) { .roster { grid-template-columns:repeat(5,minmax(0,1fr)); } .slots { grid-template-columns:repeat(4,minmax(0,1fr)); } .slot { height:190px; } }
-    @media(max-width:580px) { .app { padding:17px 12px 35px; } header { display:block; } .lede { margin-top:9px; } .studio { box-shadow:4px 5px 0 #252521; } .studio-top,.stage { padding:13px; } .transport { width:100%; } .transport .control { flex:1; justify-content:center; } .slots { grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; } .slot { height:161px; border-radius:11px; } .slot .portrait { height:81px; } .slot-actions button { font-size:.61rem; } .slot-name { font-size:.7rem; } .slot-hint { font-size:.59rem; } .roster { grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; } .card .portrait { height:91px; } }
+    @media(max-width:580px) { .app { padding:17px 12px 35px; } header { display:block; } .lede { margin-top:9px; } .studio { box-shadow:4px 5px 0 #252521; } .studio-top,.stage { padding:13px; } .transport { width:100%; } .slots { grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; } .slot { height:161px; border-radius:11px; } .slot .portrait { height:81px; } .slot-actions button { font-size:.61rem; } .slot-name { font-size:.7rem; } .slot-hint { font-size:.59rem; } .roster { grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; } .card .portrait { height:91px; } }
     @media(max-width:580px) { .slot.filled { height:184px; } .slot-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); } .slot-actions [data-remove] { grid-column:1 / -1; } }
     @media(max-width:580px) { .saved-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
     @media(max-width:360px) { .slots,.roster { grid-template-columns:repeat(2,minmax(0,1fr)); } }
@@ -146,15 +144,15 @@
 </head>
 <body>
   <div class="app">
-    <header><h1>Little Loop Lab</h1><p class="lede"><span class="mouse-hint">Click to hear one loop. Double-click to add, or drag to a slot.</span><span class="touch-hint">Tap to hear one loop. Double-tap to add, or hold and drag to a slot.</span></p></header>
+    <header><h1>Clunkeys</h1><p class="lede"><span class="mouse-hint">Click to add a character, or drag it to a slot.</span><span class="touch-hint">Tap to add a character, or hold and drag it to a slot.</span></p></header>
     <main>
       <section class="studio" aria-label="Music mixer">
-        <div class="studio-top"><div><div class="studio-title">Your stage <span id="count">0 / 8</span></div><div class="studio-sub">Choose a slot to replace its sound</div></div><div class="transport"><button type="button" class="play" id="play">▶ Play</button><button type="button" id="random">Random</button><button type="button" class="blackhat" id="blackhat" aria-pressed="false">🎩 Black hat</button><button type="button" class="clear" id="clear">Clear</button><label class="control">Tempo <input id="tempo" type="range" min="70" max="160" value="110" aria-label="Tempo in beats per minute"><output id="tempo-value">110</output></label><label class="control">Volume <input id="volume" type="range" min="0" max="100" value="65" aria-label="Master volume"><output id="volume-value">65%</output></label></div></div>
+        <div class="studio-top"><div><div class="studio-title">Your stage <span id="count">0 / 8</span></div><div class="studio-sub">Choose a slot to replace its sound</div></div><div class="transport"><button type="button" class="play" id="play">▶ Play</button><button type="button" id="random">Random</button><button type="button" class="blackhat" id="blackhat" aria-pressed="false">🎩 Black hat</button><button type="button" class="clear" id="clear">Clear</button></div></div>
         <div class="stage"><div class="slots" id="slots" aria-label="Eight mix slots"></div><p class="status" id="status" role="status" aria-live="polite">Pick a character to start your mix.</p></div>
       </section>
       <section class="saved-section" aria-labelledby="saved-title"><h2 id="saved-title">Saved arrangements</h2><p>Tap an empty square to save. Tap a filled square to load. Saved in this browser.</p><div class="saved-grid" id="saved-grid"></div></section>
-      <section aria-labelledby="library-title"><div class="library-head"><div><h2 id="library-title">The sound makers</h2><p>Press a shown key or Enter to play one loop. Focus a character and press Shift+Enter to add it.</p></div><div class="filters" id="filters" aria-label="Filter characters"></div></div><div class="roster" id="roster"></div></section>
-      <section class="effects-section" aria-labelledby="effects-title"><h2 id="effects-title">Global sound</h2><p>Shape the entire mix, including character previews.</p><div class="effect-controls"><label class="effect-control"><span class="dial" id="phaser-dial" aria-hidden="true"></span>Phaser<input type="range" id="phaser" min="0" max="100" value="0" aria-label="Phaser amount"><output id="phaser-value">0%</output></label><label class="effect-control"><span class="dial" id="crunch-dial" aria-hidden="true"></span>Crunch<input type="range" id="crunch" min="0" max="100" value="0" aria-label="Crunch amount"><output id="crunch-value">0%</output></label><label class="effect-control"><span class="dial" id="echo-dial" aria-hidden="true"></span>Echo<input type="range" id="echo" min="0" max="100" value="0" aria-label="Echo amount"><output id="echo-value">0%</output></label><label class="effect-control"><span class="dial" id="space-dial" aria-hidden="true"></span>Space<input type="range" id="space" min="0" max="100" value="0" aria-label="Space reverb amount"><output id="space-value">0%</output></label><button type="button" id="reset-effects">Reset effects</button></div></section>
+      <section aria-labelledby="library-title"><div class="library-head"><div><h2 id="library-title">The sound makers</h2><p>Tap the corner key on a card, or press that key, to hear one loop.</p></div><div class="filters" id="filters" aria-label="Filter characters"></div></div><div class="roster" id="roster"></div></section>
+      <section class="effects-section" aria-labelledby="effects-title"><h2 id="effects-title">Global sound</h2><p>Shape the entire mix, including character previews.</p><div class="effect-controls"><label class="effect-control control">Tempo <input id="tempo" type="range" min="70" max="160" value="110" aria-label="Tempo in beats per minute"><output id="tempo-value">110</output></label><label class="effect-control control">Volume <input id="volume" type="range" min="0" max="100" value="65" aria-label="Master volume"><output id="volume-value">65%</output></label></div><div class="effect-controls"><label class="effect-control"><span class="dial" id="phaser-dial" aria-hidden="true"></span>Phaser<input type="range" id="phaser" min="0" max="100" value="0" aria-label="Phaser amount"><output id="phaser-value">0%</output></label><label class="effect-control"><span class="dial" id="crunch-dial" aria-hidden="true"></span>Crunch<input type="range" id="crunch" min="0" max="100" value="0" aria-label="Crunch amount"><output id="crunch-value">0%</output></label><label class="effect-control"><span class="dial" id="echo-dial" aria-hidden="true"></span>Echo<input type="range" id="echo" min="0" max="100" value="0" aria-label="Echo amount"><output id="echo-value">0%</output></label><label class="effect-control"><span class="dial" id="space-dial" aria-hidden="true"></span>Space<input type="range" id="space" min="0" max="100" value="0" aria-label="Space reverb amount"><output id="space-value">0%</output></label><button type="button" id="reset-effects">Reset effects</button></div></section>
     </main>
     <footer>
       <p class="footer-credit">
@@ -243,7 +241,6 @@
   const shiftKeys = 'qwertasdfg';
   const previews = new Map();
   const previewRequests = new Map();
-  let lastCardActivation={index:-1,time:0};
   const $ = id => document.getElementById(id);
   const frequencies = [110,130.81,146.83,164.81,196,220,261.63,293.66,329.63,392,440,523.25];
   const progression = [0,3,5,4];
@@ -343,7 +340,7 @@
       const shortcut=i<previewKeys.length?previewKeys[i].toUpperCase():`Shift+${shiftKeys[i-previewKeys.length].toUpperCase()}`;
       const preview=previews.get(i);
       const offset=preview&&audio?Math.max(0,audio.currentTime-preview.start):0;
-      return `<button type="button" class="card ${preview?'previewing':''}" draggable="true" data-character="${i}" aria-label="Preview ${c.name}, ${c.sound}. Double-tap or double-click to add. Keyboard preview with ${shortcut}, or Shift Enter to add" aria-pressed="${slots.includes(i)}" ${preview?`style="--preview-length:${preview.length}s;--preview-offset:-${offset}s"`:''}><kbd class="keycap ${i>=previewKeys.length?'shift':''}" aria-hidden="true">${shortcut}</kbd>${portrait(c)}<span class="card-name">${c.name}</span><span class="card-sound">${c.sound}</span><span class="preview-progress" aria-hidden="true"></span></button>`;
+      return `<div class="card ${slots.includes(i)?'in-mix':''} ${preview?'previewing':''}" ${preview?`style="--preview-length:${preview.length}s;--preview-offset:-${offset}s"`:''}><button type="button" class="card-add" draggable="true" data-character="${i}" aria-label="Add ${c.name}, ${c.sound}" aria-pressed="${slots.includes(i)}">${portrait(c)}<span class="card-name">${c.name}</span><span class="card-sound">${c.sound}</span></button><button type="button" class="keycap ${i>=previewKeys.length?'shift':''}" data-preview="${i}" aria-label="Preview one loop of ${c.name}" aria-keyshortcuts="${shortcut}" title="Preview one loop of ${c.name}">${shortcut}</button><span class="preview-progress" aria-hidden="true"></span></div>`;
     }).join('');
   }
   function renderSlots() {
@@ -893,7 +890,7 @@
     stopOutputSources(preview.output);
     preview.output.disconnect();
     previews.delete(index);
-    const card=$('roster').querySelector(`[data-character="${index}"]`);
+    const card=$('roster').querySelector(`[data-character="${index}"]`)?.closest('.card');
     card?.classList.remove('previewing');
   }
   function cancelPreview(index) {
@@ -927,7 +924,7 @@
     const length=end-start;
     const timer=setTimeout(()=>endPreview(index),(end-audio.currentTime)*1000+80);
     previews.set(index,{output,timer,length,start});
-    const card=$('roster').querySelector(`[data-character="${index}"]`);
+    const card=$('roster').querySelector(`[data-character="${index}"]`)?.closest('.card');
     if(card) {
       card.classList.remove('previewing');
       card.style.setProperty('--preview-length',length+'s');
@@ -947,29 +944,15 @@
     announce('Paused. Press Play to start from the beginning.');
   }
   $('play').addEventListener('click',togglePlay);
-  document.addEventListener('click',event=>{
-    if(!event.target.closest?.('#roster [data-character]')) lastCardActivation={index:-1,time:0};
-  },true);
-  document.addEventListener('input',()=>{lastCardActivation={index:-1,time:0};},true);
   document.addEventListener('keydown',event=>{
     if(event.repeat||event.isComposing||event.altKey||event.ctrlKey||event.metaKey||event.defaultPrevented) return;
     if(event.target instanceof HTMLElement && (event.target.isContentEditable||event.target.matches('input, textarea, select'))) return;
-    const focusedCard=event.target.closest?.('[data-character]');
-    if(focusedCard&&event.key==='Enter') {
-      event.preventDefault();
-      lastCardActivation={index:-1,time:0};
-      const index=Number(focusedCard.dataset.character);
-      if(event.shiftKey) { cancelPreview(index);addCharacter(index); }
-      else previewCharacter(index);
-      return;
-    }
     const key=event.key.toLowerCase();
     const index=key.length!==1?-1:event.shiftKey
       ? shiftKeys.indexOf(key)<0?-1:previewKeys.length+shiftKeys.indexOf(key)
       : previewKeys.indexOf(key);
     if(index<0||index>=characters.length) return;
     event.preventDefault();
-    lastCardActivation={index:-1,time:0};
     previewCharacter(index);
   });
   $('blackhat').addEventListener('click',()=>{afterDark=!afterDark;document.body.classList.toggle('after-dark',afterDark);$('blackhat').setAttribute('aria-pressed',String(afterDark));$('blackhat').textContent=afterDark?'🎩 Daylight':'🎩 Black hat';if(toneFilter)toneFilter.frequency.setTargetAtTime(afterDark?1300:18000,audio.currentTime,.08);announce(afterDark?'After Dark is on. Stage characters have transformed.':'Daylight is back.');});
@@ -1031,23 +1014,23 @@
   });
   $('filters').addEventListener('click',e=>{const button=e.target.closest('[data-filter]');if(!button)return;filter=button.dataset.filter;renderFilters();renderRoster();});
   $('roster').addEventListener('click',event=>{
-    const card=event.target.closest('[data-character]');
-    if(!card) return;
-    const index=Number(card.dataset.character),now=performance.now();
-    if(lastCardActivation.index===index&&now-lastCardActivation.time<340) {
-      lastCardActivation={index:-1,time:0};
-      cancelPreview(index);
-      addCharacter(index);
+    const preview=event.target.closest('[data-preview]');
+    if(preview) {
+      previewCharacter(Number(preview.dataset.preview));
       return;
     }
-    lastCardActivation={index,time:now};
-    previewCharacter(index);
+    const add=event.target.closest('[data-character]');
+    if(!add) return;
+    const id=Number(add.dataset.character);
+    const restoreFocus=document.activeElement===add;
+    cancelPreview(id);
+    addCharacter(id);
+    if(restoreFocus) $('roster').querySelector(`[data-character="${id}"]`)?.focus({preventScroll:true});
   });
   $('roster').addEventListener('dragstart',event=>{
     const card=event.target.closest('[data-character]');
     if(!card) return;
     const index=Number(card.dataset.character);
-    lastCardActivation={index:-1,time:0};
     cancelPreview(index);
     event.dataTransfer.setData('text/plain',card.dataset.character);
     event.dataTransfer.effectAllowed='copy';
@@ -1086,7 +1069,6 @@
         return;
       }
       drag.ghost=document.createElement('div');
-      lastCardActivation={index:-1,time:0};
       cancelPreview(drag.character);
       drag.ghost.className='touch-ghost';
       drag.ghost.setAttribute('aria-hidden','true');
