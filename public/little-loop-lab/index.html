@@ -1,0 +1,1063 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Little Loop Lab</title>
+  <link rel="canonical" href="https://artifacts.raidguild.org/little-loop-lab/">
+  <meta name="description" content="Make a beat with 50 original sound makers, eight mix slots, touch controls, and a spooky Black Hat mode.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="RaidGuild Artifacts">
+  <meta property="og:title" content="Little Loop Lab">
+  <meta property="og:description" content="Make a beat with 50 original sound makers, eight mix slots, touch controls, and a spooky Black Hat mode.">
+  <meta property="og:url" content="https://artifacts.raidguild.org/little-loop-lab/">
+  <meta property="og:image" content="https://artifacts.raidguild.org/little-loop-lab/artifact-social-v1.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Little Loop Lab with eight colorful characters on the stage and a roster of sound makers underneath.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Little Loop Lab">
+  <meta name="twitter:description" content="Make a beat with 50 original sound makers, eight mix slots, touch controls, and a spooky Black Hat mode.">
+  <meta name="twitter:image" content="https://artifacts.raidguild.org/little-loop-lab/artifact-social-v1.png">
+  <meta name="twitter:image:alt" content="Little Loop Lab with eight colorful characters on the stage and a roster of sound makers underneath.">
+  <style>
+    :root { color-scheme: light; --ink:#282824; --paper:#f7f3e8; --panel:#fffdf7; --muted:#696a61; --line:#d9d4c6; --accent:#e85a37; --focus:#3c7bb6; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:radial-gradient(circle at 10% 0%,#fff9df 0,transparent 42%),var(--paper); color:var(--ink); font:16px/1.35 system-ui,-apple-system,Segoe UI,sans-serif; }
+    button,input { font:inherit; }
+    button { cursor:pointer; }
+    button:focus-visible,input:focus-visible { outline:3px solid var(--focus); outline-offset:3px; }
+    .app { max-width:1380px; margin:auto; padding:28px clamp(14px,3vw,42px) 48px; }
+    header { display:flex; justify-content:space-between; align-items:end; gap:20px; margin-bottom:23px; }
+    h1,h2,p { margin:0; }
+    h1 { font-family:Georgia,serif; font-size:clamp(2.3rem,5vw,4rem); letter-spacing:-.065em; line-height:1; }
+    .lede { color:var(--muted); max-width:430px; font-size:.94rem; }
+    .studio { border:2px solid var(--ink); border-radius:24px; background:#ebe7db; box-shadow:8px 9px 0 #252521; overflow:hidden; }
+    .studio-top { padding:19px 20px 16px; background:var(--panel); border-bottom:2px solid var(--ink); display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; }
+    .studio-title { font-size:1.05rem; font-weight:850; letter-spacing:-.025em; }
+    .studio-sub { color:var(--muted); font-size:.8rem; }
+    .transport { display:flex; flex-wrap:wrap; align-items:center; gap:9px; }
+    .transport button,.slot-actions button,.filter { border:1.5px solid var(--ink); background:#fff; color:var(--ink); border-radius:11px; font-weight:750; padding:9px 12px; box-shadow:2px 2px 0 var(--ink); }
+    .transport button:active,.slot-actions button:active,.filter:active { transform:translate(2px,2px); box-shadow:none; }
+    .transport .play { background:var(--accent); color:white; min-width:86px; }
+    .transport .clear { color:#9b3d2b; }
+    .transport .blackhat { background:#2d2b36; color:white; }
+    .transport .blackhat[aria-pressed=true] { background:#a774d6; color:#211b29; }
+    .control { display:flex; align-items:center; gap:6px; background:#f4f0e6; border:1px solid var(--line); border-radius:10px; padding:5px 9px; font-size:.77rem; font-weight:750; }
+    .control input[type=range] { width:78px; accent-color:var(--accent); }
+    .control output { min-width:27px; text-align:right; }
+    .stage { padding:20px; position:relative; background:linear-gradient(180deg,#e5e3d9 0%,#d6d5cb 86%,#bbb8a9 86%,#bbb8a9 100%); }
+    .stage::before { content:""; position:absolute; inset:0; pointer-events:none; opacity:.24; background:repeating-linear-gradient(90deg,transparent 0,transparent 73px,#fff 74px,#fff 75px); }
+    .slots { position:relative; display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:10px; }
+    .slot { min-width:0; border:2px dashed #969589; border-radius:17px; background:rgba(255,255,255,.5); text-align:center; height:205px; padding:6px 5px 8px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; transition:background .15s,transform .15s; }
+    .slot.filled { border:2px solid var(--ink); background:#fffdf6; box-shadow:3px 4px 0 #8c8b80; }
+    .slot.selected,.slot.drag-over { background:#fff2c9; border-color:#d65432; transform:translateY(-3px); }
+    .slot-main { border:0; background:transparent; width:100%; flex:1; min-height:0; padding:0; display:flex; flex-direction:column; align-items:center; justify-content:center; color:inherit; border-radius:10px; }
+    .slot-number { display:block; width:22px; height:22px; border:1.5px solid #88887f; border-radius:50%; color:#63645b; font-size:.7rem; font-weight:800; line-height:19px; margin-bottom:2px; }
+    .slot .portrait { width:min(100%,104px); height:112px; flex:none; display:block; }
+    .slot.empty .empty-icon { font-size:2rem; color:#aaa99e; line-height:1; margin:20px 0 12px; }
+    .slot-name { font-size:.8rem; font-weight:850; line-height:1.05; overflow-wrap:anywhere; }
+    .slot-hint { font-size:.68rem; color:#77786f; margin-top:3px; }
+    .slot-actions { display:flex; gap:4px; width:100%; }
+    .slot-actions button { font-size:.67rem; flex:1; padding:4px 1px; border-radius:6px; box-shadow:1px 1px 0 var(--ink); }
+    .slot-actions button[data-solo][aria-pressed=true] { background:#f7cf74; color:#352510; border-color:#8a6117; }
+    .slot.silent .portrait { filter:grayscale(1); opacity:.6; }
+    .slot.pulse .portrait { animation:bob .18s ease-in-out; }
+    @keyframes bob { 50% { transform:translateY(-8px) scale(1.04); } }
+    .status { min-height:1.4em; font-size:.85rem; font-weight:650; color:#5c5b53; padding:10px 2px 0; }
+    .library-head { display:flex; align-items:end; justify-content:space-between; gap:15px; flex-wrap:wrap; margin:25px 0 13px; }
+    h2 { font-family:Georgia,serif; font-size:1.65rem; letter-spacing:-.045em; }
+    .library-head p { font-size:.83rem; color:var(--muted); margin-top:3px; }
+    .filters { display:flex; flex-wrap:wrap; gap:6px; }
+    .filter { box-shadow:none; font-size:.78rem; padding:7px 10px; }
+    .filter.active { background:var(--ink); color:white; }
+    .roster { display:grid; grid-template-columns:repeat(10,minmax(0,1fr)); gap:10px; }
+    .card { position:relative; min-width:0; padding:5px 4px 9px; border:1.5px solid var(--ink); border-radius:15px; background:#fffdf7; box-shadow:3px 4px 0 #c9c3b4; color:var(--ink); text-align:center; transition:transform .15s,box-shadow .15s; touch-action:manipulation; }
+    .keycap { position:absolute; top:6px; left:6px; min-width:1.35em; padding:0 3px; border:1px solid var(--line); border-radius:4px; background:var(--panel); color:var(--ink); font:700 .67rem/1.35 system-ui,sans-serif; }
+    .keycap.shift { font-size:.58rem; }
+    .card:hover { transform:translateY(-3px); box-shadow:3px 7px 0 #c9c3b4; }
+    .card:active { transform:translateY(2px); box-shadow:none; }
+    .card[aria-pressed=true] { border-color:#d65432; background:#fff1d7; }
+    .card.previewing { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent); }
+    .preview-progress { position:absolute; left:7px; right:7px; bottom:3px; height:3px; overflow:hidden; border-radius:3px; background:var(--line); opacity:0; }
+    .previewing .preview-progress { opacity:1; }
+    .preview-progress::after { content:""; display:block; width:100%; height:100%; background:var(--accent); transform-origin:left; animation:preview-progress var(--preview-length) linear var(--preview-offset,0s) forwards; }
+    @keyframes preview-progress { from { transform:scaleX(0); } to { transform:scaleX(1); } }
+    .saved-section { margin-top:22px; }
+    .saved-section h2,.effects-section h2 { font-size:1.35rem; }
+    .saved-section p,.effects-section p { color:var(--muted); font-size:.82rem; margin-top:3px; }
+    .saved-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:9px; margin-top:10px; }
+    .saved-card { min-width:0; border:1.5px solid var(--ink); border-radius:12px; background:var(--panel); padding:5px; }
+    .saved-main { width:100%; min-height:65px; border:0; background:transparent; color:var(--ink); font-weight:750; cursor:pointer; }
+    .saved-swatches { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:2px; margin-top:6px; }
+    .saved-swatches i { height:12px; border:1px solid #7778; border-radius:2px; background:var(--line); }
+    .saved-actions { display:flex; gap:4px; margin-top:4px; }
+    .saved-actions button { flex:1; min-width:0; font-size:.68rem; background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:5px; padding:3px 2px; }
+    .effects-section { margin-top:30px; padding:16px 18px; border:1.5px solid var(--ink); border-radius:16px; background:var(--panel); }
+    .effect-controls { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-top:12px; }
+    .effect-control { display:flex; align-items:center; gap:9px; border:1px solid var(--line); border-radius:12px; padding:7px 10px; font-size:.82rem; font-weight:750; }
+    .effect-control input { width:110px; accent-color:var(--accent); }
+    .effect-control output { min-width:2.5em; text-align:right; }
+    .dial { display:inline-block; width:26px; height:26px; border:3px solid var(--ink); border-radius:50%; background:var(--paper); position:relative; }
+    .dial::after { content:""; position:absolute; width:3px; height:9px; left:9px; top:1px; border-radius:2px; background:var(--accent); transform-origin:50% 9px; transform:rotate(calc(-130deg + var(--dial-value) * 2.6deg)); }
+    #reset-effects { border:1px solid var(--ink); border-radius:9px; background:var(--panel); color:var(--ink); padding:8px 11px; font-weight:750; }
+    .card .portrait { display:block; width:100%; height:106px; pointer-events:none; }
+    .touch-ghost { position:fixed; top:0; left:0; z-index:10; width:58px; height:71px; pointer-events:none; opacity:.9; filter:drop-shadow(0 3px 4px #0005); }
+    .touch-ghost .portrait { width:100%; height:100%; }
+    .touch-hint { display:none; }
+    @media (any-pointer:coarse) { .touch-hint { display:inline; } .mouse-hint { display:none; } .card { -webkit-touch-callout:none; user-select:none; } }
+    .card-name { display:block; font-size:.76rem; font-weight:850; line-height:1.1; }
+    .card-sound { display:block; color:var(--muted); font-size:.66rem; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    footer { font-size:.74rem; color:#77766d; margin-top:22px; text-align:center; }
+    .footer-credit { display:flex; justify-content:center; align-items:center; gap:.4rem; margin-bottom:.35rem; color:var(--ink); font-weight:800; }
+    .footer-credit svg { width:1.2rem; height:1.2rem; }
+    body.after-dark { --ink:#e9e0f4; --paper:#171523; --panel:#272238; --muted:#c7bbd2; --line:#675879; --accent:#7d489f; --focus:#cda9f2; color-scheme:dark; background:radial-gradient(circle at 70% 0%,#443054,transparent 45%),var(--paper); }
+    body.after-dark .studio { background:#221e30; box-shadow:8px 9px 0 #0c0b11; }
+    body.after-dark .studio-top { border-color:#a997bd; }
+    body.after-dark .stage { background:linear-gradient(180deg,#3a304c 0%,#292638 86%,#191522 86%); }
+    body.after-dark .slot { background:rgba(25,20,37,.52); border-color:#9c89a9; }
+    body.after-dark .slot.filled { background:#352c43; box-shadow:3px 4px 0 #15111f; }
+    body.after-dark .slot.selected,body.after-dark .slot.drag-over { background:#59406b; }
+    body.after-dark .slot-number { color:#e4d9ec; border-color:#a997bd; }
+    body.after-dark .slot-hint,body.after-dark .slot .empty-icon { color:#c6b9d0; }
+    .portrait .night-face,.portrait .night-aura { display:none; }
+    body.after-dark .slot .day-face { display:none; }
+    body.after-dark .slot .night-face,body.after-dark .slot .night-aura { display:inline; }
+    body.after-dark .slot .character-silhouette { filter:brightness(.67) saturate(.72) drop-shadow(0 0 3px #baa0df83); }
+    body.after-dark .control { background:#3b334b; }
+    body.after-dark .transport button:not(.play):not(.blackhat),body.after-dark .slot-actions button { background:#463b56; color:#f4e9fc; border-color:#a997bd; box-shadow:2px 2px 0 #15111f; }
+    body.after-dark .card { background:#30293f; border-color:#a997bd; box-shadow:3px 4px 0 #0e0c15; }
+    body.after-dark .card[aria-pressed=true] { background:#563d67; }
+    body.after-dark .filter { background:#342c43; color:#f4e9fc; border-color:#a997bd; }
+    body.after-dark .filter.active { background:#a774d6; color:#211b29; }
+    body.after-dark .status,body.after-dark footer { color:#c7bbd2; }
+    @media(max-width:1050px) { .roster { grid-template-columns:repeat(5,minmax(0,1fr)); } .slots { grid-template-columns:repeat(4,minmax(0,1fr)); } .slot { height:190px; } }
+    @media(max-width:580px) { .app { padding:17px 12px 35px; } header { display:block; } .lede { margin-top:9px; } .studio { box-shadow:4px 5px 0 #252521; } .studio-top,.stage { padding:13px; } .transport { width:100%; } .transport .control { flex:1; justify-content:center; } .slots { grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; } .slot { height:161px; border-radius:11px; } .slot .portrait { height:81px; } .slot-actions button { font-size:.61rem; } .slot-name { font-size:.7rem; } .slot-hint { font-size:.59rem; } .roster { grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; } .card .portrait { height:91px; } }
+    @media(max-width:580px) { .slot.filled { height:184px; } .slot-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); } .slot-actions [data-remove] { grid-column:1 / -1; } }
+    @media(max-width:580px) { .saved-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+    @media(max-width:360px) { .slots,.roster { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:.01ms!important; transition-duration:.01ms!important; } .preview-progress::after { transform:scaleX(1); } }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header><h1>Little Loop Lab</h1><p class="lede"><span class="mouse-hint">Click to hear one loop. Double-click to add, or drag to a slot.</span><span class="touch-hint">Tap to hear one loop. Double-tap to add, or hold and drag to a slot.</span></p></header>
+    <main>
+      <section class="studio" aria-label="Music mixer">
+        <div class="studio-top"><div><div class="studio-title">Your stage <span id="count">0 / 8</span></div><div class="studio-sub">Choose a slot to replace its sound</div></div><div class="transport"><button type="button" class="play" id="play">▶ Play</button><button type="button" id="random">Random</button><button type="button" class="blackhat" id="blackhat" aria-pressed="false">🎩 Black hat</button><button type="button" class="clear" id="clear">Clear</button><label class="control">Tempo <input id="tempo" type="range" min="70" max="160" value="110" aria-label="Tempo in beats per minute"><output id="tempo-value">110</output></label><label class="control">Volume <input id="volume" type="range" min="0" max="100" value="65" aria-label="Master volume"><output id="volume-value">65%</output></label></div></div>
+        <div class="stage"><div class="slots" id="slots" aria-label="Eight mix slots"></div><p class="status" id="status" role="status" aria-live="polite">Pick a character to start your mix.</p></div>
+      </section>
+      <section class="saved-section" aria-labelledby="saved-title"><h2 id="saved-title">Saved arrangements</h2><p>Tap an empty square to save. Tap a filled square to load. Saved in this browser.</p><div class="saved-grid" id="saved-grid"></div></section>
+      <section aria-labelledby="library-title"><div class="library-head"><div><h2 id="library-title">The sound makers</h2><p>Press a shown key or Enter to play one loop. Focus a character and press Shift+Enter to add it.</p></div><div class="filters" id="filters" aria-label="Filter characters"></div></div><div class="roster" id="roster"></div></section>
+      <section class="effects-section" aria-labelledby="effects-title"><h2 id="effects-title">Global sound</h2><p>Shape the entire mix, including character previews.</p><div class="effect-controls"><label class="effect-control"><span class="dial" id="phaser-dial" aria-hidden="true"></span>Phaser<input type="range" id="phaser" min="0" max="100" value="0" aria-label="Phaser amount"><output id="phaser-value">0%</output></label><label class="effect-control"><span class="dial" id="crunch-dial" aria-hidden="true"></span>Crunch<input type="range" id="crunch" min="0" max="100" value="0" aria-label="Crunch amount"><output id="crunch-value">0%</output></label><button type="button" id="reset-effects">Reset effects</button></div></section>
+    </main>
+    <footer>
+      <p class="footer-credit">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m3 3 4.6.9L17 13.3 13.3 17 3.9 7.6 3 3Zm9 15 6-6m-2.2 4.1 4.3 4.3m-1.1 1 2.4-2.4"/>
+          <path d="m3 3 4.6.9L17 13.3 13.3 17 3.9 7.6 3 3Zm9 15 6-6m-2.2 4.1 4.3 4.3m-1.1 1 2.4-2.4" transform="translate(24 0) scale(-1 1)"/>
+        </svg>
+        Built by RaidGuild Kids
+      </p>
+      <p>Made with code, shapes, and synthesized sound. Runs offline in your browser.</p>
+    </footer>
+  </div>
+  <script>
+  'use strict';
+  const characters = [
+    {name:'Pip',sound:'Deep kick',family:'Beats',color:'#f58442',shape:'round',hat:'antenna',eyes:'wide',kind:'kick',pattern:[0,8,16,24]},
+    {name:'Clack',sound:'Crisp snare',family:'Beats',color:'#f26b77',shape:'square',hat:'cap',eyes:'squint',kind:'snare',pattern:[4,12,20,28]},
+    {name:'Tiki',sound:'Ticking hats',family:'Beats',color:'#f4c94d',shape:'triangle',hat:'spikes',eyes:'wide',kind:'hat',pattern:[0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30]},
+    {name:'Roo',sound:'Soft shaker',family:'Beats',color:'#9dd9c4',shape:'oval',hat:'leaf',eyes:'sleepy',kind:'shaker',pattern:[2,6,10,14,18,22,26,30]},
+    {name:'Bongo',sound:'Round toms',family:'Beats',color:'#ce9c76',shape:'round',hat:'ears',eyes:'wide',kind:'tom',pattern:[3,7,11,15,19,23,27,31]},
+    {name:'Moss',sound:'Low bass',family:'Bass',color:'#88bc66',shape:'oval',hat:'sprout',eyes:'sleepy',kind:'sub',pattern:[0,6,8,14,16,22,24,30]},
+    {name:'Nix',sound:'Plucked bass',family:'Bass',color:'#65a8da',shape:'square',hat:'horns',eyes:'wide',kind:'pluck',pattern:[0,3,7,10,16,19,23,26]},
+    {name:'Gumbo',sound:'Muted pulse',family:'Bass',color:'#b27ac9',shape:'round',hat:'crown',eyes:'squint',kind:'pulse',pattern:[0,4,6,10,12,16,20,22,26,28]},
+    {name:'Dot',sound:'Warm chords',family:'Bass',color:'#ef9b68',shape:'triangle',hat:'flower',eyes:'wide',kind:'chord',pattern:[0,8,16,24]},
+    {name:'Orbit',sound:'Offbeat keys',family:'Bass',color:'#7fcdd9',shape:'oval',hat:'orbit',eyes:'sleepy',kind:'offbeat',pattern:[4,12,20,28]},
+    {name:'Belle',sound:'Glass bells',family:'Melody',color:'#f5b7c8',shape:'round',hat:'bow',eyes:'wide',kind:'bell',pattern:[0,5,11,16,21,27]},
+    {name:'Mallow',sound:'Wooden notes',family:'Melody',color:'#dfad73',shape:'square',hat:'beanie',eyes:'sleepy',kind:'marimba',pattern:[2,6,10,14,18,22,26,30]},
+    {name:'Fizz',sound:'Bright lead',family:'Melody',color:'#e9635d',shape:'triangle',hat:'flame',eyes:'squint',kind:'lead',pattern:[0,3,7,8,12,15,16,19,23,24,28,31]},
+    {name:'Wisp',sound:'Rolling arpeggio',family:'Melody',color:'#9ca7eb',shape:'oval',hat:'moon',eyes:'sleepy',kind:'arp',pattern:[0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30]},
+    {name:'Peep',sound:'Little whistle',family:'Melody',color:'#e2da6a',shape:'round',hat:'feather',eyes:'wide',kind:'whistle',pattern:[4,7,12,15,20,23,28,31]},
+    {name:'Cloud',sound:'Airy pad',family:'Atmosphere',color:'#bdd4e8',shape:'oval',hat:'cloud',eyes:'sleepy',kind:'pad',pattern:[0,16]},
+    {name:'Luma',sound:'Vocal glow',family:'Atmosphere',color:'#af94d2',shape:'square',hat:'halo',eyes:'wide',kind:'voice',pattern:[0,8,16,24]},
+    {name:'Glint',sound:'Metal sparks',family:'Atmosphere',color:'#a6ddbd',shape:'triangle',hat:'star',eyes:'squint',kind:'spark',pattern:[3,11,19,27]},
+    {name:'Drift',sound:'Rising sweep',family:'Atmosphere',color:'#78b6d0',shape:'round',hat:'waves',eyes:'sleepy',kind:'sweep',pattern:[0,16]},
+    {name:'Bloop',sound:'Bubble pops',family:'Atmosphere',color:'#eaa3bd',shape:'oval',hat:'bubbles',eyes:'wide',kind:'bubble',pattern:[1,6,13,17,22,29]},
+    {name:'Zip',sound:'Zipper',family:'Beats',color:'#4ab8a7',shape:'square',hat:'zipPull',eyes:'squint',kind:'zipper',pattern:[2,14,23,30]},
+    {name:'Reed',sound:'Flute melody',family:'Melody',color:'#b2cc74',shape:'oval',hat:'flutePins',eyes:'sleepy',kind:'flute',pattern:[0,3,6,8,11,14,16,19,22,24,27,30]},
+    {name:'Brassy',sound:'Horn chorus',family:'Melody',color:'#e6a949',shape:'round',hat:'brassBells',eyes:'wide',kind:'brass',pattern:[0,6,8,16,22,24]},
+    {name:'Tinsel',sound:'Twinkle jingles',family:'Atmosphere',color:'#a9a4eb',shape:'triangle',hat:'jingleStars',eyes:'wide',kind:'jingle',pattern:[3,12,19,28]},
+    {name:'Flick',sound:'Finger snap',family:'Beats',color:'#ee897c',shape:'oval',hat:'snapBurst',eyes:'squint',kind:'snap',pattern:[4,12,18,20,28,31]},
+    {name:'Rise',sound:'Rising twin',family:'Melody',color:'#ebbc67',shape:'square',hat:'twin',eyes:'wide',kind:'twin',pattern:[0,2,4,16,18,20]},
+    {name:'Fall',sound:'Falling twin',family:'Melody',color:'#8e9dd9',shape:'square',hat:'twin',eyes:'wide',mirrored:true,kind:'twin',pattern:[8,10,12,24,26,28]},
+    {name:'Twist',sound:'Tic-tic',family:'Beats',color:'#b3c96b',shape:'oval',hat:'spiral',eyes:'squint',kind:'tic',pattern:[2,7,10,15,18,23,26,31]},
+    {name:'Meow',sound:'Meow',family:'Atmosphere',color:'#f0a3a4',shape:'round',hat:'cat',eyes:'wide',kind:'meow',pattern:[3,11,17,27]},
+    {name:'Drone',sound:'Sustained drone',family:'Atmosphere',color:'#86b4c7',shape:'triangle',hat:'receiver',eyes:'sleepy',kind:'drone',pattern:[0,8,16,24]},
+    {name:'Windy',sound:'Wind gusts',family:'Atmosphere',color:'#a2d9c7',shape:'oval',hat:'ribbons',eyes:'sleepy',kind:'wind',pattern:[2,18]},
+    {name:'Siren',sound:'Siren sweep',family:'Atmosphere',color:'#ee7167',shape:'square',hat:'beacon',eyes:'wide',kind:'siren',pattern:[4,20]},
+    {name:'Ooga Booga',sound:'Ooga booga voice',family:'Beats',color:'#d7a172',shape:'round',hat:'knots',eyes:'wide',kind:'ooga',pattern:[0,2,4,6,16,18,20,22]},
+    {name:'Ohah Voice',sound:'Oh-ah melody',family:'Melody',color:'#ba98dc',shape:'oval',hat:'petals',eyes:'sleepy',kind:'ohah',pattern:[2,7,10,15,18,23,26,31]},
+    {name:'Womp Womp',sound:'Descending womp',family:'Bass',color:'#689db3',shape:'triangle',hat:'speaker',eyes:'squint',kind:'womp',pattern:[6,14,22,30]},
+    {name:'Keys',sound:'Piano melody',family:'Melody',color:'#90b6aa',shape:'square',hat:'keyboard',eyes:'wide',kind:'piano',pattern:[0,2,5,8,11,14,16,19,22,24,27,30]},
+    {name:'Bell',sound:'Ding ding',family:'Atmosphere',color:'#e5bb5c',shape:'round',hat:'bellCap',eyes:'wide',kind:'ding',pattern:[4,20]},
+    {name:'Cracker',sound:'Crunch and crackle',family:'Beats',color:'#d3a477',shape:'square',hat:'cracker',eyes:'squint',kind:'crackle',pattern:[3,10,15,19,26,31]},
+    {name:'Epic Piano Chords',sound:'Grand piano chords',family:'Melody',color:'#a292c3',shape:'square',hat:'grandLid',eyes:'sleepy',kind:'grand',pattern:[0,8,16,24]},
+    {name:'Puff',sound:'Puffs of air',family:'Atmosphere',color:'#a8cee5',shape:'oval',hat:'puffs',eyes:'sleepy',kind:'puff',pattern:[1,6,13,17,22,29]},
+    {name:'Chocolate',sound:'Velvety candy notes',family:'Melody',color:'#9a624a',shape:'square',hat:'chocolate',eyes:'sleepy',kind:'chocolate',pattern:[0,3,6,10,16,19,22,26]},
+    {name:'Licorice',sound:'Twisting licorice',family:'Bass',color:'#be5c78',shape:'oval',hat:'licorice',eyes:'squint',kind:'licorice',pattern:[1,5,9,13,17,21,25,29]},
+    {name:'Gummy Worms',sound:'Wiggly candy melody',family:'Melody',color:'#8ed279',shape:'round',hat:'gummy',eyes:'wide',kind:'gummy',pattern:[0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30]},
+    {name:'Lollipop',sound:'Sugar spiral',family:'Melody',color:'#e888c2',shape:'round',hat:'lollipop',eyes:'wide',kind:'lollipop',pattern:[0,4,8,12,16,20,24,28]},
+    {name:'Pop Rocks',sound:'Sparkling candy pops',family:'Beats',color:'#81cbe8',shape:'triangle',hat:'poprocks',eyes:'wide',kind:'poprocks',pattern:[3,6,11,15,19,22,27,31]},
+    {name:'Rust',sound:'Metal strikes',family:'Beats',color:'#a66b50',shape:'square',hat:'rust',eyes:'squint',kind:'rust',pattern:[0,7,12,16,23,28]},
+    {name:'Grinder',sound:'Grinding gears',family:'Beats',color:'#84858a',shape:'square',hat:'grinder',eyes:'squint',kind:'grinder',pattern:[4,12,20,28]},
+    {name:'Abyss',sound:'Deep bass pulses',family:'Bass',color:'#47415f',shape:'oval',hat:'abyss',eyes:'wide',kind:'abyss',pattern:[0,6,8,14,16,22,24,30]},
+    {name:'Specter',sound:'Eerie detuned tones',family:'Atmosphere',color:'#a4aabe',shape:'oval',hat:'specter',eyes:'sleepy',kind:'specter',pattern:[0,16]},
+    {name:'Reactor',sound:'Industrial bass rhythm',family:'Bass',color:'#81ad83',shape:'triangle',hat:'reactor',eyes:'squint',kind:'reactor',pattern:[0,3,6,8,11,14,16,19,22,24,27,30]}
+  ];
+  const slots = Array(8).fill(null);
+  const muted = Array(8).fill(false);
+  let soloSlot = -1;
+  let selected = -1;
+  let filter = 'All';
+  let playing = false;
+  let audio, compressor, master, toneFilter, noiseBuffer, timer;
+  let phaserDry, phaserWet, crunchDry, crunchWet, crunchDrive;
+  const effectValues={phaser:0,crunch:0};
+  const storageKey='little-loop-lab-arrangements-v1';
+  const savedMixes=Array(6).fill(null);
+  let afterDark=false;
+  let starting=false;
+  let step = 0, nextNoteTime = 0;
+  let slotGains = [];
+  const activeSources = new Set();
+  const sourceOutputs = new Map();
+  const previewKeys = 'qwertyuiopasdfghjklzxcvbnm1234567890-=[]';
+  const shiftKeys = 'qwertasdfg';
+  const previews = new Map();
+  const previewRequests = new Map();
+  let lastCardActivation={index:-1,time:0};
+  const $ = id => document.getElementById(id);
+  const frequencies = [110,130.81,146.83,164.81,196,220,261.63,293.66,329.63,392,440,523.25];
+  const progression = [0,3,5,4];
+  const flutePhrase = [69,72,76, 74,72,67, 69,72,77, 76,74,71];
+  const hornChords = [[57,60,64],[55,59,62],[53,57,60],[55,59,62]];
+  const pianoPhrase = [72,76,81, 79,74,71, 72,77,81, 79,74,71];
+  const grandChords = [[45,57,64,69,72],[43,55,62,67,71],[41,53,60,65,69],[43,55,62,67,74]];
+  const midiFrequency = note => 440 * 2 ** ((note - 69) / 12);
+  function face(c) {
+    const eyeY=52;
+    if(c.eyes==='sleepy') return `<path d="M37 ${eyeY}q5 5 10 0 M55 ${eyeY}q5 5 10 0" fill="none" stroke="#292923" stroke-width="3" stroke-linecap="round"/>`;
+    if(c.eyes==='squint') return `<path d="M35 ${eyeY}l12 4-12 4 M66 ${eyeY}l-12 4 12 4" fill="none" stroke="#292923" stroke-width="3" stroke-linejoin="round"/>`;
+    return `<ellipse cx="42" cy="54" rx="7" ry="9" fill="#fff" stroke="#292923" stroke-width="2"/><ellipse cx="60" cy="54" rx="7" ry="9" fill="#fff" stroke="#292923" stroke-width="2"/><circle cx="43" cy="55" r="3" fill="#292923"/><circle cx="61" cy="55" r="3" fill="#292923"/>`;
+  }
+  function hat(c) {
+    const fill=c.color, stroke='#292923';
+    const h={
+      antenna:`<path d="M37 29L31 13M65 29l6-16" stroke="${stroke}" stroke-width="2.5"/><circle cx="29" cy="11" r="5" fill="${fill}" stroke="${stroke}" stroke-width="2"/><circle cx="73" cy="11" r="5" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`,
+      cap:`<path d="M30 36Q30 18 50 18Q70 18 70 36Z" fill="#394a6e" stroke="${stroke}" stroke-width="2"/><path d="M64 35h16q-4 7-16 6" fill="#394a6e" stroke="${stroke}" stroke-width="2"/>`,
+      spikes:`<path d="M27 38l5-17 8 9 9-18 8 17 11-10 6 19" fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/>`,
+      leaf:`<path d="M50 32q-4-20 13-23Q64 26 50 32Z" fill="#5eaa52" stroke="${stroke}" stroke-width="2"/><path d="M50 32q-4-14-16-14" fill="none" stroke="${stroke}" stroke-width="2"/>`,
+      ears:`<path d="M29 36L20 13q20 4 22 20M62 33q2-16 21-20l-8 24" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`,
+      sprout:`<path d="M51 32q0-20-3-23" fill="none" stroke="${stroke}" stroke-width="2"/><path d="M49 19q-15 0-17-12 15-2 17 12ZM50 19Q54 5 68 8q-2 13-18 11Z" fill="#549a4e" stroke="${stroke}" stroke-width="2"/>`,
+      horns:`<path d="M31 35L22 14q14 1 21 15M59 29q8-14 20-15l-9 22" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`,
+      crown:`<path d="M28 37l4-23 13 11 7-15 8 16 13-11 3 22Z" fill="#f2cd5f" stroke="${stroke}" stroke-width="2"/>`,
+      flower:`<circle cx="71" cy="29" r="5" fill="#ed77a1"/><circle cx="79" cy="31" r="5" fill="#ed77a1"/><circle cx="76" cy="22" r="5" fill="#ed77a1"/><circle cx="74" cy="28" r="3" fill="#f8df78"/>`,
+      orbit:`<ellipse cx="51" cy="30" rx="32" ry="9" transform="rotate(-21 51 30)" fill="none" stroke="#de915a" stroke-width="3"/><circle cx="77" cy="18" r="4" fill="#de915a"/>`,
+      bow:`<path d="M49 29Q32 8 26 26q4 13 23 8Q69 10 76 23q4 12-27 11Z" fill="#ee789e" stroke="${stroke}" stroke-width="2"/><circle cx="50" cy="31" r="5" fill="#ffd8e7" stroke="${stroke}" stroke-width="2"/>`,
+      beanie:`<path d="M28 37Q30 13 51 16Q73 13 74 37Z" fill="#6e81ad" stroke="${stroke}" stroke-width="2"/><path d="M26 35h50v8H26z" fill="#8799bf" stroke="${stroke}" stroke-width="2"/><circle cx="51" cy="13" r="5" fill="#8799bf" stroke="${stroke}" stroke-width="2"/>`,
+      flame:`<path d="M29 35q-5-16 8-25 0 12 10 12Q52 9 65 7q-5 11 7 15 7 9 2 16" fill="#f4aa4d" stroke="${stroke}" stroke-width="2"/>`,
+      moon:`<path d="M65 12Q44 6 42 26q-2 19 22 17Q51 33 65 12Z" fill="#f4e8b1" stroke="${stroke}" stroke-width="2"/>`,
+      feather:`<path d="M50 33Q45 11 69 8q-3 21-19 25Z" fill="#ed967f" stroke="${stroke}" stroke-width="2"/><path d="M50 33l15-20" stroke="${stroke}" stroke-width="1.5"/>`,
+      cloud:`<path d="M25 36q-4-11 8-13 3-12 15-9 9-8 17 2 14 0 14 16 0 6-7 6H29Z" fill="#f8fcff" stroke="${stroke}" stroke-width="2"/>`,
+      halo:`<ellipse cx="51" cy="17" rx="23" ry="6" fill="none" stroke="#e8bc4e" stroke-width="4"/>`,
+      star:`<path d="M51 8l5 13 13-2-9 11 5 12-14-7-14 7 5-12-9-11 13 2Z" fill="#f9d971" stroke="${stroke}" stroke-width="2"/>`,
+      waves:`<path d="M24 29q8-8 16 0t16 0t16 0 M27 20q8-8 16 0t16 0t16 0" fill="none" stroke="#4b90b3" stroke-width="3" stroke-linecap="round"/>`,
+      bubbles:`<circle cx="36" cy="19" r="7" fill="#d7f6f8" stroke="${stroke}" stroke-width="2"/><circle cx="64" cy="12" r="5" fill="#d7f6f8" stroke="${stroke}" stroke-width="2"/><circle cx="75" cy="28" r="4" fill="#d7f6f8" stroke="${stroke}" stroke-width="2"/>`,
+      zipPull:`<path d="M44 34l-5-19 13-4 6 21Z" fill="#d9e8e5" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/><path d="M44 20l6-2 2 6-6 2Z" fill="#428e83"/><path d="M60 26h7m-7 5h10m-10 5h7" stroke="${stroke}" stroke-width="2"/>`,
+      flutePins:`<g transform="rotate(-17 51 20)"><rect x="25" y="16" width="52" height="10" rx="4" fill="#efe7a8" stroke="${stroke}" stroke-width="2"/><path d="M36 19v4m9-4v4m9-4v4m9-4v4" stroke="${stroke}" stroke-width="2" stroke-linecap="round"/></g>`,
+      brassBells:`<path d="M45 34Q45 27 28 22l4-11q9 12 16 11l5 12m4-3q5-9 11-12l8-7 4 12q-12-1-17 13" fill="#ffda76" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/>`,
+      jingleStars:`<path d="M42 8q0 10 9 13-9 2-9 12-1-10-10-12 9-3 10-13Zm23 2q0 8 7 10-7 1-7 9-1-8-8-9 7-2 8-10Z" fill="#fff1b0" stroke="${stroke}" stroke-width="1.7" stroke-linejoin="round"/><circle cx="76" cy="27" r="3" fill="#fff1b0" stroke="${stroke}" stroke-width="1.7"/>`,
+      snapBurst:`<path d="M48 29l-7-14m15 13 4-17m5 20 13-10" stroke="${stroke}" stroke-width="2.5" stroke-linecap="round"/><path d="M32 23l-4-5m53 13 6-2" stroke="#f3a736" stroke-width="3" stroke-linecap="round"/>`,
+      twin:`<g transform="${c.mirrored?'translate(102 0) scale(-1 1)':''}"><path d="M29 34V22q0-6 6-6h13l22-9v27Z" fill="${c.mirrored?'#ebbc67':'#8e9dd9'}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/><path d="M37 27h12l14-7" fill="none" stroke="#fff8df" stroke-width="2" stroke-linecap="round"/></g>`,
+      spiral:`<path d="M53 35c-19 2-27-14-15-23 12-9 32-1 29 10-2 8-17 9-20 3-2-4 5-7 9-4" fill="none" stroke="${stroke}" stroke-width="5" stroke-linecap="round"/><path d="M53 35c-19 2-27-14-15-23 12-9 32-1 29 10-2 8-17 9-20 3-2-4 5-7 9-4" fill="none" stroke="#e9dc8a" stroke-width="2" stroke-linecap="round"/>`,
+      cat:`<path d="M29 38 25 14q-1-4 3-2l17 19m13 0 16-19q4-2 3 2l-4 24" fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/><path d="m32 29-1-10 8 11m25 0 8-11-1 10" fill="#a94d73"/>`,
+      receiver:`<path d="M34 32q17-13 34 0L64 20H38Z" fill="#becada" stroke="${stroke}" stroke-width="2"/><path d="M51 22V11m-9 4q9-10 18 0m-24-4q15-14 30 0" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round"/>`,
+      ribbons:`<path d="M42 34Q15 21 30 12q11-4 18 9 9 12 25-1M52 32Q71 12 85 17" fill="none" stroke="#377e76" stroke-width="3" stroke-linecap="round"/>`,
+      beacon:`<path d="M35 30v-8a16 16 0 0 1 32 0v8Z" fill="#f19375" stroke="${stroke}" stroke-width="2"/><path d="M32 29h38v7H32Z" fill="#514454" stroke="${stroke}" stroke-width="2"/><path d="m18 17 8 4m57-4-8 4M51 1v5" stroke="#c75643" stroke-width="2.5" stroke-linecap="round"/>`,
+      knots:`<path d="M30 35Q24 19 36 13q11-6 17 6 8-13 19-6 11 7 1 23" fill="#7b4f44" stroke="${stroke}" stroke-width="2"/><path d="M33 26q8-7 15 0m12-1q7-6 14-1" fill="none" stroke="#e6af82" stroke-width="2" stroke-linecap="round"/>`,
+      petals:`<path d="M51 34C31 32 25 16 38 14c7-1 9 9 13 15 0-16 3-23 10-21 8 3 4 16-4 25 10-12 22-11 22-4s-13 12-28 5Z" fill="#efd0ee" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/>`,
+      speaker:`<path d="M33 29h13l20-13v27L46 36H33Z" fill="#b9deea" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/><path d="M72 23q8 7 0 14m6-19q13 12 0 24" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round"/>`,
+      keyboard:`<rect x="22" y="16" width="58" height="27" rx="5" fill="#fff9ec" stroke="${stroke}" stroke-width="2"/><path d="M32 17v25m10-25v25m9-25v25m10-25v25m9-25v25" stroke="${stroke}" stroke-width="1.5"/><path d="M29 17h6v15h-6zm10 0h6v15h-6zm19 0h6v15h-6zm9 0h6v15h-6z" fill="${stroke}"/>`,
+      bellCap:`<path d="M33 32q5-4 6-14a12 12 0 0 1 24 0q1 10 6 14Z" fill="#ffdb7c" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/><ellipse cx="51" cy="32" rx="18" ry="4" fill="#9d6825" stroke="${stroke}" stroke-width="2"/><circle cx="51" cy="34" r="4" fill="#f6c754" stroke="${stroke}" stroke-width="1.5"/>`,
+      cracker:`<path d="M28 15l6-3 8 3 7-3 8 3 7-3 8 3 3 23H27Z" fill="#edbc78" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/><path d="M37 22h1m10 0h1m10 0h1m9 0h1M41 30h1m11 0h1m10 0h1" stroke="#885d43" stroke-width="2.5" stroke-linecap="round"/>`,
+      grandLid:`<path d="M25 30 72 11q5-2 6 2v4L34 34h45v8H23V32Z" fill="#514262" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/><path d="m57 23 4 11M27 37h47" stroke="#ead9a4" stroke-width="2" stroke-linecap="round"/>`,
+      puffs:`<path d="M29 28q-7-2-4-8 3-5 9-4 2-9 11-6 5 1 6 7 9 0 9 7 0 5-6 6Z" fill="#f5fbff" stroke="${stroke}" stroke-width="2"/><circle cx="68" cy="13" r="5" fill="#f5fbff" stroke="${stroke}" stroke-width="1.6"/><circle cx="79" cy="25" r="3" fill="#f5fbff" stroke="${stroke}" stroke-width="1.6"/>`,
+      chocolate:`<path d="M24 33V15h54v18Z" fill="#6e3e32" stroke="${stroke}" stroke-width="2"/><path d="M24 24h54M40 15v18m19-18v18" stroke="#d3a17d" stroke-width="2"/><path d="M29 33v7q5 4 9-1 4-4 8 2 5 4 8-2 6-5 10 0 5 3 11-2v-4" fill="#865041" stroke="${stroke}" stroke-width="2"/>`,
+      licorice:`<path d="M29 36q-9-22 4-24 7-1 8 11 1 16 10 13 7-2 3-15-3-12 5-15 13-4 13 17 0 6 5 12" fill="none" stroke="#562a44" stroke-width="8" stroke-linecap="round"/><path d="M29 36q-9-22 4-24 7-1 8 11 1 16 10 13 7-2 3-15-3-12 5-15 13-4 13 17 0 6 5 12" fill="none" stroke="#f59cb4" stroke-width="2" stroke-linecap="round" stroke-dasharray="4 5"/>`,
+      gummy:`<path d="M24 31Q27 12 37 16q8 3 3 11 10-17 19-11 8 6-1 14 13-13 20-5 6 7-4 15" fill="none" stroke="#4da753" stroke-width="13" stroke-linecap="round"/><path d="M24 31Q27 12 37 16q8 3 3 11 10-17 19-11 8 6-1 14 13-13 20-5 6 7-4 15" fill="none" stroke="#bbf485" stroke-width="9" stroke-linecap="round"/>`,
+      lollipop:`<circle cx="51" cy="21" r="18" fill="#f6accf" stroke="${stroke}" stroke-width="2"/><path d="M51 39v8m-9-29q10-12 19 0 5 11-8 13-12 1-10-10 2-6 8-4 8 3 1 10" fill="none" stroke="#fff1a4" stroke-width="3" stroke-linecap="round"/>`,
+      poprocks:`<path d="M28 31 21 22l13-1-1-12 13 8 7-11 6 13 14-5-5 14 12 4-21 4H31Z" fill="#ffe27e" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/><circle cx="40" cy="22" r="2" fill="#e971a3"/><circle cx="57" cy="25" r="2" fill="#e971a3"/><circle cx="64" cy="16" r="2" fill="#e971a3"/>`,
+      rust:`<path d="M28 34V17l9-5 7 7 7-13 8 12 13-5 2 22Z" fill="#845947" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/><circle cx="38" cy="26" r="4" fill="#c78960"/><circle cx="58" cy="25" r="3" fill="#c78960"/><path d="M28 32h44" stroke="#e1aa79" stroke-width="2" stroke-dasharray="4 3"/>`,
+      grinder:`<path d="M23 34 27 17h48l4 17Z" fill="#666d73" stroke="${stroke}" stroke-width="2"/><path d="M29 18 40 7l11 11L62 7l12 11" fill="#9aa1a4" stroke="${stroke}" stroke-width="2"/><circle cx="51" cy="28" r="7" fill="#c4bfa8" stroke="${stroke}" stroke-width="2"/><circle cx="51" cy="28" r="2" fill="#333"/>`,
+      abyss:`<path d="M23 35q1-24 28-27 27 3 28 27" fill="#27223f" stroke="${stroke}" stroke-width="2"/><path d="M29 25q12 12 22 0 10 12 22 0" fill="none" stroke="#6c6298" stroke-width="3"/><circle cx="51" cy="19" r="4" fill="#b8b5e2"/>`,
+      specter:`<path d="M28 37V22q0-15 23-15t23 15v15q-8-7-15 0-8-7-16 0-8-7-15 0Z" fill="#d8e0ea" stroke="${stroke}" stroke-width="2"/><path d="M37 16q14-8 28 0" fill="none" stroke="#8b93a8" stroke-width="2"/>`,
+      reactor:`<path d="M51 7 66 17v17H36V17Z" fill="#3f6755" stroke="${stroke}" stroke-width="2"/><circle cx="51" cy="23" r="11" fill="#acd26c" stroke="${stroke}" stroke-width="2"/><circle cx="51" cy="23" r="4" fill="#ecf7a3"/><path d="M28 20h8m30 0h8M51 7V2" stroke="#7fa865" stroke-width="3"/>`
+    };
+    return h[c.hat];
+  }
+  function scaryFace(c) {
+    const glow={Beats:'#ff9979',Bass:'#c5ef81',Melody:'#ffb1eb',Atmosphere:'#a0eaff'}[c.family];
+    const eyes={
+      wide:`<ellipse cx="41" cy="54" rx="7" ry="8"/><ellipse cx="61" cy="54" rx="7" ry="8"/><path d="M41 50v8m20-8v8" stroke="${glow}" stroke-width="2.4" stroke-linecap="round"/>`,
+      sleepy:`<path d="M32 51q7 12 16 3m6 0q9 9 16-3" fill="none" stroke="#171322" stroke-width="6" stroke-linecap="round"/><path d="M37 55q5 3 9 0m10 0q4 3 9 0" fill="none" stroke="${glow}" stroke-width="2.2" stroke-linecap="round"/>`,
+      squint:`<path d="m32 47 17 6q-6 11-17-6Zm38 0-17 6q6 11 17-6Z"/><path d="m40 52 5 2m12 0 5-2" stroke="${glow}" stroke-width="2" stroke-linecap="round"/>`
+    };
+    const mouths={
+      Beats:`<path d="M36 64q15 9 30 0-3 15-15 15T36 64Z"/><path d="m42 67 3 6 3-4m7 0 3 4 3-6" fill="#f5e2d8"/>`,
+      Bass:`<path d="M39 72q12-11 24 0m-18-4-2 8m8-11v9m6-6 2 8" stroke="#171322" stroke-width="2.2" stroke-linecap="round" fill="none"/>`,
+      Melody:`<path d="M37 65q16 11 28-1-3 12-15 13-9 0-13-12Z"/><path d="m44 69 3 6 3-4m4 0 3 3 3-5" fill="#f5e2d8"/>`,
+      Atmosphere:`<ellipse cx="51" cy="71" rx="6" ry="8"/><ellipse cx="51" cy="73" rx="2.1" ry="3" fill="${glow}" opacity=".65"/>`
+    };
+    return `<g class="night-face" fill="#171322" aria-hidden="true">${eyes[c.eyes]}${mouths[c.family]}<path d="m49 84 5 9-5 1 4 7" fill="none" stroke="${glow}" stroke-width="1.5" opacity=".75"/></g>`;
+  }
+  function portrait(c,onStage=false) {
+    const heads={round:'<circle cx="51" cy="54" r="28"/>',square:'<rect x="24" y="29" width="54" height="53" rx="15"/>',triangle:'<path d="M51 27Q58 26 64 39L77 70Q79 82 65 83H37Q23 82 25 70L38 39Q44 26 51 27Z"/>',oval:'<ellipse cx="51" cy="55" rx="25" ry="31"/>'};
+    const aura=onStage?'<g class="night-aura" aria-hidden="true"><path d="M31 113Q15 88 22 66q-2 21 13 38m36 9q16-25 9-47 2 21-13 38" fill="#b990df" opacity=".28"/><ellipse cx="51" cy="118" rx="31" ry="4" fill="#140f21" opacity=".7"/></g>':'';
+    return `<svg class="portrait" viewBox="0 0 102 125" role="img" aria-label="${c.name} character" xmlns="http://www.w3.org/2000/svg"><ellipse cx="51" cy="119" rx="25" ry="4" fill="#292923" opacity=".12"/>${aura}<g class="character-silhouette"><path d="M42 77q-4 17-9 39h36q-5-22-9-39" fill="${c.color}" stroke="#292923" stroke-width="2.3" stroke-linejoin="round"/><g fill="${c.color}" stroke="#292923" stroke-width="2.3">${heads[c.shape]}</g>${hat(c)}</g><g class="day-face">${face(c)}<path d="M45 68q6 6 12 0" fill="none" stroke="#292923" stroke-width="2" stroke-linecap="round"/><circle cx="35" cy="65" r="2" fill="#fff" opacity=".5"/></g>${onStage?scaryFace(c):''}</svg>`;
+  }
+  function announce(message) { $('status').textContent=message; }
+  function renderFilters() {
+    $('filters').innerHTML=['All','Beats','Bass','Melody','Atmosphere'].map(f=>`<button type="button" class="filter ${filter===f?'active':''}" data-filter="${f}" aria-pressed="${filter===f}">${f}</button>`).join('');
+  }
+  function renderRoster() {
+    $('roster').innerHTML=characters.map((c,i)=>{
+      if(filter!=='All'&&filter!==c.family) return '';
+      const shortcut=i<previewKeys.length?previewKeys[i].toUpperCase():`Shift+${shiftKeys[i-previewKeys.length].toUpperCase()}`;
+      const preview=previews.get(i);
+      const offset=preview&&audio?Math.max(0,audio.currentTime-preview.start):0;
+      return `<button type="button" class="card ${preview?'previewing':''}" draggable="true" data-character="${i}" aria-label="Preview ${c.name}, ${c.sound}. Double-tap or double-click to add. Keyboard preview with ${shortcut}, or Shift Enter to add" aria-pressed="${slots.includes(i)}" ${preview?`style="--preview-length:${preview.length}s;--preview-offset:-${offset}s"`:''}><kbd class="keycap ${i>=previewKeys.length?'shift':''}" aria-hidden="true">${shortcut}</kbd>${portrait(c)}<span class="card-name">${c.name}</span><span class="card-sound">${c.sound}</span><span class="preview-progress" aria-hidden="true"></span></button>`;
+    }).join('');
+  }
+  function renderSlots() {
+    $('count').textContent=`${slots.filter(v=>v!==null).length} / 8`;
+    $('slots').innerHTML=slots.map((id,i)=>{const c=id===null?null:characters[id];return `<div class="slot ${c?'filled':'empty'} ${muted[i]?'muted':''} ${c&&!isAudible(i)?'silent':''} ${selected===i?'selected':''}" data-slot="${i}"><button type="button" class="slot-main" data-select="${i}" aria-label="Slot ${i+1}, ${c?c.name+', '+c.sound:'empty'}. ${selected===i?'Selected for replacement':'Select to replace'}"><span class="slot-number">${i+1}</span>${c?portrait(c,true):'<span class="empty-icon" aria-hidden="true">＋</span>'}<span class="slot-name">${c?c.name:'Empty'}</span><span class="slot-hint">${c?c.sound:'Add a sound'}</span></button>${c?`<div class="slot-actions"><button type="button" data-mute="${i}" aria-label="${muted[i]?'Unmute':'Mute'} ${c.name}">${muted[i]?'Unmute':'Mute'}</button><button type="button" data-solo="${i}" aria-label="Solo ${c.name}" aria-pressed="${soloSlot===i}">Solo</button><button type="button" data-remove="${i}" aria-label="Remove ${c.name}">Remove</button></div>`:''}</div>`}).join('');
+  }
+  function refresh() { renderSlots(); renderRoster(); }
+  function isAudible(index) {
+    return slots[index]!==null && (soloSlot<0 ? !muted[index] : soloSlot===index);
+  }
+  function syncSlotAudio() {
+    slotGains.forEach((gain,index)=>{
+      const audible=isAudible(index);
+      if(!audible) stopSlotSources(index);
+      gain.gain.value=audible?.48:0;
+    });
+  }
+  function setSlot(index,id) {
+    const duplicate=slots.indexOf(id);
+    if(duplicate!==-1&&duplicate!==index) { stopSlotSources(duplicate);slots[duplicate]=null; muted[duplicate]=false; if(soloSlot===duplicate) soloSlot=index; }
+    stopSlotSources(index);
+    slots[index]=id;
+    muted[index]=false;
+    syncSlotAudio();
+    selected=-1;
+    refresh();
+    announce(`${characters[id].name} is on the stage in slot ${index+1}.`);
+  }
+  function addCharacter(id) {
+    const index=selected>=0?selected:slots.indexOf(null);
+    if(index<0) { announce('All eight slots are full. Select a stage slot to replace it.'); return; }
+    setSlot(index,id);
+  }
+  function initializeAudio() {
+    if(audio) return;
+    audio=new (window.AudioContext||window.webkitAudioContext)();
+    compressor=audio.createDynamicsCompressor();
+    compressor.threshold.value=-16; compressor.knee.value=14; compressor.ratio.value=3; compressor.attack.value=.01; compressor.release.value=.2;
+    master=audio.createGain(); master.gain.value=Number($('volume').value)/100*.55;
+    toneFilter=audio.createBiquadFilter(); toneFilter.type='lowpass';toneFilter.frequency.value=afterDark?1300:18000;
+    const phaserInput=audio.createGain(), phaserOutput=audio.createGain();
+    phaserDry=audio.createGain();phaserWet=audio.createGain();
+    phaserDry.gain.value=1;phaserWet.gain.value=0;
+    const stages=Array.from({length:4},(_,index)=>{
+      const filter=audio.createBiquadFilter();
+      filter.type='allpass';filter.frequency.value=[360,650,1100,1900][index];filter.Q.value=.65;
+      return filter;
+    });
+    const lfo=audio.createOscillator();lfo.type='sine';lfo.frequency.value=.34;
+    stages.forEach((filter,index)=>{
+      const depth=audio.createGain();depth.gain.value=[80,125,190,260][index];
+      lfo.connect(depth);depth.connect(filter.frequency);
+      (index?stages[index-1]:phaserInput).connect(filter);
+    });
+    lfo.start();
+    phaserInput.connect(phaserDry);phaserDry.connect(phaserOutput);
+    stages.at(-1).connect(phaserWet);phaserWet.connect(phaserOutput);
+    const crunchOutput=audio.createGain();
+    crunchDry=audio.createGain();crunchWet=audio.createGain();crunchDrive=audio.createGain();
+    crunchDry.gain.value=1;crunchWet.gain.value=0;crunchDrive.gain.value=1;
+    const waveshaper=audio.createWaveShaper();
+    const curve=new Float32Array(2048);
+    for(let i=0;i<curve.length;i++) curve[i]=Math.tanh((i/(curve.length-1)*2-1)*3)/Math.tanh(3);
+    waveshaper.curve=curve;waveshaper.oversample='2x';
+    phaserOutput.connect(crunchDry);crunchDry.connect(crunchOutput);
+    phaserOutput.connect(crunchDrive);crunchDrive.connect(waveshaper);
+    waveshaper.connect(crunchWet);crunchWet.connect(crunchOutput);
+    const limiter=audio.createDynamicsCompressor();
+    limiter.threshold.value=-12;limiter.knee.value=9;limiter.ratio.value=8;limiter.attack.value=.003;limiter.release.value=.16;
+    compressor.connect(toneFilter);toneFilter.connect(phaserInput);
+    crunchOutput.connect(limiter);limiter.connect(master);master.connect(audio.destination);
+    updateEffects();
+    slotGains=slots.map((_,i)=>{const gain=audio.createGain(); gain.gain.value=isAudible(i)?.48:0; gain.connect(compressor); return gain;});
+    noiseBuffer=audio.createBuffer(1,audio.sampleRate*2,audio.sampleRate);
+    const samples=noiseBuffer.getChannelData(0); for(let i=0;i<samples.length;i++) samples[i]=Math.random()*2-1;
+  }
+  function updateEffects() {
+    for(const name of ['phaser','crunch']) {
+      $(name).value=effectValues[name];
+      $(name+'-value').textContent=effectValues[name]+'%';
+      $(name+'-dial').style.setProperty('--dial-value',effectValues[name]);
+    }
+    if(!audio) return;
+    const time=audio.currentTime,phaser=effectValues.phaser/100,crunch=effectValues.crunch/100;
+    phaserDry.gain.setTargetAtTime(1-phaser*.27,time,.02);
+    phaserWet.gain.setTargetAtTime(phaser*.55,time,.02);
+    crunchDry.gain.setTargetAtTime(1-crunch*.38,time,.02);
+    crunchWet.gain.setTargetAtTime(crunch*.42,time,.02);
+    crunchDrive.gain.setTargetAtTime(1+crunch*9,time,.02);
+  }
+  function snapshotArrangement() {
+    return {
+      names:slots.map(id=>id===null?null:characters[id].name),
+      muted:muted.slice(),
+      solo:soloSlot,
+      tempo:Number($('tempo').value),
+      volume:Number($('volume').value),
+      afterDark,
+      effects:{...effectValues}
+    };
+  }
+  function validArrangement(value) {
+    if(!value||!Array.isArray(value.names)||value.names.length!==8||
+      !Array.isArray(value.muted)||value.muted.length!==8||
+      value.muted.some(flag=>typeof flag!=='boolean')) return false;
+    const names=value.names.filter(name=>name!==null);
+    if(names.length!==new Set(names).size||
+      names.some(name=>typeof name!=='string'||!characters.some(character=>character.name===name))) return false;
+    return Number.isInteger(value.solo)&&value.solo>=-1&&value.solo<8&&
+      (value.solo===-1||value.names[value.solo]!==null)&&
+      Number.isFinite(value.tempo)&&value.tempo>=70&&value.tempo<=160&&
+      Number.isFinite(value.volume)&&value.volume>=0&&value.volume<=100&&
+      typeof value.afterDark==='boolean'&&
+      value.effects&&Number.isFinite(value.effects.phaser)&&
+      value.effects.phaser>=0&&value.effects.phaser<=100&&
+      Number.isFinite(value.effects.crunch)&&value.effects.crunch>=0&&value.effects.crunch<=100;
+  }
+  function renderSavedMixes() {
+    $('saved-grid').innerHTML=savedMixes.map((mix,index)=>{
+      const colors=(mix?.names||Array(8).fill(null)).map(name=>{
+        const character=characters.find(item=>item.name===name);
+        return `<i style="background:${character?.color||'var(--line)'}"></i>`;
+      }).join('');
+      return `<div class="saved-card"><button type="button" class="saved-main" data-saved="${index}" aria-label="${mix?'Load':'Save current arrangement to'} Mix ${index+1}">Mix ${index+1}<span class="saved-swatches" aria-hidden="true">${colors}</span></button>${mix?`<div class="saved-actions"><button type="button" data-update="${index}" aria-label="Update Mix ${index+1}">Update</button><button type="button" data-delete="${index}" aria-label="Delete Mix ${index+1}">Delete</button></div>`:''}</div>`;
+    }).join('');
+  }
+  function persistSavedMixes() {
+    try {
+      localStorage.setItem(storageKey,JSON.stringify({version:1,mixes:savedMixes}));
+      return true;
+    } catch {
+      announce('Browser storage is unavailable. Saved mix changes will last until this page closes.');
+      return false;
+    }
+  }
+  function readSavedMixes() {
+    try {
+      const data=JSON.parse(localStorage.getItem(storageKey)||'null');
+      if(!data||data.version!==1||!Array.isArray(data.mixes)||data.mixes.length!==6) return;
+      data.mixes.forEach((mix,index)=>{if(mix===null||validArrangement(mix)) savedMixes[index]=mix;});
+    } catch {
+      announce('Saved arrangements could not be read from this browser.');
+    }
+  }
+  function applyArrangement(mix) {
+    if(!validArrangement(mix)) { announce('This saved arrangement is unavailable.'); return; }
+    const resume=playing;
+    if(resume) {
+      slots.forEach((_,index)=>stopSlotSources(index));
+      previewRequests.clear();
+      previews.forEach((_,index)=>endPreview(index));
+    } else stop();
+    mix.names.forEach((name,index)=>{
+      slots[index]=name===null?null:characters.findIndex(character=>character.name===name);
+      muted[index]=mix.muted[index];
+    });
+    soloSlot=mix.solo;
+    selected=-1;
+    $('tempo').value=mix.tempo;
+    $('tempo-value').textContent=mix.tempo;
+    $('volume').value=mix.volume;
+    $('volume-value').textContent=mix.volume+'%';
+    effectValues.phaser=mix.effects.phaser;
+    effectValues.crunch=mix.effects.crunch;
+    afterDark=mix.afterDark;
+    document.body.classList.toggle('after-dark',afterDark);
+    $('blackhat').setAttribute('aria-pressed',String(afterDark));
+    $('blackhat').textContent=afterDark?'🎩 Daylight':'🎩 Black hat';
+    if(audio) {
+      master.gain.setTargetAtTime(mix.volume/100*.55,audio.currentTime,.02);
+      toneFilter.frequency.setTargetAtTime(afterDark?1300:18000,audio.currentTime,.08);
+    }
+    updateEffects();
+    syncSlotAudio();
+    refresh();
+    if(resume) {
+      step=0;
+      nextNoteTime=audio.currentTime+.04;
+      scheduler();
+    }
+  }
+  function gainEnvelope(node,time,volume,duration,attack=.005,release=null) {
+    node.gain.setValueAtTime(.0001,time);
+    node.gain.exponentialRampToValueAtTime(Math.max(.0002,volume),time+attack);
+    if(release!==null && duration-release>attack) node.gain.setValueAtTime(volume,time+duration-release);
+    node.gain.exponentialRampToValueAtTime(.0001,time+duration);
+  }
+  function stopSlotSources(index) {
+    const output=slotGains[index];
+    if(output) stopOutputSources(output);
+  }
+  function stopOutputSources(output) {
+    for(const [source,destination] of sourceOutputs) {
+      if(destination!==output) continue;
+      try { source.stop(); } catch {}
+      sourceOutputs.delete(source);
+    }
+  }
+  function oscillator(type,freq,time,duration,volume,destination,slide=0,attack=.005,release=null) {
+    const osc=audio.createOscillator(), amp=audio.createGain();
+    osc.type=type; osc.frequency.setValueAtTime(freq,time);
+    if(slide) osc.frequency.exponentialRampToValueAtTime(Math.max(20,freq+slide),time+duration);
+    gainEnvelope(amp,time,volume,duration,attack,release);
+    osc.connect(amp); amp.connect(destination); osc.start(time); osc.stop(time+duration+.02);
+    activeSources.add(osc);sourceOutputs.set(osc,destination);osc.onended=()=>{osc.disconnect();amp.disconnect();activeSources.delete(osc);sourceOutputs.delete(osc);};
+  }
+  function noise(time,duration,volume,destination,cutoff=0,type='highpass',attack=.005,endCutoff=cutoff) {
+    const src=audio.createBufferSource(), amp=audio.createGain(); src.buffer=noiseBuffer;
+    let output=src,filter;
+    if(cutoff) {
+      filter=audio.createBiquadFilter();
+      filter.type=type;
+      filter.frequency.setValueAtTime(cutoff,time);
+      if(endCutoff!==cutoff) filter.frequency.exponentialRampToValueAtTime(endCutoff,time+duration);
+      src.connect(filter);
+      output=filter;
+    }
+    gainEnvelope(amp,time,volume,duration,attack); output.connect(amp);amp.connect(destination);src.start(time);src.stop(time+duration+.01);
+    activeSources.add(src);sourceOutputs.set(src,destination);src.onended=()=>{src.disconnect();filter?.disconnect();amp.disconnect();activeSources.delete(src);sourceOutputs.delete(src);};
+  }
+  function pianoNote(midi,time,length,volume,output) {
+    const pitch=midiFrequency(midi-(afterDark?12:0));
+    oscillator('sine',pitch,time,length,volume,output,0,.003);
+    oscillator('sine',pitch*2.002,time,length*.64,volume*.53,output,0,.003);
+    oscillator('sine',pitch*3.011,time,length*.39,volume*.28,output,0,.003);
+    oscillator('sine',pitch*4.026,time,length*.21,volume*.14,output,0,.002);
+    noise(time,.022,volume*.24,output,1900,'bandpass',.002);
+  }
+  function playSound(c,dest,time,currentStep) {
+    const bar=Math.floor(currentStep/8)%4,root=progression[bar],pos=currentStep%8;
+    const bass=frequencies[root],note=frequencies[(root+(pos%4)*2+4)%frequencies.length]*(afterDark?.5:1);
+    switch(c.kind) {
+      case 'kick': oscillator('sine',145,time,.25,.9,dest,-100); break;
+      case 'snare': noise(time,.13,.42,dest,1400);oscillator('triangle',180,time,.09,.18,dest,-95);break;
+      case 'hat': noise(time,.045,.18,dest,6500);break;
+      case 'shaker': noise(time,.09,.13,dest,3000);break;
+      case 'tom': oscillator('sine',240+(pos%3)*35,time,.18,.48,dest,-125);break;
+      case 'sub': oscillator('sine',bass/2,time,.37,.42,dest);break;
+      case 'pluck': oscillator('triangle',bass,time,.19,.3,dest,-bass*.12);break;
+      case 'pulse': oscillator('square',bass,time,.095,.14,dest);break;
+      case 'chord': [0,2,4].forEach((n)=>oscillator('triangle',frequencies[(root+n+4)%12],time,.74,.075,dest,0,.035));break;
+      case 'offbeat': [0,3].forEach(n=>oscillator('sine',frequencies[(root+n+5)%12],time,.28,.13,dest));break;
+      case 'bell': oscillator('sine',note*2,time,.58,.22,dest);oscillator('sine',note*4.01,time,.35,.06,dest);break;
+      case 'marimba': oscillator('sine',note,time,.22,.32,dest);oscillator('triangle',note*2,time,.12,.06,dest);break;
+      case 'lead': oscillator('sawtooth',note,time,.16,.12,dest,-note*.04);break;
+      case 'arp': oscillator('triangle',frequencies[(root+4+((currentStep/2)%4)*2)%12],time,.12,.11,dest);break;
+      case 'whistle': oscillator('sine',note*2,time,.27,.19,dest,15,.025);break;
+      case 'pad': [0,4,7].forEach(n=>oscillator('sine',frequencies[(root+n+3)%12],time,1.85,.105,dest,0,.25));break;
+      case 'voice': oscillator('triangle',note,time,.62,.13,dest,0,.06);oscillator('sine',note*1.005,time,.62,.11,dest,0,.06);break;
+      case 'spark': oscillator('sine',note*3,time,.35,.1,dest);oscillator('sine',note*4.67,time,.22,.04,dest);break;
+      case 'sweep': noise(time,.67,.075,dest,2200);oscillator('sine',note/2,time,.67,.11,dest,note*.6,.14);break;
+      case 'bubble': oscillator('sine',350+(pos%5)*55,time,.15,.18,dest,270);break;
+      case 'zipper':
+        for(let tooth=0;tooth<11;tooth++) {
+          const onset=time+.011*tooth+.0014*tooth*tooth;
+          noise(onset,.018,.2-tooth*.009,dest,1500+tooth*290);
+        }
+        break;
+      case 'flute': {
+        const pitch=midiFrequency(flutePhrase[c.pattern.indexOf(currentStep)]-(afterDark?12:0));
+        const length=(pos===6?.24:.32)*110/Number($('tempo').value);
+        oscillator('sine',pitch,time,length,.27,dest,0,.045);
+        oscillator('sine',pitch*2,time,length*.85,.048,dest,0,.035);
+        oscillator('sine',pitch*3,time,length*.72,.018,dest,0,.03);
+        noise(time,.065,.037,dest,3300);
+        break;
+      }
+      case 'brass':
+        hornChords[bar].forEach((midi,voice)=>{
+          const pitch=midiFrequency(midi-(afterDark?12:0));
+          const onset=time+voice*.009;
+          const length=(pos===6?.21:.58)*110/Number($('tempo').value);
+          oscillator('triangle',pitch,onset,length,.13,dest,0,.055);
+          oscillator('triangle',pitch*(1.003+voice*.002),onset,length,.077,dest,0,.048);
+          oscillator('sine',pitch*2,onset,length*.77,.061,dest,0,.038);
+          oscillator('sine',pitch*3,onset,length*.53,.032,dest,0,.022);
+        });
+        break;
+      case 'jingle':
+        [2,3,4].forEach((partial,voice)=>{
+          const onset=time+voice*.027;
+          oscillator('sine',note*partial,onset,.34,.086,dest);
+          oscillator('sine',note*partial*1.407,onset,.14,.036,dest);
+          oscillator('sine',note*partial*2.21,onset,.069,.021,dest);
+        });
+        break;
+      case 'snap':
+        noise(time,.015,.29,dest,2300);
+        noise(time+.008,.028,.24,dest,3800);
+        oscillator('sine',1100,time,.023,.15,dest,-500,.002);
+        break;
+      case 'twin': {
+        const position=c.pattern.indexOf(currentStep)%3;
+        const pitch=midiFrequency([69,72,76][c.mirrored?2-position:position]-(afterDark?12:0));
+        oscillator('triangle',pitch,time,.24,.22,dest,0,.014);
+        oscillator('sine',pitch*2,time,.17,.055,dest);
+        break;
+      }
+      case 'tic':
+        oscillator('triangle',1760,time,.026,.20,dest,-650,.002);
+        oscillator('triangle',1440,time+.062,.028,.17,dest,-600,.002);
+        noise(time,.012,.095,dest,4400);
+        noise(time+.062,.012,.085,dest,3800);
+        break;
+      case 'meow': {
+        const pitch=(pos%2?390:345)*(afterDark?.75:1);
+        oscillator('triangle',pitch,time,.16,.24,dest,pitch*.42,.035);
+        oscillator('sine',pitch*3,time,.16,.10,dest,pitch*1.26,.038);
+        oscillator('triangle',pitch*1.42,time+.11,.31,.24,dest,-pitch*.58,.025);
+        oscillator('sine',pitch*4.26,time+.11,.23,.09,dest,-pitch*1.74,.026);
+        oscillator('sine',pitch*5.68,time+.11,.19,.05,dest,-pitch*2.32,.025);
+        break;
+      }
+      case 'drone': {
+        const pitch=bass/(afterDark?2:1);
+        const length=120/Number($('tempo').value)+.18;
+        oscillator('sine',pitch,time,length,.28,dest,0,.18,.22);
+        oscillator('triangle',pitch*1.004,time,length,.11,dest,0,.18,.22);
+        oscillator('sine',pitch*2,time,length,.087,dest,0,.18,.22);
+        break;
+      }
+      case 'wind':
+        noise(time,1.55,.48,dest,460,'bandpass',.36,1200);
+        noise(time+.30,.95,.26,dest,2300,'bandpass',.26,590);
+        break;
+      case 'siren': {
+        const pitch=afterDark?175:350;
+        oscillator('triangle',pitch,time,.43,.23,dest,pitch*.85,.12,.15);
+        oscillator('sine',pitch*2,time,.43,.07,dest,pitch*1.70,.12,.15);
+        oscillator('triangle',pitch*1.85,time+.33,.52,.23,dest,-pitch*.85,.06);
+        oscillator('sine',pitch*3.7,time+.33,.52,.07,dest,-pitch*1.70,.06);
+        break;
+      }
+      case 'ooga': {
+        const open=pos%4===2;
+        const pitch=bass*(pos<4?1:.82)*(afterDark?.75:1);
+        oscillator('triangle',pitch,time,.25,.25,dest,-pitch*.14,.025);
+        oscillator('sine',pitch*3,time,.20,open?.08:.14,dest,-pitch*.42,.025);
+        oscillator('sine',pitch*7,time,.15,open?.08:.022,dest,-pitch*.98,.02);
+        noise(time,.045,.10,dest,open?1650:420,'bandpass',.008);
+        break;
+      }
+      case 'ohah': {
+        const open=pos===7;
+        const pitch=midiFrequency([64,62,65,67][bar]+(open?2:0)-(afterDark?12:0));
+        oscillator('triangle',pitch,time,.43,.19,dest,0,.068,.18);
+        oscillator('sine',pitch*(open?3:2),time,.38,.11,dest,0,.075,.17);
+        oscillator('sine',pitch*(open?5:4),time,.32,.042,dest,0,.10,.16);
+        break;
+      }
+      case 'womp': {
+        const pitch=bass*(afterDark?.8:1);
+        [0,.17].forEach((delay,voice)=>{
+          const start=pitch*(voice?.78:1);
+          oscillator('triangle',start,time+delay,.30,.34,dest,-start*.32,.034);
+          oscillator('sine',start*3,time+delay,.22,.12,dest,-start*1.2,.034);
+          oscillator('sine',start*6,time+delay,.16,.045,dest,-start*2.2,.024);
+        });
+        break;
+      }
+      case 'piano':
+        pianoNote(pianoPhrase[c.pattern.indexOf(currentStep)],time,.52,.26,dest);
+        break;
+      case 'ding':
+        for(const delay of [0,30/Number($('tempo').value)]) {
+          const pitch=afterDark?392:784;
+          oscillator('sine',pitch,time+delay,.64,.18,dest);
+          oscillator('sine',pitch*2.38,time+delay,.33,.095,dest);
+          oscillator('sine',pitch*3.17,time+delay,.18,.041,dest);
+        }
+        break;
+      case 'crackle':
+        [.0,.009,.027,.049].forEach((delay,grain)=>{
+          noise(time+delay,.018+grain*.006,.30-grain*.05,dest,1300+grain*650,'bandpass',.001);
+        });
+        oscillator('triangle',175,time,.045,.10,dest,-75,.001);
+        break;
+      case 'grand':
+        grandChords[bar].forEach((midi,voice)=>{
+          const length=voice<2?1.15:.88;
+          pianoNote(midi,time+voice*.013,length,voice<2?.14:.084,dest);
+        });
+        break;
+      case 'puff':
+        noise(time,.19,.53,dest,780,'lowpass',.037,320);
+        noise(time+.024,.13,.25,dest,1450,'bandpass',.022,670);
+        break;
+      case 'chocolate': {
+        const pitch=midiFrequency([60,64,67,72][c.pattern.indexOf(currentStep)%4]-(afterDark?12:0));
+        oscillator('sine',pitch,time,.42,.19,dest,0,.012);
+        oscillator('triangle',pitch*2,time,.19,.065,dest,0,.007);
+        oscillator('sine',pitch*.5,time,.32,.10,dest,0,.022);
+        break;
+      }
+      case 'licorice': {
+        const pitch=midiFrequency([48,55,52,57][c.pattern.indexOf(currentStep)%4]-(afterDark?12:0));
+        oscillator('triangle',pitch*.83,time,.20,.19,dest,pitch*.33,.018);
+        oscillator('sine',pitch*1.66,time,.20,.07,dest,pitch*.66,.02);
+        break;
+      }
+      case 'gummy': {
+        const melody=[72,76,79,76,74,77,81,77];
+        const pitch=midiFrequency(melody[c.pattern.indexOf(currentStep)%8]-(afterDark?12:0));
+        oscillator('sine',pitch*.80,time,.11,.20,dest,pitch*.26,.008);
+        oscillator('triangle',pitch*1.6,time,.11,.055,dest,pitch*.52,.008);
+        break;
+      }
+      case 'lollipop': {
+        const pitch=midiFrequency([76,81,79,84][c.pattern.indexOf(currentStep)%4]-(afterDark?12:0));
+        oscillator('sine',pitch,time,.25,.16,dest,pitch*.08,.012);
+        oscillator('sine',pitch*2.01,time,.19,.065,dest);
+        oscillator('sine',pitch*3.52,time,.10,.035,dest);
+        break;
+      }
+      case 'poprocks':
+        [0,.033,.071].forEach((delay,part)=>{
+          oscillator('sine',760+part*390,time+delay,.055,.13-part*.025,dest,180,.003);
+          noise(time+delay,.011,.065,dest,3900+part*700);
+        });
+        break;
+      case 'rust':
+        noise(time,.23,.20,dest,520,'bandpass',.008,160);
+        oscillator('triangle',220,time,.31,.14,dest,-95,.004);
+        oscillator('sine',313.4,time,.34,.045,dest);
+        break;
+      case 'grinder':
+        noise(time,.50,.22,dest,230,'bandpass',.025,920);
+        [0,.11,.22,.34].forEach((delay,index)=>{
+          oscillator('sawtooth',86+index*17,time+delay,.085,.055,dest,-28,.008);
+        });
+        break;
+      case 'abyss': {
+        const pitch=midiFrequency([33,31,29,31][bar]-(afterDark?12:0));
+        oscillator('sine',pitch,time,.49,.34,dest,0,.015);
+        oscillator('triangle',pitch*2.006,time,.22,.075,dest,-pitch*.3,.01);
+        break;
+      }
+      case 'specter': {
+        const pitch=midiFrequency([57,53][currentStep===0?0:1]-(afterDark?12:0));
+        oscillator('sine',pitch,time,1.68,.13,dest,0,.27,.42);
+        oscillator('sine',pitch*1.011,time,1.68,.11,dest,0,.24,.42);
+        oscillator('triangle',pitch*2.29,time,.87,.03,dest,0,.23,.3);
+        break;
+      }
+      case 'reactor': {
+        const pitch=midiFrequency([36,36,39,34][bar]-(afterDark?12:0));
+        oscillator('sine',pitch,time,.25,.30,dest,-pitch*.19,.008);
+        oscillator('sawtooth',pitch*2,time,.12,.055,dest,-pitch*.42,.003);
+        noise(time,.028,.08,dest,900,'bandpass',.003);
+        break;
+      }
+    }
+  }
+  function scheduler() {
+    if(!playing||!audio) return;
+    const secondsPerStep=60/Number($('tempo').value)/4;
+    while(nextNoteTime<audio.currentTime+.11) {
+      const current=step;
+      slots.forEach((id,i)=>{if(isAudible(i)&&characters[id].pattern.includes(current)) {
+        playSound(characters[id],slotGains[i],nextNoteTime,current);
+        const delay=Math.max(0,(nextNoteTime-audio.currentTime)*1000);
+        window.setTimeout(()=>{if(playing&&slots[i]===id&&isAudible(i)){const el=$('slots').querySelector(`[data-slot="${i}"]`);el?.classList.add('pulse');window.setTimeout(()=>el?.classList.remove('pulse'),185);}},delay);
+      }});
+      nextNoteTime+=secondsPerStep;step=(step+1)%32;
+    }
+  }
+  async function togglePlay() {
+    if(playing) { stop(); return; }
+    if(starting) return;
+    starting=true;
+    try { initializeAudio(); await audio.resume(); } catch(error) { announce('Your browser could not start audio. Check that sound is enabled.'); starting=false; return; }
+    starting=false;
+    playing=true;nextNoteTime=audio.currentTime+.04;
+    timer=window.setInterval(scheduler,25);scheduler();
+    $('play').textContent='Ⅱ Pause';$('play').setAttribute('aria-label','Pause playback');
+    announce(slots.some(id=>id!==null)?'Playing your mix.':'Playing silence. Add a character to hear a sound.');
+  }
+  function endPreview(index) {
+    const preview=previews.get(index);
+    if(!preview) return;
+    clearTimeout(preview.timer);
+    stopOutputSources(preview.output);
+    preview.output.disconnect();
+    previews.delete(index);
+    const card=$('roster').querySelector(`[data-character="${index}"]`);
+    card?.classList.remove('previewing');
+  }
+  function cancelPreview(index) {
+    previewRequests.delete(index);
+    endPreview(index);
+  }
+  async function previewCharacter(index) {
+    const request=Symbol();
+    previewRequests.set(index,request);
+    try {
+      initializeAudio();
+      if(audio.state!=='running') await audio.resume();
+    } catch {
+      if(previewRequests.get(index)===request) previewRequests.delete(index);
+      announce('Your browser could not start audio. Check that sound is enabled.');
+      return;
+    }
+    if(document.hidden||previewRequests.get(index)!==request) return;
+    previewRequests.delete(index);
+    endPreview(index);
+    const character=characters[index];
+    const output=audio.createGain();
+    output.connect(compressor);
+    const stepLength=60/Number($('tempo').value)/4;
+    const start=audio.currentTime+.025;
+    const end=start+32*stepLength;
+    output.gain.setValueAtTime(.48,start);
+    output.gain.setValueAtTime(.48,end-.025);
+    output.gain.linearRampToValueAtTime(0,end);
+    for(const beat of character.pattern) playSound(character,output,start+beat*stepLength,beat);
+    const length=end-start;
+    const timer=setTimeout(()=>endPreview(index),(end-audio.currentTime)*1000+80);
+    previews.set(index,{output,timer,length,start});
+    const card=$('roster').querySelector(`[data-character="${index}"]`);
+    if(card) {
+      card.classList.remove('previewing');
+      card.style.setProperty('--preview-length',length+'s');
+      card.style.setProperty('--preview-offset','0s');
+      void card.offsetWidth;
+      card.classList.add('previewing');
+    }
+    announce(`Playing one loop of ${character.name}.`);
+  }
+  function stop() {
+    playing=false;window.clearInterval(timer);timer=null;
+    previewRequests.clear();
+    previews.forEach((_,index)=>endPreview(index));
+    activeSources.forEach(source=>{try{source.stop();}catch{}});
+    step=0;$('play').textContent='▶ Play';$('play').setAttribute('aria-label','Play mix');
+    announce('Paused. Press Play to start from the beginning.');
+  }
+  $('play').addEventListener('click',togglePlay);
+  document.addEventListener('click',event=>{
+    if(!event.target.closest?.('#roster [data-character]')) lastCardActivation={index:-1,time:0};
+  },true);
+  document.addEventListener('input',()=>{lastCardActivation={index:-1,time:0};},true);
+  document.addEventListener('keydown',event=>{
+    if(event.repeat||event.isComposing||event.altKey||event.ctrlKey||event.metaKey||event.defaultPrevented) return;
+    if(event.target instanceof HTMLElement && (event.target.isContentEditable||event.target.matches('input, textarea, select'))) return;
+    const focusedCard=event.target.closest?.('[data-character]');
+    if(focusedCard&&event.key==='Enter') {
+      event.preventDefault();
+      lastCardActivation={index:-1,time:0};
+      const index=Number(focusedCard.dataset.character);
+      if(event.shiftKey) { cancelPreview(index);addCharacter(index); }
+      else previewCharacter(index);
+      return;
+    }
+    const key=event.key.toLowerCase();
+    const index=key.length!==1?-1:event.shiftKey
+      ? shiftKeys.indexOf(key)<0?-1:previewKeys.length+shiftKeys.indexOf(key)
+      : previewKeys.indexOf(key);
+    if(index<0||index>=characters.length) return;
+    event.preventDefault();
+    lastCardActivation={index:-1,time:0};
+    previewCharacter(index);
+  });
+  $('blackhat').addEventListener('click',()=>{afterDark=!afterDark;document.body.classList.toggle('after-dark',afterDark);$('blackhat').setAttribute('aria-pressed',String(afterDark));$('blackhat').textContent=afterDark?'🎩 Daylight':'🎩 Black hat';if(toneFilter)toneFilter.frequency.setTargetAtTime(afterDark?1300:18000,audio.currentTime,.08);announce(afterDark?'After Dark is on. Stage characters have transformed.':'Daylight is back.');});
+  $('random').addEventListener('click',()=>{
+    const available=characters.map((_,index)=>index);
+    slots.forEach((_,index)=>{
+      const pick=Math.floor(Math.random()*available.length);
+      stopSlotSources(index);
+      slots[index]=available.splice(pick,1)[0];
+    });
+    muted.fill(false);
+    soloSlot=-1;
+    selected=-1;
+    syncSlotAudio();
+    refresh();
+    announce(playing?'Playing a new random mix.':'Random mix ready. Press Play to hear it.');
+  });
+  $('clear').addEventListener('click',()=>{slots.forEach((_,i)=>stopSlotSources(i));slots.fill(null);muted.fill(false);soloSlot=-1;syncSlotAudio();selected=-1;refresh();announce('The stage is clear. Pick a character to begin.');});
+  $('tempo').addEventListener('input',e=>{$('tempo-value').textContent=e.target.value;});
+  $('volume').addEventListener('input',e=>{$('volume-value').textContent=e.target.value+'%';if(master)master.gain.setTargetAtTime(Number(e.target.value)/100*.55,audio.currentTime,.02);});
+  for(const name of ['phaser','crunch']) {
+    $(name).addEventListener('input',event=>{
+      effectValues[name]=Number(event.target.value);
+      updateEffects();
+    });
+  }
+  $('reset-effects').addEventListener('click',()=>{
+    effectValues.phaser=0;
+    effectValues.crunch=0;
+    updateEffects();
+    announce('Global effects reset.');
+  });
+  $('saved-grid').addEventListener('click',event=>{
+    const save=event.target.closest('[data-saved]');
+    const update=event.target.closest('[data-update]');
+    const remove=event.target.closest('[data-delete]');
+    if(!save&&!update&&!remove) return;
+    const index=Number((save||update||remove).dataset[save?'saved':update?'update':'delete']);
+    if(remove) {
+      savedMixes[index]=null;
+      const persisted=persistSavedMixes();
+      renderSavedMixes();
+      if(persisted) announce(`Mix ${index+1} deleted.`);
+    } else if(update||!savedMixes[index]) {
+      savedMixes[index]=snapshotArrangement();
+      const persisted=persistSavedMixes();
+      renderSavedMixes();
+      if(persisted) announce(`Mix ${index+1} saved in this browser.`);
+    } else {
+      applyArrangement(savedMixes[index]);
+      announce(`Mix ${index+1} loaded.`);
+    }
+  });
+  $('filters').addEventListener('click',e=>{const button=e.target.closest('[data-filter]');if(!button)return;filter=button.dataset.filter;renderFilters();renderRoster();});
+  $('roster').addEventListener('click',event=>{
+    const card=event.target.closest('[data-character]');
+    if(!card) return;
+    const index=Number(card.dataset.character),now=performance.now();
+    if(lastCardActivation.index===index&&now-lastCardActivation.time<340) {
+      lastCardActivation={index:-1,time:0};
+      cancelPreview(index);
+      addCharacter(index);
+      return;
+    }
+    lastCardActivation={index,time:now};
+    previewCharacter(index);
+  });
+  $('roster').addEventListener('dragstart',event=>{
+    const card=event.target.closest('[data-character]');
+    if(!card) return;
+    const index=Number(card.dataset.character);
+    lastCardActivation={index:-1,time:0};
+    cancelPreview(index);
+    event.dataTransfer.setData('text/plain',card.dataset.character);
+    event.dataTransfer.effectAllowed='copy';
+  });
+  let touchDrag;
+  function updateTouchDrag() {
+    const drag=touchDrag;
+    if(!drag?.ghost) return;
+    drag.ghost.style.transform=`translate(${drag.x-29}px,${drag.y-55}px)`;
+    const edge=64;
+    if(drag.y<edge) window.scrollBy(0,-Math.ceil((edge-drag.y)/4));
+    if(drag.y>innerHeight-edge) window.scrollBy(0,Math.ceil((drag.y-innerHeight+edge)/4));
+    const target=document.elementFromPoint(drag.x,drag.y)?.closest('[data-slot]');
+    if(target!==drag.target) {
+      drag.target?.classList.remove('drag-over');
+      target?.classList.add('drag-over');
+      drag.target=target;
+    }
+    drag.frame=requestAnimationFrame(updateTouchDrag);
+  }
+  $('roster').addEventListener('touchstart',event=>{
+    const card=event.target.closest('[data-character]');
+    if(!card||touchDrag||event.touches.length!==1) return;
+    const touch=event.changedTouches[0];
+    touchDrag={pointer:touch.identifier, character:Number(card.dataset.character),
+      startX:touch.clientX, startY:touch.clientY, started:performance.now()};
+  },{passive:true});
+  $('roster').addEventListener('touchmove',event=>{
+    const drag=touchDrag;
+    const touch=Array.from(event.changedTouches).find(point=>point.identifier===drag?.pointer);
+    if(!touch) return;
+    if(!drag.ghost) {
+      if(Math.hypot(touch.clientX-drag.startX,touch.clientY-drag.startY)<8) return;
+      if(!event.cancelable||performance.now()-drag.started<200) {
+        touchDrag=null;
+        return;
+      }
+      drag.ghost=document.createElement('div');
+      lastCardActivation={index:-1,time:0};
+      cancelPreview(drag.character);
+      drag.ghost.className='touch-ghost';
+      drag.ghost.setAttribute('aria-hidden','true');
+      drag.ghost.innerHTML=portrait(characters[drag.character]);
+      document.body.append(drag.ghost);
+      drag.frame=requestAnimationFrame(updateTouchDrag);
+    }
+    event.preventDefault();
+    drag.x=touch.clientX;
+    drag.y=touch.clientY;
+  },{passive:false});
+  function finishTouchDrag(event) {
+    const drag=touchDrag;
+    const touch=Array.from(event.changedTouches).find(point=>point.identifier===drag?.pointer);
+    if(!touch) return;
+    touchDrag=null;
+    if(!drag.ghost) return;
+    if(event.cancelable) event.preventDefault();
+    cancelAnimationFrame(drag.frame);
+    drag.ghost.remove();
+    drag.target?.classList.remove('drag-over');
+    if(event.type==='touchcancel') return;
+    const target=document.elementFromPoint(touch.clientX,touch.clientY)?.closest('[data-slot]');
+    if(target) setSlot(Number(target.dataset.slot),drag.character);
+  }
+  $('roster').addEventListener('touchend',finishTouchDrag,{passive:false});
+  $('roster').addEventListener('touchcancel',finishTouchDrag);
+  $('roster').addEventListener('contextmenu',event=>{if(touchDrag) event.preventDefault();});
+  $('slots').addEventListener('click',event=>{
+    const button=event.target.closest('[data-solo]');
+    if(!button) return;
+    const index=Number(button.dataset.solo);
+    soloSlot=soloSlot===index?-1:index;
+    syncSlotAudio();
+    renderSlots();
+    $('slots').querySelector(`[data-solo="${index}"]`).focus({preventScroll:true});
+    announce(soloSlot<0?'Solo off. Full mix restored.':`Soloing ${characters[index].name}.`);
+  });
+  $('slots').addEventListener('click',e=>{const remove=e.target.closest('[data-remove]');if(remove){const i=Number(remove.dataset.remove);const name=characters[slots[i]].name;stopSlotSources(i);slots[i]=null;muted[i]=false;if(soloSlot===i)soloSlot=-1;syncSlotAudio();selected=-1;refresh();announce(`${name} was removed from slot ${i+1}.`);return;}const mute=e.target.closest('[data-mute]');if(mute){const i=Number(mute.dataset.mute);muted[i]=!muted[i];if(soloSlot===i)soloSlot=-1;syncSlotAudio();const name=characters[slots[i]].name;refresh();announce(`${name} ${muted[i]?'muted':'unmuted'}.`);return;}const select=e.target.closest('[data-select]');if(select){const i=Number(select.dataset.select);selected=selected===i?-1:i;renderSlots();announce(selected<0?'Slot selection cleared.':`Slot ${i+1} selected. Choose a character to place there.`);}});
+  $('slots').addEventListener('dragover',e=>{const slot=e.target.closest('[data-slot]');if(slot){e.preventDefault();e.dataTransfer.dropEffect='copy';slot.classList.add('drag-over');}});
+  $('slots').addEventListener('dragleave',e=>{const slot=e.target.closest('[data-slot]');if(slot&&!slot.contains(e.relatedTarget))slot.classList.remove('drag-over');});
+  $('slots').addEventListener('drop',e=>{const slot=e.target.closest('[data-slot]');if(!slot)return;e.preventDefault();const id=Number(e.dataTransfer.getData('text/plain'));if(Number.isInteger(id)&&id>=0&&id<characters.length)setSlot(Number(slot.dataset.slot),id);});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&(playing||previews.size))stop();});
+  window.addEventListener('pagehide',()=>{if(playing||previews.size)stop();});
+  readSavedMixes();
+  renderSavedMixes();
+  updateEffects();
+  renderFilters();refresh();
+  </script>
+</body>
+</html>
