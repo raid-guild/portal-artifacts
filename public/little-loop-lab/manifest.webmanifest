@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Little Loop Lab",
-  "short_name": "Loop Lab",
+  "name": "Clankeys",
+  "short_name": "Clankeys",
   "description": "Build little songs with colorful sound makers.",
   "start_url": "./",
   "scope": "./",
