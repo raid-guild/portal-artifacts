@@ -1,0 +1,74 @@
+body.game #wreck-scene:not([hidden]) {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex !important;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: .8rem;
+  padding: 0 max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom))
+    max(1rem, env(safe-area-inset-left));
+  background: linear-gradient(#17140cc7, transparent 13%, transparent 78%, #17140ce6);
+  color: #ffe7c7;
+  cursor: default;
+}
+
+#wreck-scene p {
+  margin: 0;
+  font: 1.08rem Georgia, serif;
+  letter-spacing: .12em;
+  text-shadow: 0 2px 5px #20180f;
+}
+
+#wreck-scene:is([data-shot="launch"], [data-shot="chase"]) p {
+  visibility: hidden;
+}
+
+#skip-wreck-scene {
+  flex: none;
+  min-height: 44px;
+  border-color: #9a7656;
+  color: #ffe7c7;
+  background: #25241dec;
+}
+
+body.game:has(#wreck-scene:not([hidden])) :is(
+  .viewport > :not(#walker, #wreck-scene), #voyage-nav > :not(#game-menu)
+) {
+  visibility: hidden;
+}
+
+body.game:has(#wreck-scene:not([hidden])) :is(.view-controls, #drone-panel) {
+  display: none;
+}
+
+#drone-panel #drone-survey:not(:disabled) {
+  background: #bed0aa;
+  color: #20291d;
+}
+
+#drone-survey-hint {
+  flex-basis: 100%;
+  margin: .18rem 0 0;
+  color: #dbc7a7;
+  font: .75rem ui-monospace, monospace;
+}
+
+.drone-expanded #drone-panel:not(.drone-controls-visible) :is(#drone-survey, #drone-survey-hint) {
+  display: none;
+}
+
+#flower-survey-hint {
+  position: absolute;
+  inset: .7rem auto auto .7rem;
+  z-index: 4;
+  max-width: min(36ch, 65%);
+  margin: 0;
+  padding: .46rem .62rem;
+  border: 1px solid #82764f;
+  border-radius: .22rem;
+  background: #24261de8;
+  color: #f0d8b1;
+  font: .8rem/1.35 Georgia, serif;
+  pointer-events: none;
+}

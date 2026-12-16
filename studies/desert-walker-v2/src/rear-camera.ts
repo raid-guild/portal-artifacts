@@ -1,0 +1,222 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+const width = 320;
+const height = 176;
+const pickup = new THREE.Vector3(4, 4.392, .18);
+const housingReference = new THREE.Vector3(4.52, 4.69, .42);
+function cameraHousing() {
+  const pieces: THREE.BufferGeometry[] = [];
+  function detail(geometry: THREE.BufferGeometry, color: string) {
+    if (geometry.index) {
+      const expanded = geometry.toNonIndexed();
+      geometry.dispose();
+      geometry = expanded;
+    }
+    const rgb = new Float32Array(geometry.getAttribute('position').count * 3);
+    const tint = new THREE.Color(color);
+    for (let i = 0; i < rgb.length; i += 3) tint.toArray(rgb, i);
+    geometry.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
+    pieces.push(geometry);
+  }
+  function fitting(x: number, radius: number, length: number, color: string) {
+    detail(new THREE.CylinderGeometry(radius, radius, length, 12)
+      .rotateZ(Math.PI / 2).translate(x, housingReference.y, housingReference.z), color);
+  }
+  detail(new RoundedBoxGeometry(.24, .057, .22, 1, .016)
+    .translate(4.40, 4.545, housingReference.z), '#998163');
+  detail(new RoundedBoxGeometry(.104, .165, .111, 1, .018)
+    .translate(4.40, 4.606, housingReference.z), '#5d4d40');
+  detail(new RoundedBoxGeometry(.194, .157, .208, 1, .028)
+    .translate(4.41, housingReference.y, housingReference.z), '#6e5740');
+  fitting(4.52, .081, .061, '#322e29');
+  fitting(4.556, .062, .014, '#a38866');
+  fitting(4.566, .045, .009, '#161714');
+  detail(new THREE.SphereGeometry(.031, 12, 8).scale(.26, 1, 1)
+    .translate(4.571, housingReference.y, housingReference.z), '#465c57');
+  for (const z of [housingReference.z - .082, housingReference.z + .082]) {
+    detail(new THREE.CylinderGeometry(.019, .017, .018, 6).translate(4.347, 4.579, z), '#6c6456');
+  }
+  const cable = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(4.314, 4.669, .443), new THREE.Vector3(4.251, 4.675, .477),
+    new THREE.Vector3(4.215, 4.614, .513), new THREE.Vector3(4.184, 4.502, .535),
+  ]);
+  detail(new THREE.TubeGeometry(cable, 12, .014, 6), '#332a22');
+  const geometry = mergeGeometries(pieces)!;
+  geometry.translate(pickup.x - housingReference.x, pickup.y - housingReference.y, pickup.z - housingReference.z);
+  for (const piece of pieces) piece.dispose();
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: .78, metalness: .16,
+  }));
+  mesh.name = 'Rear camera lens and engine-deck mount';
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+export function addRearCamera(model: THREE.Object3D, scene: THREE.Scene, renderer: THREE.WebGLRenderer, far = 210) {
+  const display = document.createElement('canvas');
+  display.width = width;
+  display.height = height;
+  const context = display.getContext('2d')!;
+  let hasSignal = false;
+  let night = false;
+  let feedLabel = '';
+  let zoom = 1;
+  const map = new THREE.CanvasTexture(display);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.generateMipmaps = false;
+  map.minFilter = THREE.LinearFilter;
+  const geometry = new THREE.PlaneGeometry(.657, .349).rotateY(-Math.PI / 2);
+  // Composite the phosphor mask and labels on the GPU. The live picture
+  // stays in the render target, even while turning or changing magnification.
+  const target = new THREE.WebGLRenderTarget(width, height);
+  const phosphorMode = { value: 1 };
+  const screen = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
+    uniforms: { feed: { value: target.texture }, labels: { value: map }, green: phosphorMode },
+    vertexShader: `
+      varying vec2 screenUV;
+      void main(){
+        screenUV = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }`,
+    fragmentShader: `
+      uniform sampler2D feed, labels;
+      uniform float green;
+      varying vec2 screenUV;
+      void main(){
+        vec2 p = floor(screenUV * vec2(320.,176.));
+        vec2 d = screenUV - .5;
+        float scan = (mod(p.y,3.) < 1. ? .81 : .98) * (1. - dot(d,d)*.48);
+        float grit = (fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453)-.5)*.058;
+        vec3 rgb = sRGBTransferOETF(texture2D(feed,screenUV)).rgb;
+        float luma = sqrt(dot(rgb,vec3(.2126,.7152,.0722))) * .87;
+        vec3 tint = luma*vec3(.39,1.13,.55);
+        vec3 col = mix(rgb,tint,green)*scan + grit + green*vec3(.031,.047,.039);
+        vec4 overlay = texture2D(labels,screenUV);
+        gl_FragColor = vec4(mix(clamp(col,0.,1.),sRGBTransferOETF(overlay).rgb,overlay.a),1.);
+      }`,
+    toneMapped: false,
+  }));
+  screen.name = 'Rear camera monitor display';
+  screen.position.set(2.013, 3.77, .04);
+  const housing = cameraHousing();
+  model.add(screen, housing);
+  const knobIndex = new THREE.Group();
+  if (far > 210) {
+    const droneKey = new THREE.Mesh(new RoundedBoxGeometry(.013, .034, .034, 1, .005),
+      new THREE.MeshStandardMaterial({ color: '#a77b45', roughness: .78, metalness: .26 }));
+    droneKey.name = 'Drone selector key';
+    droneKey.position.set(2.028, 3.505, -.27);
+    model.add(droneKey);
+    knobIndex.name = 'Rear camera zoom dial index';
+    knobIndex.position.set(1.991, 3.501, .232);
+    const notch = new THREE.Mesh(new THREE.BoxGeometry(.006, .014, .004),
+      new THREE.MeshBasicMaterial({ color: '#4a2c20' }));
+    notch.position.y = .014;
+    knobIndex.add(notch);
+    model.add(knobIndex);
+    knobIndex.rotation.x = -.68;
+  }
+
+  const camera = new THREE.PerspectiveCamera(61, width / height, .075, far);
+  const cameraAim = new THREE.Vector3();
+  const previousViewport = new THREE.Vector4();
+  const previousScissor = new THREE.Vector4();
+
+  function drawDisplay() {
+    phosphorMode.value = !feedLabel && (night || !hasSignal) ? 1 : 0;
+    context.clearRect(0, 0, width, height);
+    const phosphor = night && !feedLabel ? '#bff8c5' : '#fff1ce';
+    context.font = 'bold 11px monospace';
+    context.fillStyle = 'rgba(19,17,15,.77)';
+    context.fillRect(7, 7, 94, 17);
+    context.fillStyle = phosphor;
+    context.fillText(feedLabel ? '02 · SURVEY' : '01 · REAR', 12, 19);
+    const mode = feedLabel || (hasSignal ? (night ? 'NIGHT' : 'COLOR') : 'STANDBY');
+    const labelWidth = context.measureText(mode).width + 12;
+    context.fillStyle = 'rgba(19,17,15,.77)';
+    context.fillRect(width - labelWidth - 7, 7, labelWidth, 17);
+    context.fillStyle = phosphor;
+    context.fillText(mode, width - labelWidth - 1, 19);
+    if (far > 210 && hasSignal && !feedLabel) {
+      context.fillStyle = 'rgba(19,17,15,.70)';
+      context.fillRect(width - 43, height - 22, 36, 15);
+      context.fillStyle = phosphor;
+      context.fillText(zoom + '×', width - 38, height - 11);
+    }
+    context.strokeStyle = phosphor;
+    context.globalAlpha = .48;
+    context.beginPath();
+    context.moveTo(width / 2 - 6, height / 2);
+    context.lineTo(width / 2 + 6, height / 2);
+    context.moveTo(width / 2, height / 2 - 6);
+    context.lineTo(width / 2, height / 2 + 6);
+    context.stroke();
+    context.globalAlpha = 1;
+    map.needsUpdate = true;
+  }
+
+  // Project past the turbine lip so just the end of the plume enters the frame.
+  function refresh(feed?: { camera: THREE.Camera; craft: THREE.Object3D; label: string }) {
+    if (!feed) {
+      camera.position.copy(model.localToWorld(cameraAim.set(pickup.x + .43, pickup.y, pickup.z)));
+      camera.lookAt(model.localToWorld(cameraAim.set(pickup.x + 16, pickup.y - 2.85, pickup.z - .18)));
+    }
+    const previousTarget = renderer.getRenderTarget();
+    renderer.getViewport(previousViewport);
+    renderer.getScissor(previousScissor);
+    const scissorTest = renderer.getScissorTest();
+    const previousAutoShadow = renderer.shadowMap.autoUpdate;
+    const previousPendingShadow = renderer.shadowMap.needsUpdate;
+    const previousVisibility = screen.visible;
+    const craftVisibility = feed?.craft.visible;
+    try {
+      screen.visible = false;
+      if (feed) feed.craft.visible = false;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.shadowMap.needsUpdate = false;
+      renderer.setRenderTarget(target);
+      renderer.render(scene, feed?.camera ?? camera);
+      const label = feed?.label ?? '';
+      if (!hasSignal || feedLabel !== label) {
+        feedLabel = label;
+        hasSignal = true;
+        drawDisplay();
+      }
+    } finally {
+      renderer.setRenderTarget(previousTarget);
+      renderer.setViewport(previousViewport);
+      renderer.setScissor(previousScissor);
+      renderer.setScissorTest(scissorTest);
+      renderer.shadowMap.autoUpdate = previousAutoShadow;
+      renderer.shadowMap.needsUpdate = previousPendingShadow;
+      screen.visible = previousVisibility;
+      if (feed) feed.craft.visible = craftVisibility!;
+    }
+  }
+
+  drawDisplay();
+  const projected = new THREE.Vector3();
+  return {
+    refresh,
+    inView(view: THREE.Camera) {
+      view.updateMatrixWorld();
+      screen.getWorldPosition(projected).project(view);
+      return Math.abs(projected.x) < 1.15 && Math.abs(projected.y) < 1.15 && Math.abs(projected.z) <= 1;
+    },
+    setNight(enabled: boolean) {
+      if (night === enabled) return;
+      night = enabled;
+      drawDisplay();
+    },
+    setZoom(value: number) {
+      zoom = THREE.MathUtils.clamp(value, 1, 2);
+      drawDisplay();
+      camera.zoom = zoom;
+      camera.updateProjectionMatrix();
+      knobIndex.rotation.x = (zoom - 1.5) * 1.36;
+    },
+  };
+}

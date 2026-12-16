@@ -1,0 +1,157 @@
+# Walker V2
+
+[Play The Long Crossing](https://artifacts.raidguild.org/the-long-crossing/) in a standalone browser tab. Journey saves belong to the current browser and origin. Use Saved Journeys to export or import a crossing between the offline and hosted editions.
+
+### Publish the web build
+
+Run these commands from this study with Node 22.12+ and the original Walker assets present in the repository.
+
+```sh
+npm ci
+npm run build:game
+npm run verify:game
+mkdir -p ../../public/the-long-crossing
+cp -R dist-game/{index.html,assets,artifact-social-v1.jpg,THREE_LICENSE.txt} ../../public/the-long-crossing/
+```
+
+Commit the web directory with the editable study. Omit the standalone file and remove obsolete hashed assets from the published directory when updating it. The share image is a 1200 × 630 browser capture of the title screen. The hosted route allows HTTPS audio streams for the Live receiver. Custom stations receive direct browser requests when played.
+
+## Phase 7.3 · The missing survey party
+
+Click the paper chart on the right side of the console, choose **Survey clipboard** in Inspect or press **J**. The clipboard keeps your route, bearings, field notes and the last page you recover. Each journey has its own record. Earlier v1 saves open with an empty field log.
+
+At a place you want to revisit, open the clipboard and choose **Mark here**. You can mark the Walker’s position from the cabin or your own position on foot. Give the numbered pin a name and add your own notes. Select that pin under **Track on gyro** to return to it. Each journey saves up to 12 pins and their notes.
+
+The brass gyro beside the port switchboard reads your heading. Click its face to enlarge it, or use Inspect near the wheel. Read the rotating card against the fixed red index. North is 000° and east is 090°. On the paper chart, north points right and east points down. On the clipboard, use **Track on gyro** to select the contact, Sirocco Oasis or Off. Steer until the turquoise diamond sits under the red index. The contact starts at the estimated position and updates to Walker 17 on sighting. Each journey remembers your selection.
+
+Walker 17 lies in a hollow beyond the ridge. Starting from departure, track the contact at about 024° and follow the gyro for roughly ten minutes at starting throttle. A straight crossing toward Sirocco will miss the wreck. On first close approach the Walker parks and an 18-second drone flight reveals the broken hull and its pilot. Reduced motion uses a shorter still view. Choose **Skip** or press **Escape** to return immediately. The journey remembers the visit.
+
+Engage the stabilizers, stand up and walk down the aisle. Press the amber **Open / Close** button to the left of the side hatch and descend the stairs. Approach the exposed cab on foot to read the pilot’s page. It stays in the clipboard after you leave.
+
+For a short playtest, open **Saved Journeys** and import `game-tests/fixtures/Walker-17-Beyond-the-Ridge.json`. Load it and start walking to see the approach. The alternate `Walker-17-Approach.json` starts already parked and stabilized alongside the wreck.
+
+The rear monitor’s **Drone** tab offers **Survey** near either site. Park and dock the drone to start a pass. You can repeat a survey, skip it and return to the monitor. The first approach to Walker 17 still runs automatically.
+
+The blood blossoms form a low carpet in the shelter of the next ridge toward Sirocco. The flowers have no chart icon until you mark them, and the Walker does not stop automatically. To inspect the flowers quickly, import `game-tests/fixtures/Walker-In-the-Lee.json`, descend the stairs and turn away from the hull.
+
+## Phases 7.1 and 7.2 · The Long Crossing
+
+Run `npm run dev:game` for the title and game. Run `npm run build:game` to create a standalone `dist-game/Walker-Game.html`, then `npm run verify:game` to test the packaged file. The standard dev, build and verify commands still target the study.
+
+On a first visit, the Salt Sea opens in afternoon light. The most recent journey sets the clock, title painting and blowing sand on subsequent visits. The title uses day, twilight and night treatments. Sound defaults to on at 50% master volume. The radio starts at 50% on a new journey. Loading a journey restores its radio volume, including zero. Title wind starts on first interaction. Saved preferences take precedence. Start a named crossing, use **W** to walk and **S** to park. Flip the amber Walk / Park switch beside the wheel to start or stop. The throttle handle and **Inspect** also provide drive and speed controls. Drag the handle to change speed directly. When walking, drag the upper rim of the steering wheel left or right. Release to hold the new bearing. Use the seat prompt to stand or sit while the Walker holds course. **Menu** pauses the simulation. Escape closes an inspection first. **H** toggles the control strip.
+
+The game keeps up to 12 named journeys in this browser. It saves on departure, every 15 seconds during play, on pause and when leaving. Use **Save & Return to Title** to switch journeys. **Saved Journeys** supports load, rename, export, import and confirmed deletion. Export JSON before moving a standalone file, switching browsers or clearing site data. If local storage is blocked, export directly from the pause menu.
+
+Continue restores the Walker's position, bearing, distance, throttle, lamps, stabilizers, clock, weather, radio settings, survey route, recent tracks and drone charge. The pilot returns to the seat with the Walker parked, hatch closed and drone docked. Radio settings do not save a live audio stream. Version 1 also accepts an optional field log for discoveries and notes.
+
+## Phases 5 and 6 · Life aboard
+
+Choose **Start voyage** in the study header or open `/?pilot&dunes`. The flat study remains available at `/`. The voyage starts at 15:30. A full day takes two hours with the clock running. Click the cockpit clock or press **T** to set the hour, hold or resume time, bring in a sandstorm or adjust the headlights. The dashboard switch also operates the headlights. Night brings two moons and stars.
+
+Look left of the steering wheel for the four-position panel. **Stabilize** and **Deck Lamps** sit across the top. **Headlights** sits below Deck Lamps. The bolted cover is reserved for another control. The headlight switch and the dimmer in **Clock & weather** operate the same lights.
+
+From the pilot’s seat, drag a radio knob up or right to increase its setting, down or left to decrease it. From left to right the knobs control volume, station selection and fine tuning. Enable sound to hear the station or the static between channels. Tap the radio to open the same controls in a panel.
+
+The receiver starts on **Local**. Select **Live**, enable sound and turn up the volume to connect directly to Chillsynth, Nightride or Darksynth. The same knobs work on both banks. Choose **Edit live preset** to replace the selected slot with a direct HTTPS audio stream, or **Restore default** to undo. Presets stay in this browser when storage is available. A station receives your connection when tuned. Choose **Retry** if the stream fails, or **Local** to disconnect and use the bundled music.
+
+The cockpit radio and a smaller speaker beside the aft monitor play the same program. Turn or move through the cabin to hear the balance shift. As you go down the stairs, the sound fades to a quieter, muffled signal from the open hatch. Turn or walk away and the balance and level follow your position. The built-in streams support stereo positioning. Custom streams use distance-based volume so stations without cross-origin audio support can still play.
+
+Both banks play the same four short RaidGuild spots from local files. Live streams disconnect during a break and reconnect to the current broadcast afterward. Local music resumes at the paused position. The first spot plays after ten seconds of listening. A different station plays a spot after two seconds of stable reception. Stay on the same station for another break every five minutes of listening. Muting or tuning into static pauses the listening clock. Take 1 has three times the weight of each other recording. The four local MP3s are mono 64 kbps encodes of the supplied RaidGuild WAVs.
+
+Drag the clock face or crown to set the time. This holds the light at the chosen hour. Tap the clock and choose **Run clock** to resume the day cycle.
+
+The paper chart tracks your journey to Sirocco during this session. RPM, oil pressure, temperature, air and fuel respond to the trip. There are no breakdowns.
+
+Press **H** to hide or restore the lower controls and **I** to inspect nearby objects. Click a porthole to look out, the bunk to rest, a red case to inspect the tools or the aft cover to watch the engine while under way. The camshaft stops when the diesel shuts down. Use the rear screen buttons and zoom dial to change the feed. Click back out or press Escape. Course hold continues while inspecting the cabin.
+
+## Driving and access
+
+The Phase 3 gait study renders the survey Walker, its weathered pilot station and the walkable crew deck. Four exterior presets support orbit and zoom. Drag or use the arrow keys to look around inside. Select **Cockpit → Stand up** to walk along the hull, then use the on-screen buttons to look through the port and starboard portholes. Use **Step back** or Escape to return to your previous view. **Sit down** appears near the pilot station. **Reset view** returns to the exterior and settles the leg.
+
+Choose **Cockpit** and press **W** or **Walk** to start the crawl. Hold **A** or **D** to steer left or right, or hold the steering buttons. Release to continue on your new heading. Drag or use the arrow keys to look around. Press **S** or **Park** to settle the feet at your current location. Release the stabilizers and close the hatch before starting. In the flat study, stand up and use the hatch after parking. **Walk** and **Park** also work from the exterior, so you can switch cameras and watch a turn settle. Enable sound to hear the diesel engine, footsteps and hydraulic strain.
+
+The Phase 4 dunes route opens with `?pilot&dunes`. Drag the cockpit gear lever up to increase throttle or down to reduce it. **Q / E** and the on-screen throttle slider do the same. **W** starts the Walker and **S** parks it. The throttle selects a crawl speed, and Park brings it to a stop. The bearing display also shows ground speed and grade. Select **Trail** to watch the blue plasma exhaust brighten under load and see the last 96 foot placements. The throttle slider is also available in Trail and Profile. The flame sputters as you set off and fades when you park.
+
+Follow bearing 000° toward the round balloon above Sirocco Oasis. The shore is about 630 metres away, roughly 32 minutes at the initial 29% throttle or 15 minutes at full speed. The Walker parks automatically on approach, even during course hold. Stabilize, open the side hatch and follow the dry shore all the way around the lake. The wind and sand build as you leave both the shore and the Walker. Use **Face the stairs** to orient toward the route back. Reload to start a fresh trip. Survey stakes in the Walker’s path topple and stay down for the session. To review the shoreline, open `/?shore` to start already parked beside the lake.
+
+On a dune, park and stabilize before opening the side hatch. Walk up to the door and click it. Click the open doorway or steps to descend. At the foot of the stairs, click a flight to climb aboard, then click the latch on either side of the opening to close it. These actions also work with the lower controls hidden. The stair pads adjust to the slope and your view levels as you step outside.
+
+On the dunes route, **Stand up** while under way to let the Walker hold its course and throttle. Walk the deck, look through the portholes, or check the rear monitor. **Sit down** returns control to the pilot. Use **Park** while on the deck to stop the Walker before using the hatch.
+
+Both dune voyages start in the cockpit. Stand and walk aft to the **Rear monitor**. Choose **Drone** and tap a view to launch from the charging collar on the roof. **Launch** uses the selected view. Choose **Full screen** to expand the feed. Drag or use the arrows to adjust the angle, and use the wheel or − / + for 1–3× zoom. **Periscope** rises above the Walker and can turn a full circle. The pilot stays at the monitor and course hold continues while the drone flies.
+
+**Recall** brings the drone home. Escape leaves the expanded feed first, then closes the app. Switching back to the rear camera or leaving the monitor also recalls the drone. With sound enabled, listen for the release and the latch. A full battery gives about 3 minutes 24 seconds before automatic return at 15%. The dock recharges an empty battery in 75 seconds and launch unlocks at 22%. This battery is local to the drone.
+
+Standing by the cockpit, turn toward the dashboard. Click the radio or clock to open its panel, or drag the knobs and clock face directly. Click the pilot’s seat cushion or back to sit down. You can also choose these actions from **Inspect** while nearby.
+
+Look down in the aisle and click either ribbed floor grate to slide it open. The forward bay exposes the circuit board and the aft bay exposes the wiring harness. Click a shifted grate or its opening to close it. Both bays can stay open while you walk. They are inspection points for future maintenance tasks.
+
+After standing, use WASD to walk on the deck. On a touch device, hold the direction pad while dragging the view to turn. The floor, two steps and porthole positions use the original Walker's assembly coordinates at 1.5 metres per unit. Seated and standing views use different eye heights. The porthole views lean in and adjust the eye to the actual opening, including the lower middle porthole.
+
+Use **Stabilize** at the pilot station or beside the starboard hatch to lock the legs. In the flat study the same switch is available from **Profile**. Open the hatch between the forward and midship portholes, then select **Descend stairs** to reach the salt pan. Walk beside or underneath the Walker. Wind and dust build toward the 24 m limit. **Face the stairs** turns you back toward the Walker, and **Climb aboard** appears near the foot of the steps. In the flat study, camera presets and reset are available once you climb aboard. Close the hatch to release the stabilizers.
+
+Select **Sound off** to hear wind, intermittent creaks and the stabilizer latches. With sound enabled, **Walk** starts the diesel. If you set off muted, enabling sound underway joins the running engine without replaying ignition. **Park** fades the diesel out. The cabin buffers the wind, the open hatch lets it in, and the engine recedes outdoors as you walk away. The cockpit toggles and their on-screen controls share state. **Cabin lights** switches off the overhead fixtures. Reduced-motion settings suppress the vibration and lamp dips.
+
+At the aft bulkhead, select **Rear monitor** to see behind the engine. **Color** and **Night** switch the monitor feed. Press Escape or select **Step back** to resume walking.
+
+The original GLB supplies the chassis. `src/exterior.ts` attaches new detail to the base asset, including the exhaust mount. `src/portholes.ts` cuts openings through the armored shell and adds glazing. `src/cockpit.ts` and `src/interior.ts` build the cab and living quarters. `src/hatch.ts` models the side exit and folding steps, and `src/rear-camera.ts` renders the aft view to the monitor. Course hold lets you explore the cabin underway. Park and stabilize before heading outside. See [the art direction](docs/art-direction.md) for dimensions and references.
+
+## Run the study
+
+Requires Node 20.19+ or 22.12+, npm and Python 3 for the original scene's verification server.
+
+```sh
+npm ci
+npm run dev
+npm run build
+```
+
+## Verify a change
+
+```sh
+npx playwright install chromium
+npm run verify
+```
+
+Playwright checks the V2 viewer and the original on loopback. It verifies GLB downloads, WebGL rendering, camera interactions and viewport layout. The study captures desktop overview, bow, both leg poses and cockpit, plus mobile overview, leg assembly, cockpit and a rightward touch drag showing the radio. The desktop walking test visits all six portholes, checks furniture collision and returns to the seat. A separate test deploys the side hatch from both sides, confirms the state persists across views, and captures the two monitor modes. The outdoor test verifies the hatch interlock and completes a trip under the Walker and back aboard. Mobile coverage includes standing up, holding the directional pad, inspecting the first starboard window and stepping back. The original is captured at desktop default, cockpit, sunset and sandstorm, plus mobile default. Its scene uses a fixed random seed, reduced motion and explicitly advanced frames for repeatable comparisons. The original desktop sequence uses a 900 px viewport height so the expanded cockpit settings panel and the Exterior view button both fit.
+
+Review `playwright-report/index.html` for per-test browser and renderer details, load-and-check time, GLB size and captured errors. Failed comparisons include expected, actual and diff images. Software rendering is intentional for repeatability, and the reported times describe the verification run. Measure frame rate and memory separately on the target device.
+
+The initial captures use Linux, Google Chrome 158 and SwiftShader. The verifier uses `PLAYWRIGHT_CHROMIUM_EXECUTABLE` if set, then Google Chrome at `/usr/bin/google-chrome` when present, then managed Chromium. Differences across browser builds, fonts or operating systems can affect screenshot comparisons. Record the browser and renderer from the report when comparing results.
+
+After an intentional visual change, update the snapshots with `npm run baseline:update`. Inspect the changed images under `tests/baselines/` and run `npm run verify` again before accepting them. The regular verifier leaves the approved baselines alone.
+
+
+## Rendering budgets
+
+The game build reserves 36 KB of JavaScript for the game shell and another 30 KB for the clipboard, wreck, hatch control, waypoint gyro, arrival scene and blood blossoms above the 760 KB study budget. The game scales the shared hull emblem to 768 pixels to offset new textures. The gyro uses the existing dial atlas.
+
+The static study measures peak work across five camera presets plus a standing deck frame at 1100 × 750. Separate samples cover the Walker in motion and the view from underneath it. Porthole, side access, rear monitor and mobile checks cover appearance and interaction. Phase 2 raises the complexity caps for the additional model detail. The triangle cap accounts for the crew deck. The size cap measures the original GLB response.
+
+| Metric | Phase 0 peak | Exterior study peak | Walkable study cap |
+| --- | ---: | ---: | ---: |
+| GLB response bytes | 9,012,640 | 9,012,640 | 10,000,000 |
+| Draw calls per rendered frame | 324 | 357 | 400 |
+| Submitted triangles per rendered frame | 506,172 | 584,134 | 690,000 |
+| Estimated model texture bytes | 19,568,880 | 21,666,032 | 24,000,000 |
+| Estimated total scene texture bytes | — | 31,449,524 | 34,000,000 |
+
+Three.js frame counters include the study floor and shadow pass. Texture bytes sum distinct textures at four bytes per texel with generated mip levels. The model figure covers the vehicle. The scene figure includes the vehicle, horizon and ground. These figures estimate the texture footprint and exclude render targets and browser allocations.
+
+The HTML report attaches static measurements and a separate timing sample. Load-to-ready spans navigation through the first render and enabled controls. Render samples time the CPU-side Three.js render call after one warm-up cycle, three times per camera. SwiftShader and browser load affect these times. They describe the current run and have no pass/fail threshold. Instrumentation is opt-in with `?measure`. The normal viewer renders on demand for static presets and reuses the shadow map while the leg and hatch poses stay fixed. The measurement view redraws it for each sample so the budget includes shadow work.
+
+### Build payload
+
+The production build checks the emitted file sizes before compression. The JavaScript limit sums all emitted chunks.
+
+| Asset | Phase 2.5 bytes | Cap |
+| --- | ---: | ---: |
+| JavaScript | 743,099 | 760,000 |
+| Horizon PNG | 1,973,751 | 2,300,000 |
+| Base Walker GLB | 9,012,640 | 10,000,000 |
+
+### Compare on target hardware
+
+1. Build the study and run `npm exec vite preview`. Open the local preview in the target browser and confirm that GPU acceleration is active in the browser's graphics diagnostics.
+2. With browser DevTools Performance, record one cold reload and a second recording of the same orbit drag and five preset changes at 1100 × 750. Repeat on a real phone for touch interactions and keep the device, browser version, viewport, pixel ratio and cache condition with each capture.
+3. Compare startup, frame durations during interaction and long tasks before and after the change on that same device. Record the render stats from the verifier alongside those traces.

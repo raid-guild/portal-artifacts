@@ -1,0 +1,261 @@
+import * as THREE from 'three';
+import { heightAt } from './terrain';
+
+const centerX = -169;
+const centerZ = -55;
+const halfWidth = 6;
+const halfLength = 11;
+const tau = Math.PI * 2;
+const smooth = THREE.MathUtils.smoothstep;
+
+function randomSequence(seed: number) {
+  return () => {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    return (seed >>> 0) / 4294967296;
+  };
+}
+
+function density(x: number, z: number) {
+  const bend = -.255 * z + .53 * Math.sin(z * .72);
+  const u = x - bend;
+  const ragged = .25 * Math.sin(z * 2.53 + x * 1.35) + .24 * Math.sin(x * 3.7 - z * 1.39);
+  const bank = Math.hypot(u / 2.75, (z + .34) / 7.45) + ragged * .35;
+  const finger = Math.hypot((u + 2.3) / 1.7, (z + 2.93) / 2.65) + ragged * .27;
+  const islands = Math.min(Math.hypot((u - 2.9) / .85, (z - 4.9) / 1.08),
+    Math.hypot((u + 2.1) / .79, (z - 7.4) / .74),
+    Math.hypot((u - 1.9) / .64, (z + 7.75) / .77));
+  const driftGap = Math.exp(-((u - .65 * Math.sin(z * .84) + .18) ** 2) * 7)
+    * Math.exp(-((z - .42) ** 2) * .2);
+  return (1 - smooth(Math.min(bank, finger, islands + ragged * .16), .65, 1.16)) * (1 - .83 * driftGap);
+}
+
+type Sprig = { x: number; z: number; size: number; yaw: number; tilt: number; tint: number };
+type Point = [number, number, number];
+
+function geometryFor(variant: number) {
+  const random = randomSequence(1103 + variant * 983);
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const color = new THREE.Color();
+  const sage = '#718066';
+  const olive = '#434d3a';
+  const fold = '#a31625';
+  const heart = '#28121a';
+  const coat = variant === 0 ? '#fc172e' : '#ec1427';
+  const rim = variant === 0 ? '#ff4a48' : '#ff3b2c';
+  const height = .30;
+  const topX = .05 * (variant - 1);
+  const point = (angle: number, radius: number, y: number): Point =>
+    [topX + Math.cos(angle) * radius, y, Math.sin(angle) * radius];
+
+  function triangle(a: Point, b: Point, c: Point, ca: string, cb = ca, cc = ca) {
+    positions.push(...a, ...b, ...c);
+    for (const paint of [ca, cb, cc]) {
+      color.set(paint);
+      colors.push(color.r, color.g, color.b);
+    }
+  }
+
+  // Three faces suffice for the pale wiry stem, with a bend just below the crown.
+  for (let i = 0; i < 3; i++) {
+    const angle = i * tau / 3;
+    const next = angle + tau / 3;
+    const root = (a: number): Point => [Math.cos(a) * .009, -.03, Math.sin(a) * .009];
+    const middle = (a: number): Point => [Math.cos(a) * .008 - .018, .17, Math.sin(a) * .008];
+    const tip = (a: number): Point => point(a, .007, height);
+    triangle(root(angle), middle(angle), root(next), olive, sage);
+    triangle(root(next), middle(angle), middle(next), olive, sage, olive);
+    triangle(middle(angle), tip(angle), middle(next), sage, olive, sage);
+    triangle(middle(next), tip(angle), tip(next), sage, olive, sage);
+  }
+
+  for (let i = 0; i < 5; i++) {
+    const basal = i < 2;
+    const y = basal ? .037 + i * .013 : .073 + (i - 2) * .040;
+    const azimuth = i * 2.37 + variant;
+    const forwardX = Math.cos(azimuth);
+    const forwardZ = Math.sin(azimuth);
+    const leaf = (length: number, width: number, rise: number): Point =>
+      [forwardX * length - forwardZ * width - .012, y + rise, forwardZ * length + forwardX * width];
+    const stem = leaf(0, 0, 0);
+    const crease = leaf(basal ? .082 : .067, 0, .029);
+    const left = leaf(.055, basal ? .029 : .021, .01);
+    const right = leaf(.055, basal ? -.028 : -.020, .006);
+    const tip = leaf(basal ? .157 : .134 - (i - 2) * .016, .008, basal ? .009 : .014);
+    triangle(stem, left, crease, olive, sage, '#9a9f72');
+    triangle(left, tip, crease, sage, olive, '#9a9f72');
+    triangle(stem, crease, right, olive, '#919b73', '#546247');
+    triangle(right, crease, tip, '#546247', sage, olive);
+  }
+
+  // Petals overlap at the rim. A small ridge down each blade catches the light.
+  const petals = variant === 2 ? 4 : 5;
+  for (let i = 0; i < petals; i++) {
+    const angle = (i + .09 * random()) * tau / petals;
+    const radius = variant === 2 ? .051 : .127 + random() * .037;
+    const cup = height + (variant === 2 ? .077 : .05 + random() * .047);
+    const root = point(angle, .014, height);
+    const left = point(angle - .66, radius * .62, cup - .019);
+    const right = point(angle + .61, radius * .7, cup - .025);
+    const ridge = point(angle - .09, radius * .65, height + .028);
+    const lobe = point(angle - .36, radius, cup + .009);
+    const lip = point(angle + .08, radius * 1.03, cup - .006);
+    const edge = point(angle + .49, radius * .94, cup + .011);
+    triangle(root, left, ridge, heart, fold, coat);
+    triangle(root, ridge, right, fold, coat, fold);
+    triangle(ridge, left, lobe, coat, fold, rim);
+    triangle(ridge, lobe, lip, coat, rim, coat);
+    triangle(ridge, lip, edge, coat, coat, rim);
+    triangle(ridge, edge, right, coat, rim, fold);
+  }
+
+  if (variant !== 2) {
+    for (let i = 0; i < 9; i++) {
+      const a = i * tau / 9;
+      const b = a + tau / 9;
+      const raised = point(0, 0, height + .037);
+      triangle(raised, point(a, .039, height + .014), point(b, .039, height + .013),
+        '#241519', heart, i % 2 === 0 ? '#604034' : '#201119');
+      triangle(raised, point(a, .016, height + .041), point(b, .016, height + .043),
+        '#594633', '#756042', '#2e1f1b');
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function stainedSand(sprigs: Sprig[][]) {
+  const width = 192;
+  const height = 352;
+  const pixels = new Uint8Array(width * height * 4);
+  const random = randomSequence(6232026);
+  const shadows = new Float32Array(width * height);
+  for (const group of sprigs) {
+    for (const sprig of group) {
+      const u = (sprig.x + halfWidth) / (2 * halfWidth) * width;
+      const v = (sprig.z + halfLength) / (2 * halfLength) * height;
+      for (let row = Math.max(0, Math.floor(v - 4)); row < Math.min(height, v + 4); row++) {
+        for (let col = Math.max(0, Math.floor(u - 4)); col < Math.min(width, u + 4); col++) {
+          const dx = col + .5 - u;
+          const dz = row + .5 - v;
+          const contact = .36 * Math.exp(-(dx ** 2 + dz ** 2) * 1.07);
+          const drift = .37 * Math.exp(-((dx - 1.1) ** 2 * .24 + (dz + .6) ** 2 * .34) / sprig.size);
+          const index = row * width + col;
+          shadows[index] = Math.max(shadows[index], contact + drift);
+        }
+      }
+    }
+  }
+  const byte = (value: number) => 255 * THREE.MathUtils.clamp(value, 0, 1);
+  for (let row = 0; row < height; row++) {
+    const z = ((row + .5) / height * 2 - 1) * halfLength;
+    for (let col = 0; col < width; col++) {
+      const x = ((col + .5) / width * 2 - 1) * halfWidth;
+      const grain = random();
+      const field = density(x, z);
+      const wind = .5 + .5 * Math.sin(z * 13.5 + x * 5.3 + .8 * Math.sin(x * 7.4 - z * 8));
+      const fringe = smooth(field, 0, .23);
+      const stain = smooth(field + .24 * (grain - .43) + .115 * wind, .095, .72) * fringe;
+      const petal = grain > .987 && field > .035 && field < .43 ? .36 : 0;
+      const index = row * width + col;
+      const shade = shadows[index];
+      const value = .55 + wind * .1 + grain * .26 - shade * .76 + petal * .27;
+      pixels[index * 4] = byte(value);
+      pixels[index * 4 + 1] = byte((.011 + .041 * (1 - stain) + grain * .015) * (1 - shade));
+      pixels[index * 4 + 2] = byte((.018 + grain * .029) * (1 - shade));
+      pixels[index * 4 + 3] = byte(.972 * Math.max(stain, shade * 1.7, petal));
+    }
+  }
+  const texture = new THREE.DataTexture(pixels, width, height);
+  texture.name = 'Blood blossom pigment and contact shadows';
+  texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function createBlossoms() {
+  const mesh = new THREE.Group();
+  mesh.name = 'Blood blossoms';
+  mesh.position.set(centerX, 0, centerZ);
+  mesh.visible = false;
+  const random = randomSequence(428931);
+  const sprigs: Sprig[][] = [[], [], []];
+  // Jitter a fine grid so the carpet fills in, but let the same density field
+  // that stains the dry sand decide where clusters thin and break apart.
+  const cell = .252;
+  for (let row = -40; row <= 40; row++) {
+    for (let col = -22; col <= 22; col++) {
+      const x = (col + random() - .5) * cell;
+      const z = (row + random() - .5) * cell;
+      const field = density(x, z);
+      if (random() > Math.min(1, field * 1.34)) continue;
+      const shape = random();
+      const variant = shape > .91 ? 2 : shape < .45 ? 0 : 1;
+      sprigs[variant].push({ x, z, size: (.72 + .74 * random()) * (.8 + .24 * field),
+        yaw: random() * tau, tilt: (random() - .29) * .53, tint: random() });
+    }
+  }
+
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .88 });
+  const transform = new THREE.Object3D();
+  const tint = new THREE.Color();
+  const bright = new THREE.Color('#fff2ef');
+  const dark = new THREE.Color('#ae7f86');
+  sprigs.forEach((plants, variant) => {
+    const blooms = new THREE.InstancedMesh(geometryFor(variant), material, plants.length);
+    blooms.name = variant === 2 ? 'Closed blood blossom buds' : 'Scarlet blossom cups';
+    // The sand shader carries soft ground contact, leaving the shadow pass free.
+    blooms.receiveShadow = true;
+    plants.forEach(({ x, z, size, yaw, tilt, tint: shade }, index) => {
+      transform.position.set(x, heightAt(centerX + x, centerZ + z) - .022, z);
+      const fullBloom = variant !== 2 && shade > .87;
+      const width = size * (fullBloom ? 1.03 : .88);
+      const height = size * (fullBloom ? 1.07 : .80) * (.91 + shade * .19);
+      transform.scale.set(width, height, width);
+      transform.rotation.set(tilt * .62, yaw, tilt);
+      transform.updateMatrix();
+      blooms.setMatrixAt(index, transform.matrix);
+      blooms.setColorAt(index, tint.copy(bright).lerp(dark, shade * shade * .74));
+    });
+    blooms.computeBoundingSphere();
+    mesh.add(blooms);
+  });
+
+  const pigment = stainedSand(sprigs);
+  function tintSand(floor: THREE.MeshBasicMaterial, saltWidth: number) {
+    // Keep the stain on the floor itself so every dune LOD, footprint and cast
+    // shadow uses the same surface. Expose its texture for the memory counter.
+    Object.assign(floor, { blossomPigment: pigment });
+    const lightSand = floor.onBeforeCompile;
+    floor.onBeforeCompile = (shader, renderer) => {
+      lightSand(shader, renderer);
+      shader.uniforms.blossomPigment = { value: pigment };
+      shader.uniforms.blossomRegion = { value: new THREE.Vector4(centerX, centerZ, halfWidth, halfLength) };
+      shader.vertexShader = 'varying vec2 blossomSand;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nblossomSand = (uv - .5) * vec2(' + saltWidth.toFixed(1) + ', -' + saltWidth.toFixed(1) + ');');
+      shader.fragmentShader = 'uniform sampler2D blossomPigment;\nuniform vec4 blossomRegion;\nvarying vec2 blossomSand;\n'
+        + shader.fragmentShader.replace('#include <map_fragment>', `
+          #include <map_fragment>
+          vec2 bloomUV = (blossomSand - blossomRegion.xy) / (2. * blossomRegion.zw) + .5;
+          if (all(greaterThan(bloomUV, vec2(0.))) && all(lessThan(bloomUV, vec2(1.)))) {
+            vec4 stain = texture2D(blossomPigment, bloomUV);
+            diffuseColor.rgb *= mix(vec3(1.), stain.rgb, stain.a);
+          }`);
+    };
+    floor.customProgramCacheKey = () => 'walker-headlight-spill-blossoms';
+  }
+
+  return {
+    mesh, tintSand,
+    update(x: number, z: number) {
+      mesh.visible = (x - centerX) ** 2 + (z - centerZ) ** 2 < 45 ** 2;
+    },
+  };
+}

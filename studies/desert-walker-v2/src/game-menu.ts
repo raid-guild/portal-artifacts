@@ -1,0 +1,646 @@
+import { listSaves, MAX_SAVE_BYTES, MAX_SAVE_NAME, MAX_SAVES, parseSave, removeSave, storageAvailable, writeSave,
+  type Journey, type Slot } from './saves';
+import './game-menu.css';
+
+export type Session = {
+  capture(): Journey;
+  pause(value: boolean): void;
+  sound(value: boolean): void;
+  volume(value: number): void;
+};
+
+type Settings = { sound: boolean; volume: number };
+type Page = 'pause' | 'new' | 'saves' | 'settings' | 'controls' | 'credits' | 'rename' | 'delete';
+
+const settingsKey = 'walker:game-settings:v1';
+const startHour = 15.5;
+
+function settingsFromStorage(): Settings {
+  const settings = { sound: true, volume: .5 };
+  try {
+    const saved = JSON.parse(localStorage.getItem(settingsKey) ?? '{}') as Partial<Settings> | null;
+    if (typeof saved?.sound === 'boolean') settings.sound = saved.sound;
+    if (typeof saved?.volume === 'number' && Number.isFinite(saved.volume)) {
+      settings.volume = Math.max(0, Math.min(1, saved.volume));
+    }
+  } catch { /* A missing preference or unavailable storage uses defaults. */ }
+  return settings;
+}
+
+function text<K extends keyof HTMLElementTagNameMap>(tag: K, content: string, className = '') {
+  const element = document.createElement(tag);
+  element.textContent = content;
+  if (className) element.className = className;
+  return element;
+}
+
+function button(label: string, run: () => void, id = '') {
+  const element = text('button', label);
+  element.type = 'button';
+  if (id) element.id = id;
+  element.addEventListener('click', run);
+  return element;
+}
+
+function clock(hour: number) {
+  const minute = Math.floor((hour % 24) * 60);
+  return String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0');
+}
+
+function weather(storm: number) {
+  return storm >= .6 ? 'Sandstorm' : storm >= .23 ? 'Blowing sand' : 'Clear';
+}
+
+function slotId() {
+  const random = crypto.getRandomValues(new Uint32Array(3));
+  return Array.from(random, value => value.toString(36)).join('-');
+}
+
+function exportSlot(slot: Slot) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(slot, null, 2)], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'walker-' + (slot.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'journey') + '.json';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 15_000);
+}
+
+function titleWind() {
+  let audio: AudioContext | undefined;
+  let level: GainNode | undefined;
+  function initialize() {
+    const context = new AudioContext();
+    const wind = context.createBufferSource();
+    const length = context.sampleRate * 5;
+    const buffer = context.createBuffer(1, length, context.sampleRate);
+    const samples = buffer.getChannelData(0);
+    let noise = 0;
+    for (let i = 0; i < length; i++) {
+      noise += .026 * (Math.random() * 2 - 1 - noise);
+      const phase = i / length * Math.PI * 2;
+      const gust = .43 + .21 * Math.cos(phase) + .11 * Math.sin(2 * phase);
+      const seam = Math.min(1, i / 120, (length - 1 - i) / 120);
+      samples[i] = noise * gust * seam;
+    }
+    wind.buffer = buffer;
+    wind.loop = true;
+    level = context.createGain();
+    level.gain.value = 0;
+    wind.connect(level).connect(context.destination);
+    wind.start();
+    audio = context;
+  }
+  return {
+    play(storm: number, volume: number) {
+      try {
+        if (!audio) initialize();
+        if (audio?.state !== 'running') void audio?.resume().catch(() => {});
+        if (audio && level) level.gain.setTargetAtTime(volume * (.12 + storm * .3), audio.currentTime, .15);
+      } catch { /* The title stays usable in browsers without Web Audio. */ }
+    },
+    stop() {
+      if (audio && level) level.gain.setTargetAtTime(0, audio.currentTime, .045);
+    },
+    dispose() {
+      void audio?.close().catch(() => {});
+      audio = undefined;
+      level = undefined;
+    },
+  };
+}
+
+export function bootGame(start: (restore?: Journey) => Promise<Session | undefined>) {
+  const main = document.querySelector('main')!;
+  const canvas = document.querySelector<HTMLCanvasElement>('#walker')!;
+  const instrument = document.querySelector<HTMLDialogElement>('#instrument')!;
+  const settings = settingsFromStorage();
+  const wind = titleWind();
+  let windReady = false;
+  let storm = 0;
+  let session: Session | undefined;
+  let active: Slot | undefined;
+  let starting = false;
+  let paused = false;
+  let page: Page | undefined;
+  let lastFocus: HTMLElement | null = null;
+  let discardOnExit = false;
+  let saves = listSaves();
+  let saveError = '';
+  let pausedSound = false;
+
+  document.title = 'The Long Crossing';
+  document.body.classList.add('game', 'quiet');
+  main.hidden = true;
+  main.inert = true;
+  const stripToggle = document.querySelector<HTMLButtonElement>('#hide-strip')!;
+  stripToggle.textContent = 'Show controls';
+  stripToggle.setAttribute('aria-pressed', 'true');
+
+  const title = document.createElement('section');
+  title.id = 'game-title';
+  title.setAttribute('aria-labelledby', 'game-title-heading');
+  title.innerHTML = `
+    <div class="game-title-art" aria-hidden="true">
+      <div class="game-dust"></div>
+    </div>
+    <div class="game-title-copy">
+      <h1 id="game-title-heading">The Long<br> Crossing</h1>
+      <nav class="game-title-actions" aria-label="Main menu"></nav>
+      <p class="game-save-detail" id="title-save-detail" hidden></p>
+      <p id="game-title-status" role="status" hidden></p>
+    </div>`;
+
+  const titleActions = title.querySelector('nav')!;
+  const titleDetail = title.querySelector<HTMLElement>('#title-save-detail')!;
+  const titleStatus = title.querySelector<HTMLElement>('#game-title-status')!;
+  const continueButton = button('Continue Journey', () => saves[0] && void embark(saves[0]), 'continue-journey');
+  continueButton.setAttribute('aria-describedby', 'title-save-detail');
+  const newButton = button('New Journey', () => show('new'), 'new-journey');
+  titleActions.append(
+    continueButton,
+    newButton,
+    button('Saved Journeys', () => show('saves'), 'saved-journeys'),
+    button('Settings', () => show('settings'), 'game-settings'),
+    button('Credits', () => show('credits'), 'game-credits'),
+  );
+
+  const menuButton = button('Menu', openPause, 'game-menu');
+  menuButton.setAttribute('aria-keyshortcuts', 'Escape');
+  menuButton.setAttribute('aria-haspopup', 'dialog');
+  document.querySelector('#voyage-nav')!.append(menuButton);
+  const dialog = document.createElement('dialog');
+  dialog.id = 'game-dialog';
+  dialog.setAttribute('aria-labelledby', 'game-dialog-title');
+  dialog.className = 'game-dialog';
+  const dialogHead = document.createElement('div');
+  dialogHead.className = 'game-dialog-head';
+  const heading = text('h2', '');
+  heading.id = 'game-dialog-title';
+  const back = button('Back', backFromPage, 'game-back');
+  dialogHead.append(heading, back);
+  const dialogBody = document.createElement('div');
+  dialogBody.className = 'game-dialog-body';
+  const dialogStatus = text('p', '', 'game-dialog-status');
+  dialogStatus.setAttribute('role', 'status');
+  dialogStatus.hidden = true;
+  dialog.append(dialogHead, dialogBody, dialogStatus);
+  document.body.append(title, dialog);
+
+  function refreshTitle() {
+    saves = listSaves();
+    const latest = saves[0];
+    const hour = latest?.journey.hour ?? startHour;
+    storm = latest?.journey.storm ?? 0;
+    const night = hour >= 19.5 || hour < 5.5;
+    const dusk = !night && (hour < 7.5 || hour >= 17.5);
+    title.dataset.light = night ? 'night' : dusk ? 'twilight' : 'day';
+    title.dataset.weather = weather(storm).toLowerCase().replace(' ', '-');
+    title.style.setProperty('--storm', String(storm));
+    continueButton.hidden = !latest;
+    titleDetail.hidden = !latest;
+    titleDetail.textContent = latest ? latest.name + ' · ' + clock(hour) + ' · ' + weather(storm) : '';
+    titleActions.querySelectorAll('button').forEach(element => {
+      element.toggleAttribute('data-primary', element === (latest ? continueButton : newButton));
+    });
+    updateTitleWind();
+  }
+
+  function updateTitleWind() {
+    if (windReady && settings.sound && !document.hidden && !starting && !session) wind.play(storm, settings.volume);
+    else wind.stop();
+  }
+
+  function syncSound(value: boolean) {
+    settings.sound = value;
+    if (paused) pausedSound = value;
+    session?.sound(value);
+    storeSettings();
+  }
+
+  function storeSettings() {
+    try {
+      localStorage.setItem(settingsKey, JSON.stringify(settings));
+    } catch {
+      notify('Preferences will last for this visit.');
+    }
+    updateTitleWind();
+  }
+
+  function notify(message: string) {
+    const status = dialog.open ? dialogStatus : titleStatus;
+    status.textContent = message;
+    status.hidden = !message;
+  }
+
+  function saveCurrent(report = false) {
+    if (!session || !active) return false;
+    try {
+      const next: Slot = { ...active, savedAt: Date.now(), journey: session.capture() };
+      writeSave(next);
+      active = next;
+      saveError = '';
+      if (report) notify('Journey saved.');
+      return true;
+    } catch {
+      saveError = 'Could not save on this device. Export a copy from the pause menu to keep your progress.';
+      if (report) notify(saveError);
+      return false;
+    }
+  }
+
+  async function embark(slot?: Slot, newName = 'First crossing') {
+    if (starting || session) return;
+    starting = true;
+    wind.dispose();
+    dialog.close();
+    title.inert = true;
+    notify(slot ? 'Returning to your Walker…' : 'Preparing the Walker…');
+    main.hidden = false;
+    try {
+      const live = await start(slot?.journey);
+      if (!live) throw new Error('Walker did not initialize.');
+      session = live;
+      active = slot ?? { version: 1, id: slotId(), name: newName, savedAt: Date.now(), journey: live.capture() };
+      session.volume(settings.volume);
+      session.sound(settings.sound);
+      document.getElementById('sound')?.addEventListener('click', () => {
+        if (paused) return;
+        settings.sound = canvas.dataset.sound === 'on';
+        storeSettings();
+      });
+      main.inert = false;
+      title.hidden = true;
+      title.inert = false;
+      document.body.classList.add('game-playing');
+      canvas.focus({ preventScroll: true });
+      saveCurrent();
+      window.setInterval(() => { if (!paused && !document.hidden) saveCurrent(); }, 15_000);
+    } catch (error) {
+      console.error(error);
+      main.hidden = true;
+      title.inert = false;
+      titleActions.replaceChildren(button('Reload and try again', () => location.reload(), 'retry-journey'));
+      notify('The Walker could not start.');
+      document.querySelector<HTMLButtonElement>('#retry-journey')?.focus();
+    } finally {
+      starting = false;
+    }
+  }
+
+  function openPause() {
+    if (!session || paused) return;
+    if (instrument.open) document.getElementById('put-down')?.click();
+    paused = true;
+    pausedSound = canvas.dataset.sound === 'on';
+    settings.sound = pausedSound;
+    session.pause(true);
+    main.inert = true;
+    saveCurrent();
+    show('pause');
+    if (saveError) notify(saveError);
+  }
+
+  function resume() {
+    if (!session || !paused) return;
+    dialog.close();
+    page = undefined;
+    paused = false;
+    main.inert = false;
+    session.sound(pausedSound);
+    session.pause(false);
+    canvas.focus({ preventScroll: true });
+  }
+
+  function backFromPage() {
+    if (page === 'rename' || page === 'delete') return show('saves');
+    if (paused && page === 'pause') return resume();
+    if (paused) return show('pause');
+    dialog.close();
+    page = undefined;
+    lastFocus?.focus();
+  }
+
+  function show(next: Page, slot?: Slot) {
+    page = next;
+    dialog.dataset.page = next;
+    if (!dialog.open) {
+      lastFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      dialog.showModal();
+    }
+    dialogBody.replaceChildren();
+    dialogBody.scrollTop = 0;
+    dialogStatus.hidden = true;
+    switch (next) {
+      case 'pause':
+        heading.textContent = 'Journey paused';
+        drawPause();
+        break;
+      case 'new':
+        heading.textContent = 'New journey';
+        drawName();
+        break;
+      case 'saves':
+        heading.textContent = 'Saved journeys';
+        drawSaves();
+        break;
+      case 'settings':
+        heading.textContent = 'Settings';
+        drawSettings();
+        break;
+      case 'controls':
+        heading.textContent = 'Controls';
+        drawControls();
+        break;
+      case 'credits':
+        heading.textContent = 'Credits';
+        drawCredits();
+        break;
+      case 'rename':
+        heading.textContent = 'Rename journey';
+        if (slot) drawName(slot);
+        break;
+      case 'delete':
+        heading.textContent = 'Delete journey?';
+        if (slot) drawDelete(slot);
+        break;
+    }
+    dialogBody.querySelector<HTMLElement>('[data-initial-focus]')?.focus({ preventScroll: true });
+    if (!dialog.contains(document.activeElement)) back.focus({ preventScroll: true });
+  }
+
+  function drawPause() {
+    if (!active) return;
+    const actions = document.createElement('div');
+    actions.className = 'game-dialog-actions';
+    const resumeButton = button('Resume Journey', resume, 'resume-journey');
+    resumeButton.dataset.initialFocus = '';
+    actions.append(
+      resumeButton,
+      button('Save Journey', () => saveCurrent(true), 'save-journey'),
+      button('Export save', () => {
+        if (session && active) exportSlot({ ...active, savedAt: Date.now(), journey: session.capture() });
+      }, 'export-current-journey'),
+      button('Settings', () => show('settings'), 'pause-settings'),
+      button('Controls', () => show('controls'), 'game-controls'),
+      button('Save & Return to Title', () => {
+        if (saveCurrent(true)) location.reload();
+        else {
+          show('pause');
+          notify(saveError);
+        }
+      }, 'return-to-title'),
+    );
+    dialogBody.append(text('p', active.name + ' · ' + clock(session?.capture().hour ?? startHour), 'game-note'),
+      actions, text('p', 'Saved journeys resume parked in the pilot seat. Live progress stays paused while this menu is open.', 'game-note'));
+    if (saveError) {
+      dialogBody.append(button('Return without saving', () => {
+        dialogBody.replaceChildren(
+          text('p', 'Return to the title and discard progress since your last successful save?'),
+          button('Keep playing', () => show('pause')),
+          button('Discard and return', () => {
+            discardOnExit = true;
+            location.reload();
+          }),
+        );
+      }));
+    }
+  }
+
+  function drawName(slot?: Slot) {
+    const form = document.createElement('form');
+    form.className = 'game-name-form';
+    const label = text('label', 'Journey name');
+    label.htmlFor = 'journey-name';
+    const input = document.createElement('input');
+    input.id = 'journey-name';
+    input.maxLength = MAX_SAVE_NAME;
+    input.type = 'text';
+    input.required = true;
+    input.autocomplete = 'off';
+    input.value = slot?.name ?? 'First crossing';
+    input.dataset.initialFocus = '';
+    input.addEventListener('focus', () => input.select());
+    const submit = text('button', slot ? 'Rename' : 'Begin Journey');
+    submit.id = 'start-journey';
+    submit.type = 'submit';
+    form.append(label, input, submit);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const name = input.value.trim();
+      if (!name) {
+        notify('Enter a journey name.');
+        input.focus();
+        return;
+      }
+      if (slot) {
+        try {
+          writeSave({ ...slot, name });
+          refreshTitle();
+          show('saves');
+        } catch { notify('Could not rename this journey.'); }
+      } else if (listSaves().length >= MAX_SAVES) {
+        notify('The save list is full. Export and delete a journey to make room.');
+      } else {
+        void embark(undefined, name);
+      }
+    });
+    dialogBody.append(form);
+    if (!slot) dialogBody.append(text('p', storageAvailable()
+      ? 'Your crossing saves automatically on this device.'
+      : 'Local storage is unavailable. Export a save from the pause menu before leaving.', 'game-note'));
+  }
+
+  function drawSaves() {
+    const slots = listSaves();
+    const list = document.createElement('ul');
+    list.className = 'game-save-list';
+    for (const slot of slots) {
+      const row = document.createElement('li');
+      row.dataset.slotId = slot.id;
+      const rowActions = document.createElement('div');
+      rowActions.className = 'game-row-actions';
+      const actions: [string, string, () => void][] = [
+        ['load', 'Load', () => void embark(slot)],
+        ['rename', 'Rename', () => show('rename', slot)],
+        ['export', 'Export', () => exportSlot(slot)],
+        ['delete', 'Delete', () => show('delete', slot)],
+      ];
+      for (const [name, label, run] of actions) {
+        const control = button(label, run);
+        control.dataset.saveAction = name;
+        control.setAttribute('aria-label', label + ' ' + slot.name);
+        rowActions.append(control);
+      }
+      row.append(text('strong', slot.name),
+        text('p', clock(slot.journey.hour) + ' · ' + weather(slot.journey.storm) + (slot.journey.arrived ? ' · Sirocco' : ''), 'game-note'),
+        rowActions);
+      list.append(row);
+    }
+    const file = document.createElement('input');
+    file.id = 'import-journey';
+    file.type = 'file';
+    file.accept = 'application/json,.json';
+    file.hidden = true;
+    file.addEventListener('change', async () => {
+      const selected = file.files?.[0];
+      if (!selected) return;
+      file.value = '';
+      if (selected.size > MAX_SAVE_BYTES) {
+        notify('This file is too large to be a Walker save.');
+        return;
+      }
+      let imported: Slot;
+      try {
+        imported = parseSave(await selected.text());
+      } catch {
+        if (page === 'saves') notify('This file is not a supported Walker save.');
+        return;
+      }
+      const current = listSaves();
+      if (current.length >= MAX_SAVES) {
+        if (page === 'saves') notify('The save list is full. Export and delete a journey to make room.');
+        return;
+      }
+      try {
+        if (current.some(saved => saved.id === imported.id)) imported.id = slotId();
+        writeSave(imported);
+        refreshTitle();
+        if (page === 'saves') {
+          show('saves');
+          notify('Journey imported.');
+        }
+      } catch {
+        if (page === 'saves') notify('Could not store this journey on this device.');
+      }
+    });
+    dialogBody.append(slots.length ? list : text('p', 'No saved crossings yet.', 'game-note'),
+      text('p', 'Journeys load parked in the pilot seat. Export a copy to move it to another browser.', 'game-note'),
+      file, button('Import save', () => file.click(), 'open-import-journey'));
+  }
+
+  function drawDelete(slot: Slot) {
+    dialogBody.append(text('p', 'Delete “' + slot.name + '” from this device? You can export a copy first.'),
+      button('Export a copy', () => exportSlot(slot)),
+      button('Delete journey', () => {
+        try {
+          removeSave(slot.id);
+          refreshTitle();
+          show('saves');
+          notify('Journey deleted.');
+        } catch { notify('Could not delete this journey.'); }
+      }, 'confirm-delete-journey'));
+  }
+
+  function drawSettings() {
+    const fields = document.createElement('div');
+    fields.className = 'game-settings-fields';
+    const soundLabel = text('label', 'Sound');
+    soundLabel.htmlFor = 'game-sound';
+    const sound = document.createElement('input');
+    sound.id = 'game-sound';
+    sound.type = 'checkbox';
+    sound.checked = paused ? pausedSound : settings.sound;
+    sound.addEventListener('change', () => syncSound(sound.checked));
+    const volumeLabel = text('label', 'Master volume');
+    volumeLabel.htmlFor = 'game-volume';
+    const volume = document.createElement('input');
+    volume.id = 'game-volume';
+    volume.type = 'range';
+    volume.min = '0';
+    volume.max = '100';
+    volume.value = String(Math.round(settings.volume * 100));
+    const volumeValue = text('output', volume.value + '%');
+    volumeValue.id = 'game-volume-value';
+    volumeValue.htmlFor = volume.id;
+    volume.addEventListener('input', () => {
+      settings.volume = volume.valueAsNumber / 100;
+      volumeValue.value = volume.value + '%';
+      session?.volume(settings.volume);
+      storeSettings();
+    });
+    const adjust = document.createElement('div');
+    adjust.className = 'game-volume-adjust';
+    adjust.append(volume, volumeValue);
+    const fullscreen = button(document.fullscreenElement ? 'Exit Fullscreen' : 'Enter Fullscreen', async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen();
+        fullscreen.textContent = document.fullscreenElement ? 'Exit Fullscreen' : 'Enter Fullscreen';
+      } catch { notify('Fullscreen is unavailable here.'); }
+    }, 'game-fullscreen');
+    fullscreen.disabled = !document.fullscreenEnabled;
+    fields.append(soundLabel, sound, volumeLabel, adjust);
+    dialogBody.append(fields, fullscreen, button('Controls', () => show('controls'), 'settings-controls'));
+    if (session) {
+      const strip = button(stripToggle.textContent ?? 'Show controls', () => {
+        stripToggle.click();
+        strip.textContent = stripToggle.textContent;
+      }, 'game-toggle-strip');
+      dialogBody.append(strip);
+    }
+  }
+
+  function drawControls() {
+    const definitions = document.createElement('dl');
+    definitions.className = 'game-control-reference';
+    for (const [control, description] of [
+      ['Drive', 'Use the Walk / Park switch or press W or S. Drag the top of the steering wheel or hold A or D to steer. Q and E adjust the throttle.'],
+      ['Look', 'Drag, swipe, or use the arrow keys.'],
+      ['Survey clipboard', 'Click the paper chart or press J to check bearings, write notes and revisit discoveries. Investigate a wreck on foot to recover its log.'],
+      ['Explore', 'Stand up to walk with WASD or the touch direction pad. Click the seat to sit.'],
+      ['Interact', 'Click switches and instruments, or use Inspect and I to find nearby actions.'],
+      ['Menu', 'Use Menu or Escape. Escape closes an open instrument or inspection first.'],
+      ['Control strip', 'Press H or use Show controls in the options menu during a journey.'],
+    ]) {
+      definitions.append(text('dt', control), text('dd', description));
+    }
+    dialogBody.append(definitions);
+  }
+
+  function drawCredits() {
+    dialogBody.append(text('p', 'The Long Crossing is a Desert Walker game.'),
+      text('p', 'The Walker, the Sirocco Oasis, and the survey voyage were developed for this project.'),
+      text('p', 'Diesel recording by DAVESTALKER, CC0. Radio announcements by RaidGuild.'));
+  }
+
+  dialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    backFromPage();
+  });
+  document.addEventListener('pointerdown', () => {
+    windReady = true;
+    updateTitleWind();
+  }, { once: true, capture: true });
+  window.addEventListener('keydown', event => {
+    if (!windReady) {
+      windReady = true;
+      updateTitleWind();
+    }
+    if (dialog.open) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        backFromPage();
+      }
+      event.stopImmediatePropagation();
+      return;
+    }
+    if (event.key !== 'Escape' || !session || event.repeat || instrument.open) return;
+    const camera = canvas.dataset.camera;
+    if (camera && ['bunk', 'hatch', 'porthole', 'monitor', 'outside', 'service'].includes(camera)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    openPause();
+  }, true);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && !paused) saveCurrent();
+    updateTitleWind();
+  });
+  window.addEventListener('pagehide', () => {
+    if (!discardOnExit) saveCurrent();
+    wind.stop();
+  });
+
+  refreshTitle();
+}
