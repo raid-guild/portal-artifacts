@@ -351,3 +351,31 @@ test('blocked stabilizer explains the hatch lock and releases after closure',asy
   await press();
   await expect(canvas).toHaveAttribute('data-stable','false');
 });
+
+test('raised pilot seat returns to the same sightline when the headrest is clicked', async ({page})=>{
+  await page.goto(url+'?export');
+  await page.click('#new-journey');
+  await page.click('#start-journey');
+  const canvas=page.locator('#walker');
+  await expect(canvas).toHaveAttribute('data-ready','true',{timeout:60000});
+  const view=()=>page.evaluate(()=>{
+    const camera=window.walkerGait!.camera;
+    const eye=window.walkerModel!.worldToLocal(camera.position.clone());
+    return {height:eye.y,orientation:camera.quaternion.toArray()};
+  });
+  const before=await view();
+  expect(before.height).toBeCloseTo(3.953,3);
+  await page.click('#stand');
+  await expect(canvas).toHaveAttribute('data-camera','deck');
+  // Aim at the raised headrest, clear of the previous seat's hit area.
+  const point=await page.evaluate(()=>{
+    const camera=window.walkerGait!.camera;
+    camera.lookAt(window.walkerModel!.localToWorld(camera.position.clone().set(-2.55,3.71,.413)));
+    camera.updateMatrixWorld();
+    const r=document.querySelector('#walker')!.getBoundingClientRect();
+    return {x:r.left+r.width/2,y:r.top+r.height/2};
+  });
+  await page.mouse.click(point.x,point.y);
+  await expect(canvas).toHaveAttribute('data-camera','cockpit');
+  expect(await view()).toEqual(before);
+});
