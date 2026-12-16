@@ -17,6 +17,8 @@ export const radioKnobs = [
 ] as const;
 export const radioKnobY = -.012;
 export const radioKnobX = .033;
+// One model unit is 1.5 metres. Share the seat height with its interaction targets.
+export const seatLift = typeof __GAME__ !== 'undefined' && __GAME__ ? .10 : 0;
 const wheelPivot: Point = [-3.02, 3.535, .407];
 const wheelRadius = .133;
 const throttlePivot: Point = [-2.87, 3.26, -.066];
@@ -447,7 +449,7 @@ function buildReceiver({ rounded, box, tube, wire, hoop, disk, label, rivet, rad
   wire(coil,.0045,black,96,5);
 }
 
-function buildPilotControls({ box, rounded, tube, wire, hoop, rivet }: CabParts, dunes: boolean) {
+function buildPilotControls({ mounted, box, rounded, tube, wire, hoop, rivet }: CabParts, dunes: boolean) {
   const [x, y, z] = wheelPivot;
   tube([-3.46, 3.23, z], [-3.38, 3.28, z], .083, iron, 12);
   tube([-3.39, 3.28, z], [x, y, z], .043, bare, 12);
@@ -489,27 +491,29 @@ function buildPilotControls({ box, rounded, tube, wire, hoop, rivet }: CabParts,
   rounded(throttleHandle, [.064, .068, .061], .028, leverLeather);
   tube([-2.927, 3.541, -.12], [-2.918, 3.543, -.12], .014, leverSteel, 10);
 
-  // The seat sits at a human-scale height on a short pedestal.
+  // The pedestal stays anchored to the floor as the seat rises.
   rounded([-2.712, 3.024, .412], [.29, .118, .29], .023, iron);
-  tube([-2.705, 3.05, .412], [-2.705, 3.187, .412], .075, bare, 12);
+  tube([-2.705, 3.05, .412], [-2.705, 3.187 + seatLift, .412], .075, bare, 12);
   tube([-2.705, 3.118, .412], [-2.705, 3.154, .412], .091, steel, 12);
-  rounded([-2.73, 3.201, .412], [.342, .072, .31], .026, iron);
-  rounded([-2.735, 3.224, .412], [.33, .074, .333], .026, leather);
-  rounded([-2.556, 3.426, .413], [.084, .365, .337], .039, leather);
-  rounded([-2.55, 3.613, .413], [.082, .082, .27], .03, leather);
-  box([-2.512, 3.466, .423], [.010, .128, .125], cloth);
-  for (const side of [-1, 1]) {
-    const patchZ = .423 + side * .052;
-    for (let i = 0; i < 7; i++) {
-      const py = 3.411 + .016 * i;
-      tube([-2.506, py, patchZ - .01], [-2.506, py + .01, patchZ + .01], .0016, edge, 5);
+  mounted(seatLift ? new THREE.Matrix4().makeTranslation(0, seatLift, 0) : undefined, () => {
+    rounded([-2.73, 3.201, .412], [.342, .072, .31], .026, iron);
+    rounded([-2.735, 3.224, .412], [.33, .074, .333], .026, leather);
+    rounded([-2.556, 3.426, .413], [.084, .365, .337], .039, leather);
+    rounded([-2.55, 3.613, .413], [.082, .082, .27], .03, leather);
+    box([-2.512, 3.466, .423], [.010, .128, .125], cloth);
+    for (const side of [-1, 1]) {
+      const patchZ = .423 + side * .052;
+      for (let i = 0; i < 7; i++) {
+        const py = 3.411 + .016 * i;
+        tube([-2.506, py, patchZ - .01], [-2.506, py + .01, patchZ + .01], .0016, edge, 5);
+      }
+      const frameZ = .413 + .126 * side;
+      tube([-2.86, 3.194, frameZ], [-2.54, 3.194, frameZ], .018, iron);
+      tube([-2.535, 3.194, frameZ], [-2.523, 3.601, frameZ], .017, bare);
     }
-    const frameZ = .413 + .126 * side;
-    tube([-2.86, 3.194, frameZ], [-2.54, 3.194, frameZ], .018, iron);
-    tube([-2.535, 3.194, frameZ], [-2.523, 3.601, frameZ], .017, bare);
-  }
-  box([-2.50, 3.314, .414], [.019, .061, .278], enamel);
-  for (const sz of [.306, .522]) rivet([-2.49, 3.315, sz], .009);
+    box([-2.50, 3.314, .414], [.019, .061, .278], enamel);
+    for (const sz of [.306, .522]) rivet([-2.49, 3.315, sz], .009);
+  });
 }
 
 function buildWindowWeather(glazing: THREE.Mesh, ribs: THREE.Mesh[], { wire, tube, box }: CabParts) {
@@ -622,8 +626,8 @@ export function addCockpit(model: THREE.Object3D, dunes = false) {
   const handleOffset = new THREE.Vector3(...throttleHandle).sub(new THREE.Vector3(...throttlePivot));
   model.add(group);
   return {
-    eye: new THREE.Vector3(-2.61, dunes ? 3.853 : 3.818, .405),
-    target: new THREE.Vector3(-3.64, 3.61, dunes ? .15 : .11),
+    eye: new THREE.Vector3(-2.61, (dunes ? 3.853 : 3.818) + seatLift, .405),
+    target: new THREE.Vector3(-3.64, 3.61 + seatLift * .4, dunes ? .15 : .11),
     fov: dunes ? 66 : 62,
     setThrottle(value: number) {
       throttle.rotation.z = (value - .29) * 1.05;

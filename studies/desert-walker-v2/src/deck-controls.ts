@@ -1,4 +1,5 @@
 import { Box3, Matrix4, MathUtils, Quaternion, Ray, Vector3, type Object3D, type PerspectiveCamera, type Raycaster } from 'three';
+import { seatLift } from './cockpit';
 import { entry, standingHeight, walk } from './deck-nav';
 import { caseStations, createDeckLife } from './deck-life';
 import { hatchBounds, hatchPushbutton, type addHatch } from './hatch';
@@ -476,8 +477,8 @@ export function setupDeck(
     if (nearPilot()) {
       const action = { label: 'Sit down', run: reseat };
       result.push(
-        { action, point: [-2.55, 3.445, .413], size: [.113, .433, .34] },
-        { action, point: [-2.73, 3.214, .412], size: [.35, .105, .338] },
+        { action, point: [-2.55, 3.445 + seatLift, .413], size: [.113, .433, .34] },
+        { action, point: [-2.73, 3.214 + seatLift, .412], size: [.35, .105, .338] },
       );
     }
     portholes.forEach((window, i) => {
