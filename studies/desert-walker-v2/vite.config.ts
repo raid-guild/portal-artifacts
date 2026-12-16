@@ -1,0 +1,137 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { defineConfig, type Plugin } from 'vite';
+
+const outputBudgets = {
+  javascript: 760_000,
+  shaders: 120_000,
+  radio: 5_000_000,
+  horizon: 2_300_000,
+  baseGlb: 10_000_000,
+};
+
+// The production viewer loads exactly one fixed model. Only register the
+// optional loader plugins its GLB actually uses so Rollup can prune the rest.
+function walkerLoader(): Plugin {
+  return {
+    name: 'walker-loader', apply: 'build', enforce: 'pre',
+    transform(code, id) {
+      if (!id.endsWith('/three/examples/jsm/loaders/GLTFLoader.js')) return;
+      const path = fileURLToPath(new URL('../../public/desert-walker/assets/walker.glb', import.meta.url));
+      this.addWatchFile(path);
+      const glb = readFileSync(path);
+      const manifest = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
+      for (const extension of [...(manifest.extensionsUsed ?? []), ...(manifest.extensionsRequired ?? [])]) {
+        if (extension !== 'KHR_materials_transmission') this.error('Review Walker loader support for ' + extension);
+      }
+      return code.replace(/this\.register\( function \( parser \) \{\s*return new (GLTF\w+)\( parser[^;]*;\s*\} \);/g,
+        (registration, name) => name === 'GLTFMaterialsTransmissionExtension' ? registration : '');
+    },
+  };
+}
+
+// Three ships its shader chunks as multiline string literals. Keep preprocessing
+// directives and line boundaries intact for includes, unrolling and diagnostics.
+function compactShaderWhitespace(): Plugin {
+  return {
+    name: 'walker-shader-whitespace',
+    apply: 'build',
+    enforce: 'pre',
+    transform(code, id) {
+      if (/\/src\/(ambience|shore-art|atmosphere|rear-camera)\.ts$/.test(id)) {
+        // Preserve shader includes on their own lines. These templates contain
+        // only static GLSL, with no substitutions or JavaScript escapes.
+        return code.replace(/((?:vertex|fragment)Shader: *)`([^`$]+)`/g,
+          (_, key, shader: string) => key + JSON.stringify(shader.split('\n')
+            .map(line => line.trim().replace(/ *([(),;=*{}[\]\/]) */g, '$1'))
+            .filter(Boolean).join('\n')));
+      }
+      if (!id.endsWith('/three/build/three.module.js')) return;
+      // Keep the GLSL library as a single data resource shared by all materials.
+      const shaders: string[] = [];
+      const module = code.replace(/^(var \w+ = )(".*");$/gm, (line, prefix, literal) => {
+        if (!literal.includes('\\n') || !/(?:vec[234]|#if)/.test(literal)) return line;
+        const shader: string = JSON.parse(literal);
+        const compact = shader.split('\n').map((source) => {
+          const trimmed = source.trim();
+          return trimmed.startsWith('#') ? trimmed : trimmed.replace(/ *([(),;=*{}[\]]) */g, '$1');
+        });
+        const index = shaders.push(compact.join('\n')) - 1;
+        return prefix + 'walkerGLSL[' + index + '];';
+      });
+      if (!shaders.length) throw Error('Three shader library is missing');
+      const ref = this.emitFile({ type: 'asset', name: 'shaders.json', source: JSON.stringify(shaders) });
+      return 'const walkerGLSL = await (await fetch(import.meta.ROLLUP_FILE_URL_' + ref + ')).json();\n' + module;
+    },
+  };
+}
+
+function enforceOutputBudgets(game: boolean): Plugin {
+  // The optional title, slot management and game-only simulation hooks have a
+  // separate allowance. Reserve another 30 KB for the survey, wreck, tracking, arrival and flowers beyond
+  // the shell allowance. The study retains its original 760 KB limit.
+  const limits = { ...outputBudgets, javascript: outputBudgets.javascript + (game ? 36_000 + 30_000 : 0) };
+  return {
+    name: 'walker-build-budgets',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const observed = { javascript: 0, shaders: 0, radio: 0, horizon: 0, baseGlb: 0 };
+      for (const output of Object.values(bundle)) {
+        if (output.type === 'chunk') {
+          observed.javascript += Buffer.byteLength(output.code);
+        } else {
+          const bytes = typeof output.source === 'string' ? Buffer.byteLength(output.source) : output.source.byteLength;
+          if (output.fileName.endsWith('.mp3')) observed.radio += bytes;
+          if (output.fileName.endsWith('.json')) observed.shaders += bytes;
+          if (/^assets\/horizon-[^/]+\.png$/.test(output.fileName)) observed.horizon += bytes;
+          if (/^assets\/walker-[^/]+\.glb$/.test(output.fileName)) observed.baseGlb += bytes;
+        }
+      }
+      for (const kind of Object.keys(outputBudgets) as Array<keyof typeof outputBudgets>) {
+        if (observed[kind] === 0 || observed[kind] > limits[kind]) {
+          this.error(`${kind} build bytes: ${observed[kind]}. Expected 1–${limits[kind]} bytes.`);
+        }
+      }
+    },
+  };
+}
+
+function voyageEntry(game: boolean): Plugin {
+  return {
+    name: 'walker-voyage-entry',
+    enforce: 'pre',
+    transformIndexHtml(html) {
+      if (!game) return html;
+      const license = readFileSync(new URL('./src/assets/Cormorant-OFL.txt', import.meta.url), 'utf8');
+      return html.replace('The Long Crossing · Walker study', 'The Long Crossing')
+        .replace('</head>', '<!-- ' + license + ' -->\n</head>')
+        .replace('<body>', '<body class="game"><style>body.game:not(:has(#game-title)):not(.voyage) main{visibility:hidden}</style>');
+    },
+    transform(code, id) {
+      if (game && id.endsWith('/src/game-menu.ts')) return "import './game-type.css';\n" + code;
+    },
+    load(id) {
+      // Never load the game-only illustrated field journal or derelict in the study.
+      if (!game && id.endsWith('/src/clipboard.ts')) return 'export function createClipboard() {} export function markWreck() {} export function showRecoveredPage() {}';
+      if (!game && id.endsWith('/src/blossoms.ts')) return 'export function createBlossoms() {}';
+      if (!game && id.endsWith('/src/arrival.ts')) return 'export function createArrivalScene() {}';
+      if (!game && id.endsWith('/src/wreck.ts')) return 'export function createWreck() {}';
+      if (!game && id.endsWith('/src/game-menu.ts')) {
+        return 'export function bootGame() {}';
+      }
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => ({
+  define: { __GAME__: JSON.stringify(mode === 'game') },
+  build: { outDir: mode === 'game' ? 'dist-game' : 'dist' },
+  publicDir: mode === 'game' ? 'public' : false,
+  base: './',
+  plugins: [voyageEntry(mode === 'game'), walkerLoader(), compactShaderWhitespace(), enforceOutputBudgets(mode === 'game')],
+  server: {
+    fs: {
+      allow: ['.', fileURLToPath(new URL('../../public/desert-walker/assets/', import.meta.url))],
+    },
+  },
+}));

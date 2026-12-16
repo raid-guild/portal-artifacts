@@ -1,0 +1,1448 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import walkerUrl from '../../../public/desert-walker/assets/walker.glb?url';
+import { addEnvironment } from './environment';
+import { approachGap, oasisX, oasisZ, shoreDistance } from './shore';
+import { heightAt } from './terrain';
+import { addExterior } from './exterior';
+import { pace, type GaitState } from './gait';
+import { addCockpit } from './cockpit';
+import { measureFrames } from './measure';
+import { setupDeck } from './deck-controls';
+import { openPortholes } from './portholes';
+import { addInterior } from './interior';
+import { addHatch, hatchPushbutton } from './hatch';
+import { addRearCamera } from './rear-camera';
+import { addDrone, type DroneController } from './drone';
+import { createDronePanel } from './drone-panel';
+import { createAmbience } from './ambience';
+import { inspection } from './inspection';
+import { bootGame, type Session } from './game-menu';
+import type { Journey } from './saves';
+import { WRECK, canWalkPastWreck, copyFieldLog, wreckVehicleClearance, type FieldLog } from './discovery';
+import { createWreck } from './wreck';
+import { createArrivalScene, type SurveySite } from './arrival';
+import { showRecoveredPage } from './clipboard';
+import './study.css';
+
+declare global {
+  interface Window {
+    walkerModel?: THREE.Object3D;
+    walkerHatch?: ReturnType<typeof addHatch>;
+    walkerDrone?: DroneController;
+    walkerGait?: {
+      camera: THREE.PerspectiveCamera;
+      renderer: THREE.WebGLRenderer;
+      sample(seconds: number, draw?: boolean, stopAt?: number, steer?: number, throttle?: number): GaitState;
+    };
+  }
+}
+
+const canvas = document.querySelector<HTMLCanvasElement>('#walker')!;
+const wreckParkRange = 11.5;
+const status = document.querySelector<HTMLParagraphElement>('#status')!;
+const hint = document.querySelector<HTMLParagraphElement>('#camera-hint')!;
+const presetButtons = [...document.querySelectorAll<HTMLButtonElement>('button[data-view]')];
+const resetButton = document.querySelector<HTMLButtonElement>('#reset')!;
+const strideControl = document.querySelector<HTMLLabelElement>('#stride-control')!;
+const stride = document.querySelector<HTMLInputElement>('#stride')!;
+const hatchToggle = document.querySelector<HTMLButtonElement>('#hatch-toggle')!;
+const stabilize = document.querySelector<HTMLButtonElement>('#stabilize')!;
+const lightsSwitch = document.querySelector<HTMLButtonElement>('#cabin-lights')!;
+const soundSwitch = document.querySelector<HTMLButtonElement>('#sound')!;
+const walkToggle = document.querySelector<HTMLButtonElement>('#walk-toggle')!;
+const driveState = document.querySelector<HTMLSpanElement>('#drive-state')!;
+const driveReadout = document.querySelector<HTMLDivElement>('#drive-readout')!;
+const driveBearing = document.querySelector<HTMLSpanElement>('#drive-bearing')!;
+const driveDistance = document.querySelector<HTMLSpanElement>('#drive-distance')!;
+const throttleControl = document.querySelector<HTMLLabelElement>('#throttle-control')!;
+const throttleInput = document.querySelector<HTMLInputElement>('#throttle')!;
+const throttleValue = document.querySelector<HTMLOutputElement>('#throttle-value')!;
+const driveSpeed = document.querySelector<HTMLSpanElement>('#drive-speed')!;
+const driveGrade = document.querySelector<HTMLSpanElement>('#drive-grade')!;
+const steering = document.querySelector<HTMLDivElement>('#steering')!;
+const turnLeft = document.querySelector<HTMLButtonElement>('#turn-left')!;
+const turnRight = document.querySelector<HTMLButtonElement>('#turn-right')!;
+const stand = document.querySelector<HTMLButtonElement>('#stand')!;
+const interlock = document.querySelector<HTMLSpanElement>('#interlock')!;
+
+const exteriorViews = {
+  trail: { direction: [1.1, .61, -.88], offset: [.26, -.10, 0], zoom: .84 },
+  threeQuarter: { direction: [-1.55, 0.17, -1.75], offset: [0, 0, 0], zoom: 0.81 },
+  profile: { direction: [0, 0.14, -1], offset: [0, 0, 0], zoom: 0.83 },
+  bow: { direction: [-1, 0.21, 0], offset: [0, 0, 0], zoom: 0.83 },
+  leg: { direction: [-1.4, 0.21, 1.8], offset: [-0.25, -0.195, 0.145], zoom: 0.40 },
+} as const;
+type View = keyof typeof exteriorViews | 'cockpit';
+
+async function start(saved?: Journey): Promise<Session | undefined> {
+  const params = new URLSearchParams(window.location.search);
+  const shorePreview = !__GAME__ && params.has('shore');
+  const dunes = __GAME__ || params.has('dunes') || shorePreview;
+  if (!dunes) {
+    const link = document.createElement('a');
+    link.href = '?pilot&dunes';
+    link.textContent = 'Start voyage ↗';
+    link.style.color = 'inherit';
+    document.querySelector('header p')!.replaceChildren(link);
+  }
+  for (const button of presetButtons) {
+    button.hidden = button.dataset.view === 'trail' || (dunes && button.dataset.view !== 'cockpit');
+  }
+  resetButton.hidden = dunes;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.02;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = params.has('measure');
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(34, 1, 0.035, dunes ? 650 : 240);
+  const controls = new OrbitControls(camera, canvas);
+  controls.enablePan = false;
+  controls.maxPolarAngle = Math.PI * 0.485;
+
+  const [{ scene: model }, environment] = await Promise.all([
+    new GLTFLoader().loadAsync(walkerUrl),
+    addEnvironment(scene, dunes),
+  ]);
+  const bounds = new THREE.Box3().setFromObject(model);
+  const origin = bounds.getCenter(new THREE.Vector3());
+  model.name = 'WalkerPhase2';
+  model.traverse((object) => {
+    if (object instanceof THREE.Mesh) {
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      // The thin hull emblems use the same finish on both sides.
+      for (const material of materials) {
+        if (material.name !== 'RaidGuild_Canonical_Oxide_Decal') continue;
+        material.forceSinglePass = true;
+        // Both emblems share one map. Leave room for the field journal and wreck art.
+        if (__GAME__ && material.map?.image?.width > 768) {
+          const decal = document.createElement('canvas');
+          decal.width = decal.height = 768;
+          const ink = decal.getContext('2d')!;
+          ink.imageSmoothingQuality = 'high';
+          ink.drawImage(material.map.image, 0, 0, 768, 768);
+          material.map.image = decal;
+          material.map.needsUpdate = true;
+        }
+      }
+      object.castShadow = materials.some((material) => !material.transparent);
+      object.receiveShadow = true;
+    }
+  });
+  const fieldLog: FieldLog | undefined = __GAME__
+    ? copyFieldLog(saved?.fieldLog ?? { seen: false, recovered: false, notes: '' })
+    : undefined;
+  const wreck = __GAME__ ? createWreck(model) : undefined;
+  if (__GAME__ && wreck) scene.getObjectByName('Basin coordinates')!.add(wreck);
+  const flowers = __GAME__ ? scene.getObjectByName('Blood blossoms') : undefined;
+  const wreckTarget = __GAME__ ? wreck?.getObjectByName('Wreck log target') : undefined;
+  const wreckPoint = __GAME__ ? new THREE.Vector3() : undefined;
+  const exterior = addExterior(model, dunes);
+  openPortholes(model);
+  const cockpit = addCockpit(model, dunes);
+  const floorPlan = addInterior(model, dunes);
+  const hatch = addHatch(model, dunes);
+  const deckLights = floorPlan.lights.map((light) => ({ light, intensity: light.intensity }));
+  model.getObjectByName('Weathered pilot cab')?.traverse((object) => {
+    if (object instanceof THREE.Mesh) object.receiveShadow = true;
+  });
+  model.position.sub(new THREE.Vector3(origin.x, bounds.min.y, origin.z));
+  const travelOrigin = model.position.clone();
+  scene.add(model);
+  const rearCamera = addRearCamera(model, scene, renderer, dunes ? 650 : 210);
+
+  function refreshRear(feed?: Parameters<typeof rearCamera.refresh>[0]) {
+    rearCamera.refresh(feed);
+    if (params.has('measure') || params.has('export')) canvas.dataset.monitorFeed = feed ? 'drone' : 'rear';
+  }
+
+  const size = bounds.getSize(new THREE.Vector3());
+  const radius = size.length() / 2;
+  const center = new THREE.Vector3(0, size.y / 2, 0);
+  const cabinForward = cockpit.target.clone().sub(cockpit.eye).normalize();
+  const cabinBearing = new THREE.Spherical().setFromVector3(cabinForward);
+  const cabinLook = new THREE.Spherical().copy(cabinBearing);
+  const lookTarget = new THREE.Vector3();
+  const hullOrientation = new THREE.Quaternion();
+  const cabinFillOffset = new THREE.Vector3(.32, .28, -.35);
+  const cabinBounce = new THREE.PointLight('#ffca99', 0, 4, 2);
+  model.localToWorld(cabinBounce.position.copy(cockpit.eye).add(cabinFillOffset));
+  scene.add(cabinBounce);
+  controls.minDistance = radius * 0.9;
+  controls.maxDistance = radius * 7;
+
+  let measure: ReturnType<typeof measureFrames> | null = null;
+  let instruments: ReturnType<typeof inspection> | undefined;
+  let drone: DroneController | undefined;
+  let dronePanel: ReturnType<typeof createDronePanel> | undefined;
+  let droneFrame: number | null = null;
+  let lastDroneRender = -Infinity;
+  let droneFeed = false;
+  const pausedFrames = __GAME__ ? new Set<FrameRequestCallback>() : undefined;
+  let pausedAt: number | null = null;
+  let pausedDuration = 0;
+  let resumeSound = false;
+
+  // View, hatch and stair transitions share a clock that excludes menu time.
+  function gameTime(now = performance.now()) {
+    return (pausedAt ?? now) - pausedDuration;
+  }
+
+  function deferUntilResume(frame: FrameRequestCallback) {
+    if (pausedAt === null) return false;
+    pausedFrames!.add(frame);
+    return true;
+  }
+
+  const ambience = createAmbience(model, scene, camera, canvas, deckLights, render, dunes);
+
+  function render() {
+    if (__GAME__ && pausedAt !== null) return;
+    const now = performance.now();
+    if (__GAME__) {
+      const shot = arrivalScene?.shot(camera.aspect);
+      if (shot) {
+        if (instruments) {
+          instruments.update(drive, dunePose, reducedMotion.matches);
+          const { hour, storm, headlights, time } = instruments.ctx;
+          environment.setAtmosphere(hour, storm, headlights, time);
+        }
+        const visible = model.visible;
+        model.visible = visible && arrivalScene!.showWalker;
+        const startMs = measure ? performance.now() : 0;
+        try { renderer.render(scene, shot); }
+        finally { model.visible = visible; }
+        if (measure) measure(performance.now() - startMs);
+        return;
+      }
+    }
+    const view = canvas.dataset.camera;
+    let feedCpuMs = 0;
+    let feedCalls = 0;
+    let feedTriangles = 0;
+    if (drone) {
+      if (view !== 'monitor') {
+        drone.setExpanded(false);
+        drone.recall(now);
+      }
+      drone.update(now, camera.aspect, dunePose.yaw, reducedMotion.matches);
+      dronePanel?.update();
+      if (!document.hidden && drive === 'parked' && droneFrame === null &&
+          (drone.snapshot.phase !== 'docked' || (dronePanel?.active && drone.snapshot.battery < 1))) {
+        droneFrame = requestAnimationFrame(drawDrone);
+      }
+    }
+    if (instruments) {
+      if (instruments.update(drive, dunePose, reducedMotion.matches)) renderer.shadowMap.needsUpdate = true;
+      const {hour, storm, headlights, time} = instruments.ctx;
+      const localStorm = view === 'outside' ? Number(canvas.dataset.dust) * .92 : 0;
+      const effectiveStorm = Math.max(storm, localStorm);
+      environment.setAtmosphere(hour, effectiveStorm, headlights, time);
+      ambience.setHeadlights(headlights > 0);
+      ambience.setWeather(effectiveStorm, instruments.ctx.flow);
+      const sky = Math.floor(hour * 60) + '/' + storm;
+      const droneState = drone?.snapshot;
+      const useDrone = view === 'monitor' && !!dronePanel?.active && droneState?.phase !== 'docked';
+      if (useDrone && drone && droneState) {
+        if (!drone.expanded && (!droneFeed || now - lastRearFrame >= 95)) {
+          const label = droneState.phase === 'returning' ? (droneState.lowBattery ? 'LOW BAT · HOME' : 'RETURNING')
+            : droneState.phase === 'launching' ? 'IN TRANSIT' : String(droneState.heading).padStart(3, '0') + '°';
+          const feedStart = measure ? performance.now() : 0;
+          refreshRear({ camera: drone.camera, craft: drone.craft, label });
+          if (measure) {
+            feedCpuMs = performance.now() - feedStart;
+            ({ calls: feedCalls, triangles: feedTriangles } = renderer.info.render);
+          }
+          lastRearFrame = now;
+          droneFeed = true;
+        }
+      } else if ((view === 'monitor' || (view === 'deck' && rearCamera.inView(camera))) &&
+          (droneFeed || sky !== lastRearSky || (drive !== 'parked' && now - lastRearFrame >= (view === 'monitor' ? 65 : 180)))) {
+        refreshRear();
+        lastRearFrame = now;
+        lastRearSky = sky;
+        droneFeed = false;
+      }
+    }
+    ambience.update();
+    const startMs = measure ? performance.now() : 0;
+    if (drone?.expanded && dronePanel?.active && view === 'monitor') {
+      drone.craft.visible = false;
+      try { renderer.render(scene, drone.camera); }
+      finally { drone.craft.visible = true; }
+    } else renderer.render(scene, camera);
+    if (measure) measure(performance.now() - startMs + feedCpuMs, feedCalls, feedTriangles);
+  }
+
+  function drawDrone(now: number) {
+    droneFrame = null;
+    if (__GAME__ && pausedAt !== null) return;
+    if (document.hidden || drive !== 'parked') return;
+    const state = drone?.snapshot;
+    if (!state || (state.phase === 'docked' && (!dronePanel?.active || state.battery >= 1))) return;
+    const interval = state.phase === 'docked' ? 330 : drone?.expanded ? 55 : 95;
+    if (now - lastDroneRender >= interval) {
+      lastDroneRender = now;
+      render();
+    } else droneFrame = requestAnimationFrame(drawDrone);
+  }
+
+  let selectedView: View = 'threeQuarter';
+  let freelyOrbiting = false;
+  let dragStart: { id: number; x: number; y: number; distance: number } | null = null;
+  let dialDrag: {
+    id: number;
+    x: number;
+    y: number;
+    turned: boolean;
+    turn(pixels: number, released: boolean): void;
+    tap(): void;
+  } | null = null;
+
+  function stopDialDrag() {
+    if (!dialDrag) return;
+    const { id } = dialDrag;
+    dialDrag = null;
+    canvas.classList.remove('turning-dial');
+    if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+  }
+  let hatchFraming = false;
+  let hatchProgress = 0;
+  let hatchOpen = false;
+  let hatchFrame: number | null = null;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const arrivalScene = __GAME__ && wreck
+    ? createArrivalScene(canvas, wreck, gameTime, render, () => pausedAt !== null, reducedMotion,
+      () => drone, event => ambience.droneSound(event), flowers)
+    : undefined;
+  const flowerSurveyHint = __GAME__ && flowers ? document.createElement('p') : undefined;
+  let flowerHintShown = false;
+  if (flowerSurveyHint) {
+    flowerSurveyHint.id = 'flower-survey-hint';
+    flowerSurveyHint.hidden = true;
+    flowerSurveyHint.setAttribute('role', 'status');
+    flowerSurveyHint.textContent = 'Blood blossoms nearby. Park to survey from the rear monitor.';
+    canvas.parentElement!.append(flowerSurveyHint);
+  }
+  let parkingForWreck = false;
+  let steeringAwayFromWreck = false;
+  canvas.dataset.hatch = 'closed';
+  canvas.dataset.rearMode = 'color';
+  canvas.dataset.stable = 'false';
+  canvas.dataset.cabinLights = 'on';
+  canvas.dataset.sound = 'off';
+  let stabilized = false;
+  let cabinLights = true;
+  let nearHatch = false;
+  let drive: 'parked' | 'walking' | 'parking' = 'parked';
+  let arrived = false;
+  let elapsed = 0;
+  let stopAt = Infinity;
+  let lastTick: number | null = null;
+  let driveFrame: number | null = null;
+  let previousDistance = 0;
+  let lastRunDistance = 0;
+  let currentSpeed = 0;
+  let lastManualTime = 0;
+  let throttle = .29;
+  let cadence = 1;
+  let dunePose = { x: 0, z: 0, yaw: 0 };
+  let duneElevation = 0;
+  let lastRearFrame = -Infinity;
+  let lastRearSky = '';
+  let throttleDrag: { id: number; x: number; y: number; value: number; moved: boolean } | null = null;
+  let wheelDrag: { id: number; x: number; value: number } | null = null;
+  const projectedHandle = new THREE.Vector3();
+  const projectedRim = __GAME__ ? new THREE.Vector3() : undefined;
+  canvas.dataset.throttle = String(throttle);
+  const steeringKeys = new Set<string>();
+  const heldTurns = new Map<number, number>();
+  let requestedSteer = 0;
+  canvas.dataset.drive = 'parked';
+  canvas.dataset.heading = '0';
+  canvas.dataset.worldX = '0';
+  canvas.dataset.worldZ = '0';
+  canvas.dataset.steer = '0';
+  canvas.dataset.travel = '0';
+
+  function isPilotSeated() {
+    return canvas.dataset.camera === 'cockpit' && !deck.isActive();
+  }
+
+  function updateSteeringInput() {
+    const inputs = [...heldTurns.values()];
+    const left = steeringKeys.has('a') || inputs.includes(1);
+    const right = steeringKeys.has('d') || inputs.includes(-1);
+    turnLeft.setAttribute('aria-pressed', String(left));
+    turnRight.setAttribute('aria-pressed', String(right));
+    const held = Number(left) - Number(right);
+    requestedSteer = __GAME__ ? THREE.MathUtils.clamp(held + (wheelDrag?.value ?? 0), -1, 1) : held;
+  }
+
+  function stopWheelDrag() {
+    if (!wheelDrag) return;
+    const { id } = wheelDrag;
+    wheelDrag = null;
+    canvas.classList.remove('steering-wheel', 'over-wheel');
+    if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+    updateSteeringInput();
+    if (!steeringKeys.size && !heldTurns.size) {
+      exterior.holdCourse();
+      cockpit.setSteering(0);
+    }
+  }
+
+  function clearSteering() {
+    steeringKeys.clear();
+    heldTurns.clear();
+    if (__GAME__) {
+      stopWheelDrag();
+      if (canvas.classList.contains('over-wheel')) document.getElementById('object-tag')!.hidden = true;
+      canvas.classList.remove('over-wheel');
+    }
+    updateSteeringInput();
+  }
+
+  function canWalk() {
+    return (!__GAME__ || !arrivalScene?.active) && !arrived && !stabilized && canvas.dataset.hatch === 'closed' && !deck.isActive();
+  }
+
+  function cadenceAt(value: number) {
+    return value <= .29 ? .55 + .45 * value / .29 : 1 + 1.1 * (value - .29) / .71;
+  }
+
+  function setThrottle(value: number) {
+    const percent = Math.round(THREE.MathUtils.clamp(value, 0, 1) * 100);
+    throttle = percent / 100;
+    throttleInput.value = String(percent);
+    throttleValue.value = String(percent) + '%';
+    canvas.dataset.throttle = String(throttle);
+    cockpit.setThrottle(throttle);
+    if (__GAME__) instruments?.refreshDrive();
+    if (drive === 'parked') render();
+  }
+
+  function sampleGait(seconds: number, draw = true, parkRequest = Infinity, steer = 0,
+    setting = throttle, frameSeconds = 0): GaitState {
+    const state = exterior.setGait(seconds, parkRequest, steer, setting);
+    const travel = previousDistance + state.distance;
+    const footprints = environment.setPose(state.pose, travelOrigin, state.landings,
+      __GAME__ ? gameTime() : undefined);
+    if (dunes) {
+      dunePose = state.pose;
+      if (__GAME__ && fieldLog) {
+        const range = Math.hypot(dunePose.x - WRECK.x, dunePose.z - WRECK.z);
+        if (wreck) wreck.visible = range <= 55;
+        if (!fieldLog.seen && range < 18) {
+          fieldLog.seen = true;
+          fieldLog.seenHour = instruments?.ctx.hour ?? 15.5;
+          instruments?.notifyWreck();
+        }
+        const discovery = fieldLog.recovered ? 'recovered' : fieldLog.seen ? 'seen' : 'signal';
+        if (canvas.dataset.discovery !== discovery) canvas.dataset.discovery = discovery;
+      }
+      if (__GAME__ && flowers && flowerSurveyHint && !flowerHintShown && surveyDistance(flowers.position) <= 18) {
+        flowerHintShown = true;
+        flowerSurveyHint.hidden = false;
+        window.setTimeout(() => { flowerSurveyHint.hidden = true; }, 8500);
+      }
+      duneElevation = state.elevation;
+      // Speed reflects actual travel, including braking, measured against real time.
+      if (frameSeconds > 0) currentSpeed = state.parked ? 0 : Math.max(0, (state.distance - lastRunDistance) * 1.5 / frameSeconds);
+      if (frameSeconds > 0) lastRunDistance = state.distance;
+      const grade = Math.round(state.grade * 100);
+      const gradeText = grade === 0 ? 'Level' : Math.abs(grade) + '% ' + (grade > 0 ? 'uphill' : 'downhill');
+      const speedText = currentSpeed.toFixed(2) + ' m/s';
+      if (driveGrade.textContent !== gradeText) driveGrade.textContent = gradeText;
+      if (driveSpeed.textContent !== speedText) driveSpeed.textContent = speedText;
+      canvas.dataset.grade = state.grade.toFixed(4);
+      canvas.dataset.elevation = (state.elevation * 1.5).toFixed(4);
+      canvas.dataset.speed = currentSpeed.toFixed(4);
+      canvas.dataset.footprints = String(footprints);
+    }
+    cockpit.setSteering(state.steer);
+    ambience.setGait(state, seconds, parkRequest);
+    renderer.shadowMap.needsUpdate = true;
+    const heading = THREE.MathUtils.radToDeg(state.pose.yaw);
+    canvas.dataset.heading = heading.toFixed(4);
+    canvas.dataset.worldX = (state.pose.x * 1.5).toFixed(4);
+    canvas.dataset.worldZ = (state.pose.z * 1.5).toFixed(4);
+    canvas.dataset.steer = state.steer.toFixed(4);
+    const bearing = THREE.MathUtils.euclideanModulo(Math.round(-heading), 360);
+    const bearingText = 'Bearing ' + String(bearing).padStart(3, '0') + '°';
+    const distanceText = (travel * 1.5).toFixed(1) + ' m traveled';
+    if (driveBearing.textContent !== bearingText) driveBearing.textContent = bearingText;
+    if (driveDistance.textContent !== distanceText) driveDistance.textContent = distanceText;
+    canvas.dataset.travel = travel.toFixed(4);
+    canvas.dataset.phase = state.phase.toFixed(4);
+    if (deck.isActive()) {
+      deck.followHull();
+      const now = performance.now();
+      const monitor = canvas.dataset.camera === 'monitor';
+      if (!dunes && draw && (state.parked || now - lastRearFrame >= (monitor ? 40 : 100)) &&
+          (monitor || (canvas.dataset.camera === 'deck' && rearCamera.inView(camera)))) {
+        refreshRear();
+        lastRearFrame = now;
+      }
+    } else if (selectedView === 'cockpit') {
+      aimCabinCamera();
+    }
+    if (draw) render();
+    return state;
+  }
+
+  function animateDrive(now: number, preview = false) {
+    driveFrame = null;
+    if ((__GAME__ && pausedAt !== null) || drive === 'parked' || (document.hidden && !preview)) return;
+    const frameSeconds = lastTick === null ? 0 : Math.max(0, (now - lastTick) / 1000);
+    const steer = drive === 'walking' && isPilotSeated() ? requestedSteer : 0;
+    let state: GaitState;
+    if (dunes && drive === 'walking') {
+      // Integrate the eased cadence across the whole frame, including dropped frames.
+      const target = cadenceAt(throttle);
+      const blend = 1 - Math.exp(-frameSeconds / .45);
+      const next = elapsed + target * frameSeconds + (cadence - target) * .45 * blend;
+      cadence += (target - cadence) * blend;
+      do {
+        const shoreGap = approachGap(dunePose.x, dunePose.z);
+        const firstVisit = __GAME__ && fieldLog && !fieldLog.approachShown && !fieldLog.recovered;
+        const wreckRange = __GAME__ ? Math.hypot(dunePose.x - WRECK.x, dunePose.z - WRECK.z) : Infinity;
+        const wreckGap = wreckRange - (firstVisit ? wreckParkRange : wreckVehicleClearance);
+        // Bound each step by the nearest possible stop so even a long frame cannot skip it.
+        const stopGap = __GAME__ ? Math.min(shoreGap, wreckGap) : shoreGap;
+        elapsed = Math.min(next, elapsed + Math.max(.45, stopGap / (pace * 1.6)));
+        state = sampleGait(elapsed, elapsed === next, stopAt, steer, throttle, elapsed === next ? frameSeconds : 0);
+        const shoreReached = approachGap(state.pose.x, state.pose.z) <= 0;
+        let wreckReached = false;
+        let wreckBlocked = false;
+        if (__GAME__) {
+          const { x, z, yaw } = state.pose;
+          const dx = WRECK.x - x;
+          const dz = WRECK.z - z;
+          const range = Math.hypot(dx, dz);
+          const closing = range < wreckRange - .00001 && -dx * Math.cos(yaw) + dz * Math.sin(yaw) > 0;
+          wreckReached = !!firstVisit && range <= wreckParkRange && closing;
+          if (range > wreckVehicleClearance + .12) steeringAwayFromWreck = false;
+          // At the collision boundary a new drive must be able to build up a turn and slide clear.
+          wreckBlocked = !steeringAwayFromWreck && closing && wreckRange >= wreckVehicleClearance - .001 &&
+            range <= wreckVehicleClearance + .02;
+        }
+        if (shoreReached || wreckReached || wreckBlocked) {
+          if (shoreReached) {
+            arrived = true;
+            canvas.dataset.arrived = 'true';
+          } else if (wreckReached) {
+            parkingForWreck = true;
+            canvas.dataset.wreckScene = 'parking';
+          }
+          toggleDrive();
+          elapsed += (next - elapsed) / cadence;
+          state = sampleGait(elapsed, true, stopAt, 0, throttle, frameSeconds);
+          break;
+        }
+      } while (elapsed < next);
+    } else {
+      elapsed += frameSeconds;
+      state = sampleGait(elapsed, true, stopAt, steer, throttle, frameSeconds);
+    }
+    lastTick = now;
+    if (drive === 'parking' && state.parked) {
+      previousDistance += state.distance;
+      currentSpeed = 0;
+      if (dunes) canvas.dataset.speed = '0.0000';
+      drive = 'parked';
+      lastTick = null;
+      updateMachineControls();
+      if (__GAME__ && parkingForWreck && fieldLog && arrivalScene) {
+        parkingForWreck = false;
+        fieldLog.approachShown = true;
+        deck.stopInput();
+        stopDialDrag();
+        const pointer = dragStart?.id ?? throttleDrag?.id;
+        dragStart = throttleDrag = null;
+        if (pointer !== undefined && canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer);
+        if (document.querySelector('#instrument[open]')) instruments?.ctx.close();
+        arrivalScene.begin();
+      }
+    } else {
+      driveFrame = requestAnimationFrame(animateDrive);
+    }
+  }
+
+  function toggleDrive() {
+    if (drive === 'walking') {
+      drive = 'parking';
+      stopAt = elapsed;
+      ambience.setEngine(false);
+      clearSteering();
+    } else if (drive === 'parked' && canWalk()) {
+      delete canvas.dataset.gaitSampling;
+      if (__GAME__) steeringAwayFromWreck =
+        Math.hypot(dunePose.x - WRECK.x, dunePose.z - WRECK.z) <= wreckVehicleClearance + .12;
+      drive = 'walking';
+      elapsed = 0;
+      cadence = 1;
+      lastRunDistance = 0;
+      lastTick = performance.now();
+      stopAt = Infinity;
+      stride.value = '0';
+      if (!dunes) exterior.setLegPose(0);
+      exterior.beginDrive();
+      ambience.setEngine(true);
+      if (!document.hidden) driveFrame = requestAnimationFrame(animateDrive);
+    } else return;
+    updateMachineControls();
+  }
+
+  const hatchWarning = 'Close the side hatch to release stabilizers';
+  let warningTimer = 0;
+  const blockedSwitch = __GAME__ ? document.createElement('span') : null;
+  if (blockedSwitch) {
+    blockedSwitch.id = 'switch-warning';
+    blockedSwitch.setAttribute('role', 'status');
+    canvas.parentElement!.append(blockedSwitch);
+  }
+  function showSwitchWarning(message: string, x: number, y: number) {
+    if (!blockedSwitch) return;
+    const rect = canvas.getBoundingClientRect();
+    blockedSwitch.textContent = message;
+    blockedSwitch.style.left = Math.max(6, Math.min(rect.width - blockedSwitch.offsetWidth - 6, x - rect.left + 12)) + 'px';
+    blockedSwitch.style.top = Math.max(6, Math.min(rect.height - blockedSwitch.offsetHeight - 6,
+      y - rect.top - blockedSwitch.offsetHeight - 15)) + 'px';
+    window.clearTimeout(warningTimer);
+    warningTimer = window.setTimeout(() => { blockedSwitch.textContent = ''; }, 3200);
+  }
+
+  function updateMachineControls() {
+    const mode = canvas.dataset.camera;
+    const outside = mode === 'outside' || mode === 'stairs';
+    const cabin = selectedView === 'cockpit' && !outside;
+    const offerHatch = selectedView === 'profile' || nearHatch;
+    const hatchState = canvas.dataset.hatch;
+    const securedDoor = hatchState === 'closed';
+    if (__GAME__) {
+      const locked = !stabilized || drive !== 'parked';
+      hatch.updatePushbutton?.(hatchState === 'open' ? 'open' : !securedDoor ? 'moving' : locked ? 'locked' : 'ready');
+      if (blockedSwitch?.textContent) {
+        const clear = blockedSwitch.textContent === hatchWarning ? securedDoor || mode !== 'cockpit'
+          : (!locked || !securedDoor || mode !== 'deck' && mode !== 'hatch');
+        if (clear) blockedSwitch.textContent = '';
+      }
+    }
+    hatchToggle.hidden = !offerHatch || outside;
+    hatchToggle.disabled = !stabilized || outside || drive !== 'parked';
+    stabilize.hidden = !offerHatch && mode !== 'cockpit' && mode !== 'leg';
+    stabilize.disabled = drive !== 'parked' || (stabilized && !securedDoor);
+    stabilize.setAttribute('aria-pressed', String(stabilized));
+    stabilize.textContent = stabilized ? 'Release stabilizers' : 'Stabilize';
+    lightsSwitch.hidden = !cabin || (mode !== 'cockpit' && mode !== 'deck');
+    stride.disabled = stabilized || drive !== 'parked';
+    stand.disabled = drive === 'parking' || !dunes && drive !== 'parked';
+    canvas.dataset.drive = drive;
+    if (__GAME__) ambience.setDriving?.(drive === 'walking');
+    const courseHold = dunes && !outside && deck.isActive() && drive === 'walking';
+    if (dunes) canvas.dataset.autopilot = courseHold ? 'on' : 'off';
+    const belowDeck = deck.isActive() && (!dunes || drive === 'parked');
+    walkToggle.hidden = outside || belowDeck || arrived && drive === 'parked';
+    walkToggle.disabled = arrived || drive === 'parking' || (drive === 'parked' && (stabilized || !securedDoor));
+    const pilot = isPilotSeated();
+    steering.hidden = !pilot || drive !== 'walking';
+    driveReadout.hidden = !pilot && !courseHold || !dunes && drive === 'parked';
+    throttleControl.hidden = !dunes || (!pilot && mode !== 'trail' && mode !== 'profile');
+    throttleInput.disabled = drive === 'parking';
+    if (!pilot) {
+      throttleDrag = null;
+      stopDialDrag();
+      if (__GAME__) stopWheelDrag();
+    }
+    if (pilot) {
+      hint.textContent = arrived ? 'Drag or use arrows to look around' : drive === 'walking'
+        ? (dunes ? (__GAME__ ? 'Drag the wheel or use A / D to steer · S park' : 'A / D steer · Q / E throttle · S park') : 'A / D steer · S park · Drag or use arrows to look')
+        : (dunes ? 'W walk · Drag the gear lever for throttle' : 'W start walking · Drag or use arrows to look');
+    }
+    const driveLabel = drive === 'parked' ? 'Walk' : drive === 'walking' ? 'Park' : 'Parking…';
+    if (walkToggle.textContent !== driveLabel) walkToggle.textContent = driveLabel;
+    const driveNote = arrived ? (drive === 'parking' ? 'Parking at Sirocco Oasis' : 'Sirocco Oasis · Arrived')
+      : drive === 'walking' ? (courseHold ? 'Course hold' : 'Under way') : drive === 'parking' ? (__GAME__ && parkingForWreck ? 'Parking near Walker 17' : 'Settling the feet')
+      : !securedDoor ? (__GAME__ && stabilized ? hatchWarning : 'Close the hatch to walk') : stabilized ? 'Release stabilizers to walk' : '';
+    driveState.hidden = !driveNote || walkToggle.hidden && !arrived;
+    if (driveState.textContent !== driveNote) driveState.textContent = driveNote;
+    if (__GAME__) instruments?.refreshDrive();
+    for (const button of presetButtons) button.disabled = outside;
+    resetButton.disabled = outside;
+    let note = '';
+    if (mode === 'outside') note = 'Climb aboard to switch views.';
+    else if (offerHatch && !stabilized) note = 'Stabilize to unlock the hatch.';
+    else if (stabilized && !securedDoor && !stabilize.hidden) note = 'Close the hatch to release.';
+    interlock.hidden = !note;
+    if (interlock.textContent !== note) interlock.textContent = note;
+  }
+
+  function toggleStabilizers() {
+    if (drive !== 'parked' || (stabilized && canvas.dataset.hatch !== 'closed')) return;
+    stabilized = !stabilized;
+    canvas.dataset.stable = String(stabilized);
+    ambience.setStable(stabilized);
+    if (stabilized) {
+      stride.value = '0';
+      if (!dunes) exterior.setLegPose(0);
+      renderer.shadowMap.needsUpdate = true;
+    }
+    updateMachineControls();
+    render();
+  }
+
+  function toggleCabinLights() {
+    cabinLights = !cabinLights;
+    canvas.dataset.cabinLights = cabinLights ? 'on' : 'off';
+    lightsSwitch.setAttribute('aria-pressed', String(cabinLights));
+    ambience.setLights(cabinLights);
+    render();
+  }
+
+  function toBasin(x: number, z: number) {
+    const c = Math.cos(dunePose.yaw);
+    const s = Math.sin(dunePose.yaw);
+    const dx = x - travelOrigin.x;
+    const dz = z - travelOrigin.z;
+    return { x: dunePose.x + c * dx + s * dz, z: dunePose.z - s * dx + c * dz };
+  }
+
+  function groundHeight(x: number, z: number) {
+    const point = toBasin(x, z);
+    return heightAt(point.x, point.z) - duneElevation - .012;
+  }
+
+  const shoreFrame = {
+    toBasin(x: number, z: number) { return toBasin(model.position.x + x, model.position.z + z); },
+    fromBasin(x: number, z: number) {
+      const dx = x - dunePose.x;
+      const dz = z - dunePose.z;
+      const c = Math.cos(dunePose.yaw);
+      const s = Math.sin(dunePose.yaw);
+      return {
+        x: c * dx - s * dz + travelOrigin.x - model.position.x,
+        z: s * dx + c * dz + travelOrigin.z - model.position.z,
+      };
+    },
+  };
+  const deck = setupDeck(model, camera, canvas, hint, floorPlan,
+    () => { if (drive === 'parked') render(); }, () => showView('cockpit'), {
+    showHatch(nearby) {
+      nearHatch = nearby;
+      updateMachineControls();
+    },
+    refreshRear,
+    ...(__GAME__ ? {
+      gameTime, deferUntilResume,
+      showHatchLock(message: string) {
+        const point = model.localToWorld(new THREE.Vector3(...hatchPushbutton)).project(camera);
+        const rect = canvas.getBoundingClientRect();
+        showSwitchWarning(message, rect.left + (point.x + 1) * rect.width / 2, rect.top + (1 - point.y) * rect.height / 2);
+      },
+      nearbyWreck: () => drive === 'parked' && Math.hypot(dunePose.x - WRECK.x, dunePose.z - WRECK.z) <= 18
+        ? shoreFrame : undefined,
+      outsideClear(x: number, z: number) {
+        const point = shoreFrame.toBasin(x, z);
+        return canWalkPastWreck(point.x, point.z);
+      },
+      wreckDiscovery(x: number, z: number, ray?: THREE.Raycaster) {
+        if (!wreckTarget || !wreckPoint || !fieldLog) return;
+        if (Math.hypot(dunePose.x - WRECK.x, dunePose.z - WRECK.z) > 24) return;
+        wreckTarget.getWorldPosition(wreckPoint);
+        if (Math.hypot(model.position.x + x - wreckPoint.x, model.position.z + z - wreckPoint.z) > 3.2) return;
+        if (ray && !ray.intersectObject(wreckTarget, false).length) return;
+        return {
+          label: fieldLog.recovered ? 'Read recovered log' : 'Inspect the wreck',
+          run() {
+            const ctx = instruments!.ctx;
+            if (!fieldLog.seen) { fieldLog.seen = true; fieldLog.seenHour = ctx.hour; }
+            if (!fieldLog.recovered) {
+              fieldLog.recovered = true;
+              fieldLog.recoveredHour = ctx.hour;
+              canvas.dataset.discovery = 'recovered';
+            }
+            deck.refreshDiscovery?.();
+            showRecoveredPage(ctx);
+          },
+        };
+      },
+    } : {}),
+    grateSound: ambience.grateSound,
+    setRearZoom: dunes ? value => { rearCamera.setZoom(value); refreshRear(); } : undefined,
+    groundHeight: dunes ? groundHeight : undefined,
+    nearbyShore: dunes ? () => shoreDistance(dunePose.x, dunePose.z) < 23 ? shoreFrame : undefined : undefined,
+    hatch: dunes ? hatch : undefined,
+    toggleHatch: dunes ? toggleHatch : undefined,
+    setRearNight(enabled) {
+      rearCamera.setNight(enabled);
+      canvas.dataset.rearMode = enabled ? 'night' : 'color';
+    },
+  });
+
+  function aimCabinCamera() {
+    // Widen the view in portrait so the main controls always fit.
+    const neededAngle = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(57 / 2)) / camera.aspect));
+    camera.fov = Math.min(90, Math.max(cockpit.fov, neededAngle));
+    camera.updateProjectionMatrix();
+    model.localToWorld(camera.position.copy(cockpit.eye));
+    model.localToWorld(lookTarget.setFromSpherical(cabinLook).add(cockpit.eye));
+    model.getWorldQuaternion(hullOrientation);
+    camera.up.set(0, 1, 0).applyQuaternion(hullOrientation);
+    camera.lookAt(lookTarget);
+    model.localToWorld(cabinBounce.position.copy(cockpit.eye).add(cabinFillOffset));
+  }
+
+  function updateCabinCamera() {
+    aimCabinCamera();
+    render();
+  }
+
+  function lookAround(horizontal: number, vertical: number) {
+    if (drone && dronePanel?.active && canvas.dataset.camera === 'monitor') {
+      drone.pan(horizontal);
+      if (drive === 'parked') {
+        lastRearFrame = -Infinity;
+        render();
+      }
+      return;
+    }
+    if (deck.isActive()) {
+      deck.look(horizontal, vertical);
+      return;
+    }
+    cabinLook.theta = THREE.MathUtils.clamp(cabinLook.theta + horizontal, cabinBearing.theta - 0.48, cabinBearing.theta + 0.48);
+    cabinLook.phi = THREE.MathUtils.clamp(cabinLook.phi + vertical, cabinBearing.phi - 0.33, cabinBearing.phi + 0.33);
+    updateCabinCamera();
+  }
+
+  function frameExterior(view: keyof typeof exteriorViews) {
+    const { direction, offset, zoom } = exteriorViews[view];
+    camera.up.set(0, 1, 0);
+    if (view === 'trail' && arrived) {
+      const lake = new THREE.Vector3(oasisX - dunePose.x, 0, oasisZ - dunePose.z)
+        .applyAxisAngle(camera.up, -dunePose.yaw).add(travelOrigin);
+      camera.fov = 53;
+      camera.updateProjectionMatrix();
+      controls.target.copy(center).lerp(lake, .59).setY(2.4);
+      const perspective = Math.min(1, camera.aspect);
+      controls.maxDistance = Math.max(radius * 7, 106 / perspective);
+      camera.position.copy(controls.target).add(new THREE.Vector3(34, 33, 28).divideScalar(perspective));
+      controls.update();
+      render();
+      return;
+    }
+    controls.maxDistance = radius * 7;
+    camera.fov = view === 'trail' ? 39 : 34;
+    camera.updateProjectionMatrix();
+    const verticalHalfAngle = THREE.MathUtils.degToRad(camera.fov / 2);
+    const horizontalHalfAngle = Math.atan(Math.tan(verticalHalfAngle) * camera.aspect);
+    const distance = radius / Math.sin(Math.min(verticalHalfAngle, horizontalHalfAngle));
+    controls.target.copy(center).add(new THREE.Vector3(...offset).multiplyScalar(size.x));
+    controls.target.y = Math.max(0.35, controls.target.y);
+    camera.position.copy(controls.target).add(
+      new THREE.Vector3(...direction).normalize().multiplyScalar(distance * zoom),
+    );
+    controls.update();
+    render();
+  }
+
+  function frameHatch() {
+    camera.fov = 37;
+    camera.updateProjectionMatrix();
+    const perspective = Math.min(1, camera.aspect);
+    controls.target.copy(model.localToWorld(new THREE.Vector3(-.3, 1.9, -2.1)));
+    camera.position.copy(controls.target).add(new THREE.Vector3(arrived ? .46 : -.45, arrived ? .32 : .10, -1).multiplyScalar(7.4 / perspective));
+    controls.update();
+    render();
+  }
+
+  function showView(view: View) {
+    if (deck.isOutside()) return;
+    clearSteering();
+    camera.up.set(0, 1, 0);
+    selectedView = view;
+    freelyOrbiting = false;
+    dragStart = null;
+    stopDialDrag();
+    hatchFraming = false;
+    controls.enabled = view !== 'cockpit';
+    deck.reset(view === 'cockpit');
+    for (const { light, intensity } of deckLights) light.intensity = view === 'cockpit' ? intensity : 0;
+    strideControl.hidden = view !== 'leg' || dunes;
+    cabinBounce.intensity = view === 'cockpit' ? 1.7 : 0;
+    stride.value = '0';
+    if (!dunes && drive === 'parked') exterior.setLegPose(0);
+    renderer.shadowMap.needsUpdate = true;
+    canvas.dataset.camera = view;
+    updateMachineControls();
+    for (const button of presetButtons) {
+      button.setAttribute('aria-pressed', String(button.dataset.view === view));
+    }
+    if (view === 'cockpit') {
+      cabinLook.copy(cabinBearing);
+      updateCabinCamera();
+    } else {
+      hint.textContent = 'Drag to orbit · Scroll or pinch to zoom';
+      frameExterior(view);
+    }
+  }
+
+  function resize() {
+    const { clientWidth, clientHeight } = canvas;
+    if (__GAME__ && (!clientWidth || !clientHeight)) return;
+    renderer.setSize(clientWidth, clientHeight, false);
+    camera.aspect = clientWidth / Math.max(1, clientHeight);
+    camera.updateProjectionMatrix();
+    if (deck.isActive()) deck.resize();
+    else if (selectedView === 'cockpit') updateCabinCamera();
+    else if (selectedView === 'profile' && hatchFraming && !freelyOrbiting) frameHatch();
+    else if (!freelyOrbiting) frameExterior(selectedView);
+    else render();
+  }
+
+  function surveyDistance(point: { x: number; z: number }) {
+    return Math.hypot(dunePose.x - point.x, dunePose.z - point.z);
+  }
+
+  function nearbySurvey(): SurveySite | undefined {
+    if (wreck && fieldLog?.seen && surveyDistance(WRECK) <= 18) return 'wreck';
+    if (flowers && surveyDistance(flowers.position) <= 18) return 'flowers';
+  }
+
+  if (dunes) {
+    drone = addDrone(model, groundHeight, event => ambience.droneSound(event));
+    dronePanel = createDronePanel(drone, canvas, render, __GAME__ ? {
+      nearby: nearbySurvey,
+      start(site, focus) {
+        if (!arrivalScene || arrivalScene.active || pausedAt !== null) return;
+        if (site === 'wreck' && fieldLog) fieldLog.approachShown = true;
+        if (flowerSurveyHint) flowerSurveyHint.hidden = true;
+        deck.stopInput();
+        arrivalScene.begin(site, focus);
+      },
+    } : undefined);
+    instruments = inspection({
+      scene, model, camera, canvas, render, fieldLog,
+      ...(__GAME__ ? {
+        waypointPosition() {
+          const { x, z } = deck.isOutside() ? toBasin(camera.position.x, camera.position.z) : dunePose;
+          const nearFlowers = flowers && Math.hypot(x - flowers.position.x, z - flowers.position.z) <= 18;
+          return { x, z, name: nearFlowers ? 'Blood blossoms' : undefined };
+        },
+      } : {}),
+    }, deck, () => {
+      clearSteering();
+      stopDialDrag();
+      if (drive === 'walking') exterior.holdCourse();
+    }, event => {
+      const toggle = ambience.hitSwitch(event);
+      if (__GAME__ && toggle === 'stable' && stabilized && canvas.dataset.hatch !== 'closed') {
+        return {label: hatchWarning, run: () => showSwitchWarning(hatchWarning, event.clientX, event.clientY)};
+      }
+      if (toggle === 'stable') return {label:stabilize.textContent!, run:toggleStabilizers};
+      if (toggle === 'lights') return {label:'Deck lamps', run:toggleCabinLights};
+      if (__GAME__ && toggle === 'drive') return {
+        label: walkToggle.disabled && driveState.textContent ? driveState.textContent : walkToggle.textContent!,
+        run: () => walkToggle.click(),
+      };
+      if (toggle === 'headlights') return {label:'Headlights', run:() => {
+        const ctx = instruments!.ctx;
+        ctx.headlights = ctx.headlights > 0 ? 0 : 1;
+      }};
+      if (overThrottle(event)) {
+        return __GAME__ ? { label: 'Throttle · Tap or drag', run: () => instruments?.showThrottle() }
+          : {label:'Drag throttle',run:()=>throttleInput.focus()};
+      }
+    });
+  }
+  if (params.has('measure')) measure = measureFrames(canvas, renderer, model, scene);
+  renderer.shadowMap.needsUpdate = true;
+  if (__GAME__ && saved) {
+    const { pose, hour, flow, storm, headlights } = saved;
+    previousDistance = saved.distance;
+    arrived = saved.arrived || approachGap(pose.x, pose.z) <= 0;
+    stabilized = saved.stable;
+    cabinLights = saved.cabinLights;
+    canvas.dataset.arrived = String(arrived);
+    canvas.dataset.stable = String(stabilized);
+    canvas.dataset.cabinLights = cabinLights ? 'on' : 'off';
+    lightsSwitch.setAttribute('aria-pressed', String(cabinLights));
+    ambience.setStable(stabilized);
+    ambience.setLights(cabinLights);
+    exterior.resetDrive(pose);
+    environment.restoreTerrain!(pose, saved.prints);
+    Object.assign(instruments!.ctx, { pose, hour, flow, storm, headlights });
+    instruments!.restoreInstruments(saved);
+    sampleGait(0, false, 0, 0, saved.throttle);
+    setThrottle(saved.throttle);
+    // Set the charge after initializing the restored scenery and instruments.
+    drone!.restoreCharge!(saved.battery);
+  } else if (dunes) sampleGait(0, false, 0);
+  resize();
+  if (shorePreview) {
+    // The review starts at the same parked state produced by the crossing.
+    setThrottle(1);
+    toggleDrive();
+    if (driveFrame !== null) cancelAnimationFrame(driveFrame);
+    animateDrive(performance.now() + 1_080_000, true);
+    setThrottle(.29);
+  }
+  showView(dunes || params.has('pilot') ? 'cockpit' : 'threeQuarter');
+  refreshRear();
+  new ResizeObserver(resize).observe(canvas);
+  controls.addEventListener('change', render);
+  controls.addEventListener('start', () => {
+    freelyOrbiting = true;
+    for (const button of presetButtons) button.setAttribute('aria-pressed', 'false');
+  });
+  function overThrottle(event: PointerEvent) {
+    if (!dunes || !isPilotSeated() || (!__GAME__ && drive === 'parking')) return false;
+    const bounds = canvas.getBoundingClientRect();
+    cockpit.throttleCenter(projectedHandle).project(camera);
+    const x = bounds.left + (projectedHandle.x + 1) * bounds.width / 2;
+    const y = bounds.top + (1 - projectedHandle.y) * bounds.height / 2;
+    return Math.abs(event.clientX - x) <= 21 && Math.abs(event.clientY - y) <= 21;
+  }
+  function overWheel(event: PointerEvent) {
+    if (drive !== 'walking' || pausedAt !== null || !isPilotSeated()) return false;
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    const tolerance = event.pointerType === 'touch' ? 24 : 18;
+    const segments = 8;
+    const halfArc = Math.PI / 3;
+    const rim = projectedRim!;
+    let fromX = 0;
+    let fromY = 0;
+    for (let index = 0; index <= segments; index++) {
+      cockpit.wheelRimPoint!((index / segments * 2 - 1) * halfArc, rim).project(camera);
+      const toX = (rim.x + 1) * rect.width / 2;
+      const toY = (1 - rim.y) * rect.height / 2;
+      if (index) {
+        const dx = toX - fromX;
+        const dy = toY - fromY;
+        const offset = THREE.MathUtils.clamp(((x - fromX) * dx + (y - fromY) * dy)
+          / (dx * dx + dy * dy || 1), 0, 1);
+        if (Math.hypot(x - fromX - offset * dx, y - fromY - offset * dy) <= tolerance) return true;
+      }
+      fromX = toX;
+      fromY = toY;
+    }
+    return false;
+  }
+  function showWheelHint(event: PointerEvent) {
+    const tag = document.getElementById('object-tag')!;
+    tag.textContent = 'Drag to steer';
+    tag.hidden = false;
+    const rect = canvas.getBoundingClientRect();
+    tag.style.left = Math.max(5, Math.min(rect.width - tag.offsetWidth - 6, event.clientX - rect.left + 14)) + 'px';
+    tag.style.top = Math.max(4, event.clientY - rect.top - 40) + 'px';
+  }
+  throttleInput.addEventListener('input', () => setThrottle(throttleInput.valueAsNumber / 100));
+  canvas.addEventListener('pointerdown', (event) => {
+    if (throttleDrag || dialDrag || dragStart || (__GAME__ && wheelDrag) || event.button !== 0) return;
+    if (overThrottle(event)) {
+      canvas.focus({ preventScroll: true });
+      canvas.setPointerCapture(event.pointerId);
+      throttleDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, value: throttle, moved: false };
+      return;
+    }
+    if (selectedView !== 'cockpit') return;
+    const action = isPilotSeated() || deck.nearPilot() ? instruments?.hit(event) : undefined;
+    if (action?.startDrag) {
+      canvas.classList.remove('over-throttle');
+      canvas.classList.add('turning-dial');
+      canvas.focus({ preventScroll: true });
+      canvas.setPointerCapture(event.pointerId);
+      dialDrag = {
+        id: event.pointerId, x: event.clientX, y: event.clientY, turned: false,
+        turn: action.startDrag(), tap: action.run,
+      };
+      return;
+    }
+    if (__GAME__ && event.isPrimary && !action && overWheel(event)) {
+      event.preventDefault();
+      canvas.focus({ preventScroll: true });
+      canvas.setPointerCapture(event.pointerId);
+      wheelDrag = { id: event.pointerId, x: event.clientX, value: 0 };
+      canvas.classList.add('steering-wheel');
+      return;
+    }
+    canvas.setPointerCapture(event.pointerId);
+    dragStart = { id: event.pointerId, x: event.clientX, y: event.clientY, distance: 0 };
+  });
+  function moveDial(drag: NonNullable<typeof dialDrag>, event: PointerEvent, released: boolean) {
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!drag.turned && Math.hypot(dx, dy) < 5) return;
+    drag.turned = true;
+    drag.turn(dx - dy, released);
+  }
+  function moveThrottle(drag: NonNullable<typeof throttleDrag>, event: PointerEvent) {
+    const dy = drag.y - event.clientY;
+    if (__GAME__) {
+      if (!drag.moved && Math.hypot(event.clientX - drag.x, dy) < 5) return;
+      drag.moved = true;
+      if (drive === 'parking') return;
+    }
+    const pixels = Math.max(100, canvas.clientHeight * .28);
+    setThrottle(drag.value + dy / pixels);
+  }
+  canvas.addEventListener('pointermove', (event) => {
+    if (__GAME__ && wheelDrag) {
+      if (wheelDrag.id === event.pointerId) {
+        const dx = wheelDrag.x - event.clientX;
+        const movement = Math.max(0, Math.abs(dx) - 5);
+        wheelDrag.value = Math.sign(dx) * Math.min(1, movement / 95);
+        updateSteeringInput();
+      }
+      return;
+    }
+    if (dialDrag) {
+      if (dialDrag.id === event.pointerId) moveDial(dialDrag, event, false);
+      return;
+    }
+    if (throttleDrag?.id === event.pointerId) {
+      moveThrottle(throttleDrag, event);
+      return;
+    }
+    const overLever = !dragStart && overThrottle(event);
+    if (__GAME__) {
+      const grab = !dragStart && !overLever && event.pointerType !== 'touch'
+        && overWheel(event) && !instruments?.hit(event);
+      canvas.classList.toggle('over-wheel', grab);
+      instruments?.hover(event, !!dragStart || grab);
+      if (grab) showWheelHint(event);
+    } else {
+      instruments?.hover(event, !!dragStart);
+    }
+    canvas.classList.toggle('over-throttle', overLever);
+    if (event.pointerId !== dragStart?.id) return;
+    const dx = event.clientX - dragStart.x;
+    const dy = event.clientY - dragStart.y;
+    dragStart.distance += Math.hypot(dx, dy);
+    lookAround(-dx * 0.004, -dy * 0.004);
+    dragStart.x = event.clientX;
+    dragStart.y = event.clientY;
+  });
+  canvas.addEventListener('pointerup', (event) => {
+    if (__GAME__ && wheelDrag?.id === event.pointerId) {
+      stopWheelDrag();
+      return;
+    }
+    if (__GAME__ && throttleDrag?.id === event.pointerId) {
+      const drag = throttleDrag;
+      throttleDrag = null;
+      moveThrottle(drag, event);
+      if (!drag.moved && isPilotSeated()) instruments?.showThrottle();
+      return;
+    }
+    if (dialDrag?.id === event.pointerId) {
+      const drag = dialDrag;
+      stopDialDrag();
+      moveDial(drag, event, true);
+      if (!drag.turned) { drag.tap(); render(); }
+      return;
+    }
+    if (drone?.expanded || event.pointerId !== dragStart?.id || dragStart.distance > 6) return;
+    if (instruments) {
+      const action = instruments.hit(event);
+      if (action) { action.run(); render(); }
+      return;
+    }
+    if (deck.isActive()) return;
+    const clicked = ambience.hitSwitch(event);
+    if (clicked === 'stable') toggleStabilizers();
+    if (clicked === 'lights') toggleCabinLights();
+  });
+  for (const type of ['pointercancel', 'lostpointercapture'] as const) {
+    canvas.addEventListener(type, (event) => {
+      if (dragStart?.id === event.pointerId) dragStart = null;
+      if (throttleDrag?.id === event.pointerId) throttleDrag = null;
+      if (dialDrag?.id === event.pointerId) stopDialDrag();
+      if (__GAME__ && wheelDrag?.id === event.pointerId) stopWheelDrag();
+    });
+  }
+  canvas.addEventListener('pointerleave', () => {
+    canvas.classList.remove('over-throttle');
+    if (__GAME__) canvas.classList.remove('over-wheel');
+  });
+  canvas.addEventListener('wheel', event => {
+    if (!drone || !dronePanel?.active || canvas.dataset.camera !== 'monitor') return;
+    event.preventDefault();
+    drone.zoom(event.deltaY < 0 ? .2 : -.2);
+    lastRearFrame = -Infinity;
+    if (drive === 'parked') render();
+  }, { passive: false });
+  window.addEventListener('keydown', (event) => {
+    if (selectedView !== 'cockpit' || event.target instanceof HTMLInputElement && event.target !== throttleInput ||
+        event.metaKey || event.altKey || event.ctrlKey) return;
+    const key = event.key.toLowerCase();
+    if (isPilotSeated()) {
+      if (dunes && drive !== 'parking' && (key === 'q' || key === 'e')) {
+        event.preventDefault();
+        setThrottle(throttle + (key === 'e' ? .1 : -.1));
+        return;
+      }
+      if (key === 'w' || key === 's') {
+        event.preventDefault();
+        if (!event.repeat && ((key === 'w' && drive === 'parked') || (key === 's' && drive === 'walking'))) {
+          toggleDrive();
+        }
+        return;
+      }
+      if (drive === 'walking' && (key === 'a' || key === 'd')) {
+        event.preventDefault();
+        steeringKeys.add(key);
+        updateSteeringInput();
+        return;
+      }
+    }
+    if (event.target === throttleInput) return;
+    const directions: Record<string, readonly [number, number]> = {
+      ArrowLeft: [0.05, 0], ArrowRight: [-0.05, 0], ArrowUp: [0, -0.05], ArrowDown: [0, 0.05],
+    };
+    const direction = directions[event.key];
+    if (!direction) return;
+    event.preventDefault();
+    lookAround(...direction);
+  });
+  window.addEventListener('keyup', (event) => {
+    if (steeringKeys.delete(event.key.toLowerCase())) updateSteeringInput();
+  });
+  window.addEventListener('blur', clearSteering);
+  for (const [button, direction, key] of [[turnLeft, 1, 'a'], [turnRight, -1, 'd']] as const) {
+    button.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || steering.hidden) return;
+      button.setPointerCapture(event.pointerId);
+      heldTurns.set(event.pointerId, direction);
+      updateSteeringInput();
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+      button.addEventListener(type, (event) => {
+        heldTurns.delete(event.pointerId);
+        updateSteeringInput();
+      });
+    }
+    button.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      if (steering.hidden) return;
+      steeringKeys.add(key);
+      updateSteeringInput();
+    });
+    button.addEventListener('keyup', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      steeringKeys.delete(key);
+      updateSteeringInput();
+    });
+    button.addEventListener('blur', () => {
+      steeringKeys.delete(key);
+      updateSteeringInput();
+    });
+  }
+  for (const button of presetButtons) {
+    button.addEventListener('click', () => {
+      if (!dunes || button.dataset.view === 'cockpit') showView(button.dataset.view as View);
+    });
+  }
+  resetButton.addEventListener('click', () => { if (!dunes) showView('threeQuarter'); });
+  stabilize.addEventListener('click', toggleStabilizers);
+  walkToggle.addEventListener('click', toggleDrive);
+  // Native disabled buttons come first. The guard also covers synthetic events.
+  stand.addEventListener('click', (event) => {
+    if (drive === 'parking' || !dunes && drive !== 'parked') {
+      event.stopImmediatePropagation();
+    } else if (drive === 'walking') {
+      clearSteering();
+      exterior.holdCourse();
+    }
+  }, { capture: true });
+  document.addEventListener('visibilitychange', () => {
+    if (__GAME__ && pausedAt !== null) return;
+    if (document.hidden) {
+      clearSteering();
+      if (driveFrame !== null) cancelAnimationFrame(driveFrame);
+      if (droneFrame !== null) cancelAnimationFrame(droneFrame);
+      driveFrame = droneFrame = null;
+      lastTick = null;
+    } else if (drive === 'parked' && drone) {
+      render();
+    } else if (drive !== 'parked' && driveFrame === null) {
+      lastTick = performance.now();
+      driveFrame = requestAnimationFrame(animateDrive);
+    }
+  });
+  lightsSwitch.addEventListener('click', toggleCabinLights);
+  lightsSwitch.disabled = false;
+  function updateSoundSwitch() {
+    const sounding = canvas.dataset.sound === 'on';
+    soundSwitch.setAttribute('aria-pressed', String(sounding));
+    soundSwitch.textContent = sounding ? 'Sound on' : 'Sound off';
+    soundSwitch.title = canvas.dataset.audioState === 'unavailable'
+      ? 'Audio is unavailable. Select to retry.'
+      : sounding ? 'Mute the Walker' : 'Listen to the Walker';
+  }
+  soundSwitch.addEventListener('click', () => {
+    ambience.setSound(canvas.dataset.sound !== 'on');
+    updateSoundSwitch();
+    // A parked Walker can have no animation frame pending.
+    if (instruments) render();
+  });
+  new MutationObserver(updateSoundSwitch).observe(canvas, {
+    attributes: true,
+    attributeFilter: ['data-sound', 'data-audio-state'],
+  });
+  updateSoundSwitch();
+  soundSwitch.disabled = false;
+  function toggleHatch() {
+    if (!stabilized || deck.isOutside() || drive !== 'parked') return;
+    if (hatchFrame !== null) cancelAnimationFrame(hatchFrame);
+    hatchOpen = !hatchOpen;
+    if (dunes && hatchOpen) hatch.fitToGround(groundHeight);
+    hatchToggle.textContent = hatchOpen ? 'Close side hatch' : 'Open side hatch';
+    canvas.dataset.hatch = hatchOpen ? 'opening' : 'closing';
+    deck.syncHatch();
+    if (selectedView === 'profile' && hatchOpen) {
+      hatchFraming = true;
+      freelyOrbiting = false;
+      frameHatch();
+    } else if (deck.isActive() && hatchOpen) {
+      deck.inspectHatch();
+    }
+
+    const initial = hatchProgress;
+    const target = Number(hatchOpen);
+    const duration = 950 * Math.abs(target - initial);
+    const start = __GAME__ ? gameTime() : performance.now();
+    function animate(now: number) {
+      if (__GAME__ && deferUntilResume(animate)) return;
+      const time = __GAME__ ? gameTime(now) : now;
+      const fraction = reducedMotion.matches || !duration ? 1 : Math.min((time - start) / duration, 1);
+      hatchProgress = THREE.MathUtils.lerp(initial, target, fraction);
+      hatch.setProgress(hatchProgress);
+      renderer.shadowMap.needsUpdate = true;
+      render();
+      if (fraction < 1) {
+        hatchFrame = requestAnimationFrame(animate);
+      } else {
+        hatchFrame = null;
+        canvas.dataset.hatch = hatchOpen ? 'open' : 'closed';
+        deck.syncHatch();
+        render();
+      }
+    }
+    animate(__GAME__ ? performance.now() : start);
+  }
+  hatchToggle.addEventListener('click', toggleHatch);
+  stride.addEventListener('input', () => {
+    if (stabilized || drive !== 'parked') return;
+    exterior.setLegPose(stride.valueAsNumber / 100);
+    renderer.shadowMap.needsUpdate = true;
+    render();
+  });
+  if (params.has('export')) {
+    window.walkerModel = model;
+    window.walkerHatch = hatch;
+    window.walkerDrone = drone;
+    window.walkerGait = {
+      camera,
+      renderer,
+      sample(seconds, draw = true, parkRequest = Infinity, steer = 0, setting = throttle) {
+        if (driveFrame !== null) cancelAnimationFrame(driveFrame);
+        driveFrame = null;
+        lastTick = null;
+        if (canvas.dataset.gaitSampling !== 'manual') {
+          exterior.resetDrive();
+          previousDistance = 0;
+          lastManualTime = lastRunDistance = currentSpeed = 0;
+        }
+        const frameSeconds = Math.max(0, seconds - lastManualTime) / cadenceAt(setting);
+        lastManualTime = seconds;
+        canvas.dataset.gaitSampling = 'manual';
+        return sampleGait(seconds, draw, parkRequest, steer, setting, frameSeconds);
+      },
+    };
+  }
+  if (measure) canvas.dataset.loadToReadyMs = String(performance.now());
+  canvas.dataset.ready = 'true';
+  status.hidden = true;
+
+  if (__GAME__) {
+    function setSound(on: boolean) {
+      resumeSound = on;
+      if (pausedAt !== null) return;
+      ambience.setSound(on);
+      instruments!.setSound(on);
+      updateSoundSwitch();
+      render();
+    }
+    return {
+      capture() {
+        const { hour, flow, storm, headlights } = instruments!.ctx;
+        return {
+          pose: { ...dunePose, yaw: THREE.MathUtils.euclideanModulo(dunePose.yaw + Math.PI, Math.PI * 2) - Math.PI },
+          distance: Number(canvas.dataset.travel) || 0,
+          throttle, arrived, stable: stabilized, cabinLights,
+          hour, flow, storm, headlights, battery: drone!.snapshot.battery,
+          ...instruments!.captureInstruments(),
+          prints: environment.capturePrints!(),
+          ...(fieldLog ? { fieldLog: copyFieldLog(fieldLog) } : {}),
+        };
+      },
+      pause(value) {
+        if (value === (pausedAt !== null)) return;
+        const now = performance.now();
+        if (value) {
+          pausedAt = now;
+          resumeSound = canvas.dataset.sound === 'on';
+          clearSteering();
+          stopDialDrag();
+          deck.stopInput();
+          const pointer = dragStart?.id ?? throttleDrag?.id;
+          dragStart = throttleDrag = null;
+          if (pointer !== undefined && canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer);
+          if (driveFrame !== null) cancelAnimationFrame(driveFrame);
+          if (droneFrame !== null) cancelAnimationFrame(droneFrame);
+          driveFrame = droneFrame = lastTick = null;
+          ambience.pause!(true);
+          ambience.setSound(false);
+          instruments!.setSound(false);
+          return;
+        }
+
+        const delay = now - pausedAt!;
+        pausedDuration += delay;
+        pausedAt = null;
+        drone!.resumeClock!(now, delay);
+        instruments!.resetTimer();
+        ambience.pause!(false);
+        setSound(resumeSound);
+        for (const frame of pausedFrames!) requestAnimationFrame(frame);
+        pausedFrames!.clear();
+        if (!document.hidden && drive !== 'parked' && driveFrame === null) {
+          lastTick = now;
+          driveFrame = requestAnimationFrame(animateDrive);
+        }
+      },
+      sound: setSound,
+      volume(value) {
+        ambience.setVolume!(value);
+        instruments!.setVolume(value);
+      },
+    };
+  }
+}
+
+if (__GAME__) bootGame(start);
+else start().catch((error: unknown) => {
+  status.textContent = 'The survey walker could not be displayed.';
+  status.setAttribute('role', 'alert');
+  console.error(error);
+});

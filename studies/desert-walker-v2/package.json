@@ -1,0 +1,30 @@
+{
+  "name": "desert-walker-v2",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "dev:game": "vite --host 127.0.0.1 --mode game",
+    "build:game": "tsc --noEmit && vite build --mode game && node scripts/package-game.mjs",
+    "verify:game": "playwright test -c playwright.game.config.ts",
+    "verify": "playwright test",
+    "baseline:update": "playwright test --update-snapshots=all"
+  },
+  "dependencies": {
+    "three": "0.185.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "22.15.30",
+    "@types/pngjs": "6.0.5",
+    "@types/three": "0.185.0",
+    "pngjs": "7.0.0",
+    "typescript": "5.9.3",
+    "vite": "8.3.0"
+  },
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  }
+}

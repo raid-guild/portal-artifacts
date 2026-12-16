@@ -1,0 +1,229 @@
+.field-board {
+  position: relative;
+  padding: 1.35rem .76rem .7rem;
+  border: 1px solid #987349;
+  border-radius: .48rem .4rem .55rem .38rem;
+  background:
+    repeating-linear-gradient(167deg, transparent 0 14px, #aa82582b 15px, transparent 17px 21px),
+    radial-gradient(ellipse at 15% 0%, #8b6644, transparent 34%),
+    linear-gradient(133deg, #583c27, #6d4b2f 56%, #342719);
+  box-shadow: inset 0 0 0 3px #44311f9c, inset 0 1px #dfa87675, 0 .5rem 1.2rem #120d09a8;
+  color: #32261b;
+  color-scheme: light;
+}
+
+.field-clip {
+  position: absolute;
+  top: .18rem;
+  left: 50%;
+  width: min(11rem, 42%);
+  height: 1.72rem;
+  transform: translateX(-50%) rotate(-.7deg);
+  border: 1px solid #5e503c;
+  border-radius: .35rem .35rem .24rem .24rem;
+  background:
+    radial-gradient(circle at .88rem 49%, #2c2921 0 2px, #755e42 2.6px 3.5px, transparent 4px),
+    radial-gradient(circle at calc(100% - .88rem) 50%, #272218 0 2px, #745b3f 2.6px 3.5px, transparent 4px),
+    repeating-linear-gradient(168deg, #34261a00 0 8px, #2b211724 9px, transparent 10px 17px),
+    linear-gradient(180deg, #988266, #c4ad87 12%, #846e52 45%, #645239 53%, #b29b73 91%, #3d3123 96%);
+  box-shadow: inset 0 1px #d7c19bb8, 0 .26rem .34rem #39261ac2;
+  pointer-events: none;
+}
+
+.field-page {
+  padding: 1.1rem .75rem .8rem;
+  border: 1px solid #af8f61;
+  border-radius: .12rem .05rem .3rem .11rem;
+  background:
+    radial-gradient(ellipse at 98% 100%, #a37d4a45, transparent 48%),
+    radial-gradient(ellipse at 5% 6%, #ac81433a, transparent 58%),
+    repeating-linear-gradient(9deg, #79554003 0 1px, transparent 1px 4px),
+    linear-gradient(148deg, #e5c899, #edd6ae 50%, #d9b881);
+  box-shadow: 1px 2px 0 #b99162, 2px 3px 0 #e2c298, 3px 6px .4rem #26181085;
+}
+
+#clipboard .chart-paper {
+  box-shadow: none;
+  border-color: #8c69496b;
+  border-radius: .1rem;
+  animation: none;
+}
+
+.field-track {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem .65rem;
+  margin-top: .65rem;
+  color: #39281b;
+  font: bold .85rem/1.2 Georgia, serif;
+}
+
+.field-waypoint {
+  min-height: 44px;
+  max-width: min(100%, 17rem);
+  padding: .25rem .45rem;
+  border: 1px solid #866344;
+  border-radius: .2rem;
+  background: #dec29a;
+  color: inherit;
+  font: inherit;
+}
+
+.field-name {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: .45rem;
+  padding: .28rem .4rem;
+  border: 1px solid #8e6f4e85;
+  border-radius: .12rem;
+  background: #fff3cd47;
+  color: #39281e;
+  font: 1rem Georgia, serif;
+}
+
+.field-delete { display: flex; flex-wrap: wrap; gap: .35rem; }
+
+.field-entries {
+  display: grid;
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1fr);
+  gap: 1.05rem;
+  margin-top: .9rem;
+}
+
+.field-record, .field-annotation { min-width: 0; }
+
+.field-heading {
+  display: block;
+  margin: 0 0 .31rem;
+  color: #392a1b;
+  font: bold 1.14rem/1.18 Georgia, serif;
+}
+
+.field-status, .field-position, .field-report-time {
+  margin: 0 0 .35rem;
+  color: #62442f;
+  font: 700 .72rem/1.4 ui-monospace, monospace;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.field-record[data-state="recovered"] .field-status { color: #435441; }
+
+.field-description {
+  margin: .38rem 0 0;
+  color: #493525;
+  font: .94rem/1.38 Georgia, serif;
+}
+
+.field-notepad {
+  display: block;
+  width: 100%;
+  min-height: 5.9rem;
+  max-height: 14rem;
+  padding: 0 .39rem .24rem;
+  border: 1px solid #8e6f4e85;
+  border-radius: .12rem;
+  background: repeating-linear-gradient(transparent 0 1.48rem, #98745354 1.48rem 1.55rem), #fff3cd47;
+  color: #39281e;
+  font: 1rem/1.55rem Georgia, serif;
+  resize: vertical;
+}
+
+.field-board :is(button, textarea, input, select):focus-visible {
+  outline: 2px solid #754129;
+  outline-offset: 2px;
+}
+
+.field-notepad::placeholder { color: #694d34; opacity: 1; }
+
+.field-board .field-button {
+  min-height: 44px;
+  max-width: 100%;
+  margin-top: .58rem;
+  padding: .38rem .68rem;
+  border: 1px solid #866344;
+  border-radius: .2rem;
+  background: #d0a779;
+  color: #39281b;
+  font: bold .85rem/1.2 Georgia, serif;
+}
+
+.field-board .field-button:hover { background: #e4bf90; }
+.field-track .field-button { margin-top: 0; }
+.field-track .field-button:disabled { opacity: .66; }
+
+.field-report-header {
+  padding: .6rem .42rem .72rem;
+  border-bottom: 1px solid #937151;
+}
+
+.field-report-title {
+  margin: .1rem 0 0;
+  color: #422b20;
+  font: italic 700 clamp(1.7rem, 5vw, 2.65rem)/1.06 Georgia, serif;
+  letter-spacing: -.035em;
+}
+
+.field-report-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 31%;
+  gap: .55rem;
+  align-items: center;
+  padding: .85rem .42rem .35rem;
+}
+
+.field-report-copy { margin: .65rem 0 0; font: 1.08rem/1.43 Georgia, serif; }
+
+.field-specimen {
+  display: block;
+  width: 100%;
+  max-width: 14rem;
+  height: auto;
+  justify-self: center;
+}
+
+@media (max-width: 530px) {
+  #instrument:has(.field-board) #instrument-body { padding: .66rem; }
+  .field-board { padding-inline: .48rem; }
+  .field-page { padding-inline: .55rem; }
+  .field-entries { grid-template-columns: 1fr; gap: .7rem; }
+  .field-annotation { border-top: 1px solid #94745277; padding-top: .6rem; }
+}
+@media (max-width: 380px) {
+  .field-report-body { grid-template-columns: 1fr; }
+  .field-specimen { width: 7rem; }
+}
+
+body.game #wreck-sighting {
+  position: absolute;
+  z-index: 5;
+  left: max(.7rem, env(safe-area-inset-left));
+  top: max(.7rem, env(safe-area-inset-top));
+  min-height: 44px;
+  max-width: min(37ch, 70vw);
+  padding: .37rem .65rem;
+  border: 1px solid #ba8f61;
+  border-radius: .22rem;
+  background: #30271bf5;
+  color: #f2d1a5;
+  font: 700 .8rem/1.25 Georgia, serif;
+  text-align: left;
+  box-shadow: 0 .16rem .55rem #20130bb0;
+}
+
+body.game:not(.quiet) #wreck-sighting { top: calc(6.2rem + env(safe-area-inset-top)); }
+
+body.game #wreck-sighting strong {
+  display: block;
+  margin-bottom: .18rem;
+  color: #ffc98c;
+}
+body.game #wreck-sighting { font-weight: 400; line-height: 1.35; }
+
+body.game #wreck-sighting:hover { background: #4d3625; }
+
+@media (max-width: 600px) {
+  body.game #wreck-sighting { top: calc(4.1rem + env(safe-area-inset-top)); }
+}
