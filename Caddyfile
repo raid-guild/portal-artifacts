@@ -64,8 +64,12 @@
 	@walker path /desert-walker /desert-walker/*
 	header @walker Cache-Control "no-cache"
 
-	@standard_policy not path /ink-flight /ink-flight/* /rewind /rewind/*
+	@standard_policy not path /ink-flight /ink-flight/* /rewind /rewind/* /the-long-crossing /the-long-crossing/*
 	header @standard_policy Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdnjs.cloudflare.com https://plausible-production-78b3.up.railway.app; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob: https://plausible-production-78b3.up.railway.app; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors https://portal.raidguild.org https://*.up.railway.app http://localhost:*"
+
+	# The Long Crossing plays preset and player-supplied HTTPS streams through HTML audio.
+	@crossing path /the-long-crossing /the-long-crossing/*
+	header @crossing Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdnjs.cloudflare.com https://plausible-production-78b3.up.railway.app; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob: https://plausible-production-78b3.up.railway.app; media-src 'self' https:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors https://portal.raidguild.org https://*.up.railway.app http://localhost:*"
 
 	header {
 		Referrer-Policy "no-referrer"
