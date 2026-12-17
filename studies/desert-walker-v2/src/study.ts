@@ -51,6 +51,7 @@ const wreckSightingRange = 21;
 const wreckParkRange = 16.5;
 const wreckAccessRange = 18;
 const wreckSteeringRange = 15.5;
+const wreckSurveyWeatherLimit = .32;
 const flowerParkRange = 14;
 const flowerSightline = 5;
 const flowerSurveyRange = 18;
@@ -155,7 +156,17 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
   let worms: ReturnType<typeof createWormBed> | undefined;
   const flowers = __GAME__ ? scene.getObjectByName('Blood blossoms') : undefined;
   const wreckTarget = __GAME__ ? wreck?.getObjectByName('Wreck log target') : undefined;
+  const pilotGoggles = __GAME__ ? wreck?.getObjectByName('Pilot survey goggles') : undefined;
+  const gogglesTarget = pilotGoggles?.getObjectByName('Wreck goggles target');
+  if (pilotGoggles) pilotGoggles.visible = (fieldLog?.condition?.goggles ?? 'missing') === 'missing';
   const wreckPoint = __GAME__ ? new THREE.Vector3() : undefined;
+
+  function canReachWreckItem(target: THREE.Object3D, x: number, z: number, ray?: THREE.Raycaster) {
+    if (Math.hypot(dunePose.x - WRECK.x, dunePose.z - WRECK.z) > 24) return false;
+    target.getWorldPosition(wreckPoint!);
+    return Math.hypot(model.position.x + x - wreckPoint!.x, model.position.z + z - wreckPoint!.z) <= 3.2
+      && (!ray || ray.intersectObject(target, false).length > 0);
+  }
   const exterior = addExterior(model, dunes);
   openPortholes(model);
   const cockpit = addCockpit(model, dunes);
@@ -350,6 +361,14 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
     flowerSurveyHint.textContent = 'Blood blossoms nearby. Park to survey from the rear monitor.';
     canvas.parentElement!.append(flowerSurveyHint);
   }
+  const wreckSurveyHint = __GAME__ && wreck ? document.createElement('p') : undefined;
+  if (wreckSurveyHint) {
+    wreckSurveyHint.id = 'wreck-survey-waiting';
+    wreckSurveyHint.hidden = true;
+    wreckSurveyHint.setAttribute('role', 'status');
+    canvas.parentElement!.append(wreckSurveyHint);
+  }
+  let wreckSurveyFrame: number | null = null;
   let pendingSurvey: PendingSurvey | undefined;
   let wreckAvoidanceSteer = 0;
   canvas.dataset.hatch = 'closed';
@@ -548,7 +567,8 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
       cadence += (target - cadence) * blend;
       do {
         const shoreGap = approachGap(dunePose.x, dunePose.z);
-        const firstWreck = __GAME__ && fieldLog && !fieldLog.approachShown && !fieldLog.recovered;
+        const firstWreck = __GAME__ && fieldLog && !fieldLog.approachShown &&
+          !fieldLog.wreckSurveyPending && !fieldLog.recovered;
         const flowerBed = __GAME__ && flowers && !fieldLog?.flowersShown
           ? nearestBlossoms(flowers, dunePose.x, dunePose.z) : undefined;
         const wreckGap = __GAME__
@@ -569,6 +589,7 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
           if (__GAME__) pendingSurvey = { site: 'oasis' };
         } else if (__GAME__ && firstWreck && surveyDistance(WRECK) <= wreckParkRange &&
             onApproach(state.pose, WRECK)) {
+          fieldLog.wreckSurveyPending = true;
           pendingSurvey = { site: 'wreck' };
         } else if (__GAME__ && flowerBed &&
             surveyDistance(flowerBed.position) < Math.min(flowerRange, flowerParkRange) &&
@@ -784,12 +805,20 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
         const point = shoreFrame.toBasin(x, z);
         return canWalkPastWreck(point.x, point.z);
       },
+      equipmentPickup(x: number, z: number, ray?: THREE.Raycaster) {
+        if (!pilotGoggles?.visible || !gogglesTarget || !canReachWreckItem(gogglesTarget, x, z, ray)) return;
+        return {
+          label: 'Pick up survey goggles',
+          run() {
+            if (!instruments!.recoverGoggles()) return;
+            pilotGoggles.visible = false;
+            deck.refreshDiscovery?.();
+            render();
+          },
+        };
+      },
       wreckDiscovery(x: number, z: number, ray?: THREE.Raycaster) {
-        if (!wreckTarget || !wreckPoint || !fieldLog) return;
-        if (Math.hypot(dunePose.x - WRECK.x, dunePose.z - WRECK.z) > 24) return;
-        wreckTarget.getWorldPosition(wreckPoint);
-        if (Math.hypot(model.position.x + x - wreckPoint.x, model.position.z + z - wreckPoint.z) > 3.2) return;
-        if (ray && !ray.intersectObject(wreckTarget, false).length) return;
+        if (!wreckTarget || !fieldLog || !canReachWreckItem(wreckTarget, x, z, ray)) return;
         return {
           label: fieldLog.recovered ? 'Read recovered log' : 'Inspect the wreck',
           run() {
@@ -800,7 +829,6 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
               fieldLog.recoveredHour = ctx.hour;
               canvas.dataset.discovery = 'recovered';
             }
-            instruments!.recoverGoggles();
             deck.refreshDiscovery?.();
             showRecoveredPage(ctx);
           },
@@ -980,20 +1008,60 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
     }
   }
 
+  function wreckSurveyWait() {
+    if (fault(fieldLog, 'drone')) return 'Drone grounded. Repair it with Resonance.';
+    if ((instruments?.ctx.storm ?? 0) > wreckSurveyWeatherLimit) return 'Drone grounded. Waiting for the sand to clear.';
+    if (drone && drone.snapshot.battery < .22) return 'Waiting for the drone to charge.';
+    if (drone?.snapshot.phase !== 'docked') return 'Waiting for the drone to return.';
+    if (!['cockpit', 'deck'].includes(canvas.dataset.camera ?? '')) return 'Return to the cabin to begin the drone flyby.';
+    if (hatchOpen || hatchProgress > 0) return 'Close the hatch to begin the drone flyby.';
+    return '';
+  }
+
+  function automaticWreckSurveyReady() {
+    return fieldLog?.wreckSurveyPending && drive === 'parked' && surveyDistance(WRECK) <= wreckAccessRange &&
+      pausedAt === null && !document.hidden && !arrivalScene?.active && !scope?.active && !dronePanel?.active &&
+      !document.querySelector('dialog[open]') && !wreckSurveyWait();
+  }
+
+  function updateWreckSurvey() {
+    if (!wreckSurveyHint) return;
+    const nearby = fieldLog?.wreckSurveyPending && drive === 'parked' && surveyDistance(WRECK) <= wreckAccessRange;
+    wreckSurveyHint.hidden = !nearby;
+    if (!nearby) return;
+    if (canvas.dataset.wreckScene !== 'waiting') canvas.dataset.wreckScene = 'waiting';
+    const message = 'Walker 17 · ' + (wreckSurveyWait() || 'Drone flyby ready. Stay aboard.');
+    if (wreckSurveyHint.textContent !== message) wreckSurveyHint.textContent = message;
+    // Start outside the render pass. The cutscene requests its own render.
+    if (wreckSurveyFrame !== null || !automaticWreckSurveyReady()) return;
+    wreckSurveyFrame = requestAnimationFrame(() => {
+      wreckSurveyFrame = null;
+      if (automaticWreckSurveyReady()) startSurvey({ site: 'wreck' });
+    });
+  }
+
   function startSurvey(survey: PendingSurvey, focus?: HTMLElement) {
     if (!arrivalScene || arrivalScene.active || pausedAt !== null) return;
-    if (fieldLog) {
-      if (survey.site === 'wreck') fieldLog.approachShown = true;
-      if (survey.site === 'flowers') fieldLog.flowersShown = true;
+    if (survey.site === 'wreck') {
+      if (!focus && !automaticWreckSurveyReady()) {
+        canvas.dataset.wreckScene = 'waiting';
+        updateWreckSurvey();
+        return;
+      }
+      if (canvas.dataset.droneLock) return;
+      if (fieldLog) {
+        fieldLog.approachShown = true;
+        delete fieldLog.wreckSurveyPending;
+      }
+      if (wreckSurveyHint) wreckSurveyHint.hidden = true;
     }
+    if (survey.site === 'flowers' && fieldLog) fieldLog.flowersShown = true;
     if (flowerSurveyHint) flowerSurveyHint.hidden = true;
-    // Auto-park still protects the site. A blocked flyby can be replayed at the monitor.
+    // The other sites continue to offer a manual survey at the monitor when flight is blocked.
     if (canvas.dataset.droneLock) {
       canvas.dataset.wreckScene = 'complete';
-      canvas.dataset.deferredSurvey = survey.site;
       return;
     }
-    delete canvas.dataset.deferredSurvey;
     if (dronePanel?.remote) dronePanel.close();
     instruments?.stopResonance();
     deck.stopInput();
@@ -1102,6 +1170,7 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
           dronePanel?.update();
         }
         if (scope?.active && fault(fieldLog,'scope')) scope.stow();
+        updateWreckSurvey();
       },
       near() {
         if (drive !== 'parked' || arrivalScene?.active) return;

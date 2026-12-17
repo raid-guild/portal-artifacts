@@ -21,6 +21,7 @@ type AccessControls = {
   nearbyShore?(): ShoreFrame | undefined;
   nearbyWreck?(): ShoreFrame | undefined;
   outsideClear?(x: number, z: number): boolean;
+  equipmentPickup?(x: number, z: number, ray?: Raycaster): Action | undefined;
   wreckDiscovery?(x: number, z: number, ray?: Raycaster): Action | undefined;
   hatch?: Pick<ReturnType<typeof addHatch>, 'groundEnd' | 'hitStairs'>;
   toggleHatch?(): void;
@@ -94,6 +95,13 @@ export function setupDeck(
   const zoomStops = [1, 1.5, 2];
   let rearZoom = 0;
 
+  const pickupButton = __GAME__ ? document.createElement('button') : null;
+  if (pickupButton) {
+    pickupButton.id = 'recover-equipment';
+    pickupButton.type = 'button';
+    pickupButton.hidden = true;
+    actions.append(pickupButton);
+  }
   const wreckButton = __GAME__ ? document.createElement('button') : null;
   if (wreckButton) {
     wreckButton.id = 'inspect-wreck';
@@ -152,13 +160,22 @@ export function setupDeck(
   const nearbyWreck = (ray?: Raycaster) => mode === 'outside'
     ? access.wreckDiscovery?.(x, z, ray)
     : undefined;
+  const nearbyEquipment = (ray?: Raycaster) => mode === 'outside'
+    ? access.equipmentPickup?.(x, z, ray)
+    : undefined;
   if (wreckButton) wreckButton.onclick = () => nearbyWreck()?.run();
+  if (pickupButton) pickupButton.onclick = () => nearbyEquipment()?.run();
 
   function updateActions() {
     if (__GAME__ && wreckButton) {
       const discovery = nearbyWreck();
       wreckButton.hidden = !discovery;
       if (discovery && wreckButton.textContent !== discovery.label) wreckButton.textContent = discovery.label;
+    }
+    if (__GAME__ && pickupButton) {
+      const pickup = nearbyEquipment();
+      pickupButton.hidden = !pickup;
+      if (pickup && pickupButton.textContent !== pickup.label) pickupButton.textContent = pickup.label;
     }
     stand.hidden = mode !== 'seated';
     sit.hidden = mode !== 'walking' || x > -1.90;
@@ -549,7 +566,7 @@ export function setupDeck(
     if (mode === 'bunk' || mode === 'service' || mode === 'porthole') return exitAction();
     if (mode === 'outside') {
       if (stairsOpen() && canReachStairs() && access.hatch?.hitStairs(ray.ray, 5)) return climb;
-      return __GAME__ ? nearbyWreck(ray) : undefined;
+      return __GAME__ ? nearbyEquipment(ray) ?? nearbyWreck(ray) : undefined;
     }
     model.updateWorldMatrix(true, false);
     localRay.copy(ray.ray).applyMatrix4(rayFrame.copy(model.matrixWorld).invert());
@@ -721,6 +738,8 @@ export function setupDeck(
       if (!life) return [];
       if (mode === 'outside') {
         const actions = stairsOpen() && canReachStairs() ? [climb] : [];
+        const pickup = __GAME__ ? nearbyEquipment() : undefined;
+        if (pickup) actions.push(pickup);
         const discovery = __GAME__ ? nearbyWreck() : undefined;
         if (discovery) actions.push(discovery);
         return actions;

@@ -14,7 +14,7 @@ The campaign clock always runs while playing. Use T for time, wind and lights. A
 | Jammed periscope | Slide the forward floor grate open and inspect the damaged chip. |
 | Grounded drone after the storm | Slide the aft grate open and inspect the wiring harness. |
 | Red haze and reduced walking pace | Get aboard and select Pilot health in Resonance. |
-| Broken goggles | Retrieve the pilot’s page at Walker 17, then calibrate the goggles aboard. |
+| Broken goggles | Take the goggles from the pilot at Walker 17, then calibrate them aboard. |
 
 Click an exposed fault or use **R** in the cockpit. Choose the damaged circuit, engage and strike when the sweep crosses the cyan mark. A complete charge repairs one system. Cancel to leave its state unchanged. Press **G** to wear or store calibrated goggles. Their repair shortcuts select individual faults. The goggles also link to the drone and take photos while standing or outside. Look in the forward red crate for stored goggles.
 
@@ -60,11 +60,11 @@ The brass gyro beside the port switchboard reads your heading. Click its face to
 
 Walker 17 lies in a hollow beyond the ridge. Starting from departure, track the contact at about 024° and follow the gyro for roughly ten minutes at starting throttle. A straight crossing toward Sirocco will miss the wreck. On first approach the Walker parks about 24 metres from the center of the wreck and an 18-second drone flight reveals the broken hull and its pilot. Reduced motion uses a shorter still view. Choose **Skip** or press **Escape** to return immediately. The journey remembers the visit. Start walking again and steer to either side. If you leave the wheel alone on a collision course, the Walker steers clear of the hull.
 
-Engage the stabilizers, stand up and walk down the aisle. Press the amber **Open / Close** button to the left of the side hatch and descend the stairs. Approach the exposed cab on foot to read the pilot’s page. It stays in the clipboard after you leave.
+Engage the stabilizers, stand up and walk down the aisle. Press the amber **Open / Close** button to the left of the side hatch and descend the stairs. Approach the exposed cab on foot. Click the goggles on the pilot to collect them. The equipment card shows their condition and how to bring them back online. The journal page is a separate discovery. You can take either item first, and the page stays in your clipboard.
 
 For a short playtest, open **Saved Journeys** and import `game-tests/fixtures/Walker-17-Beyond-the-Ridge.json`. Load it and start walking to see the approach. The alternate `Walker-17-Approach.json` starts already parked and stabilized alongside the wreck.
 
-The rear monitor’s **Drone** tab offers **Survey** near either site. Park and dock the drone to start a pass. You can repeat a survey, skip it and return to the monitor. The first approach to Walker 17 still runs automatically.
+The rear monitor’s **Drone** tab offers **Survey** near either site. Park and dock the drone to start a pass. You can repeat a survey, skip it and return to the monitor. If a storm or a damaged drone prevents the first flight at Walker 17, the survey waits. Stay parked nearby and aboard, repair the drone if needed, and close any open menus. The flyby will start when the sky clears.
 
 The blood blossoms form a low carpet in the shelter of the next ridge toward Sirocco. Several more beds grow in other hollows. Their positions stay fixed across reloads. Head directly toward a bed to park for the first flower survey. A passing glimpse leaves the controls alone. After the first survey, you can drive through later beds without another stop. Mark any of them on the clipboard to find it again. To inspect the flowers quickly, import `game-tests/fixtures/Walker-In-the-Lee.json`, descend the stairs and turn away from the hull.
 

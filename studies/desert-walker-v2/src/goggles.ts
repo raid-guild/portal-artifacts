@@ -1,3 +1,4 @@
+import { showEquipmentRecovery } from './equipment';
 import * as THREE from 'three';
 import { condition, type Fault } from './condition';
 import { makeSurveyGoggles } from './deck-life';
@@ -32,9 +33,6 @@ export function createGoggles(ctx: Voyage, access: { toggleDrone(): void; openRe
   const { canvas, camera, model } = ctx;
   if (!ctx.fieldLog) return;
   const fieldLog = ctx.fieldLog;
-  if (fieldLog.recovered && (fieldLog.condition?.goggles ?? 'missing') === 'missing') {
-    condition(fieldLog).goggles = 'broken';
-  }
   const crate = model.getObjectByName('Forward red crate');
   const crateItem = crate && makeSurveyGoggles(crate);
   const direction = new THREE.Vector3();
@@ -189,10 +187,108 @@ export function createGoggles(ctx: Voyage, access: { toggleDrone(): void; openRe
   function recover() {
     if (state() !== 'missing') return false;
     condition(fieldLog).goggles = 'broken';
-    report('Survey goggles recovered. Calibrate them aboard with Resonance.');
+    showEquipmentRecovery(ctx, {
+      name: 'Survey goggles',
+      origin: 'Walker 17',
+      condition: 'Out of calibration',
+      instructions: 'Take the goggles aboard and calibrate them with Resonance.',
+      illustrate: paintGoggles,
+    });
     update();
     return true;
   }
 
   return { update, actions, hit, recover };
+}
+
+
+function paintGoggles(ink: CanvasRenderingContext2D) {
+  ink.lineCap = 'round';
+  ink.lineJoin = 'round';
+  ink.fillStyle = '#201813';
+  ink.beginPath();
+  ink.ellipse(210, 119, 139, 24, 0, 0, 2 * Math.PI);
+  ink.fill();
+
+  ink.strokeStyle = '#4a3829';
+  ink.lineWidth = 26;
+  ink.beginPath();
+  ink.ellipse(210, 92, 143, 42, -.07, Math.PI, 2 * Math.PI);
+  ink.stroke();
+  ink.strokeStyle = '#826947';
+  ink.lineWidth = 1.5;
+  ink.setLineDash([3, 4]);
+  ink.beginPath();
+  ink.ellipse(210, 96, 137, 39, -.07, Math.PI, 2 * Math.PI);
+  ink.stroke();
+  ink.setLineDash([]);
+
+  ink.strokeStyle = '#9c774c';
+  ink.lineWidth = 12;
+  ink.beginPath();
+  ink.moveTo(181, 104);
+  ink.quadraticCurveTo(213, 70, 241, 103);
+  ink.stroke();
+
+  const brass = ink.createLinearGradient(0, 62, 0, 147);
+  brass.addColorStop(0, '#d8b47b');
+  brass.addColorStop(.42, '#997246');
+  brass.addColorStop(.72, '#674d32');
+  brass.addColorStop(1, '#ad8354');
+  for (const x of [145, 275]) {
+    ink.save();
+    ink.translate(x, 99);
+    ink.rotate(x < 210 ? -.11 : .07);
+    ink.lineWidth = 2;
+    ink.strokeStyle = '#d4a975';
+    ink.fillStyle = brass;
+    ink.beginPath();
+    ink.ellipse(0, 0, 55, 37, 0, 0, 2 * Math.PI);
+    ink.fill();
+    ink.stroke();
+
+    ink.fillStyle = '#282722';
+    ink.beginPath();
+    ink.ellipse(0, 0, 48, 31, 0, 0, 2 * Math.PI);
+    ink.fill();
+
+    const glass = ink.createLinearGradient(-38, -30, 30, 25);
+    glass.addColorStop(0, '#809f92');
+    glass.addColorStop(.44, '#466d68');
+    glass.addColorStop(1, '#243e3a');
+    ink.fillStyle = glass;
+    ink.beginPath();
+    ink.ellipse(0, 0, 43, 27, 0, 0, 2 * Math.PI);
+    ink.fill();
+    ink.save();
+    ink.clip();
+    ink.fillStyle = '#e5ddd529';
+    ink.transform(1, -.25, -.61, 1, 0, 0);
+    ink.fillRect(-35, -40, 12, 78);
+    ink.fillRect(-18, -40, 3, 78);
+    ink.restore();
+
+    ink.fillStyle = '#473624';
+    for (const sign of [-1, 1]) {
+      ink.beginPath();
+      ink.arc(sign * 49, -4, 3, 0, 2 * Math.PI);
+      ink.fill();
+    }
+    if (x > 210) {
+      ink.strokeStyle = '#d9e1bd';
+      ink.lineWidth = 1;
+      ink.beginPath();
+      ink.moveTo(20, -24);
+      ink.lineTo(9, -7);
+      ink.lineTo(16, 7);
+      ink.lineTo(-2, 26);
+      ink.moveTo(9, -7);
+      ink.lineTo(-8, -6);
+      ink.lineTo(-31, -19);
+      ink.moveTo(16, 7);
+      ink.lineTo(39, 11);
+      ink.stroke();
+    }
+    ink.restore();
+  }
 }

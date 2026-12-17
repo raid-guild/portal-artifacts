@@ -58,7 +58,8 @@ body.game:has(#wreck-scene:not([hidden])) :is(.view-controls, #drone-panel) {
   display: none;
 }
 
-#flower-survey-hint {
+#flower-survey-hint,
+#wreck-survey-waiting {
   position: absolute;
   inset: .7rem auto auto .7rem;
   z-index: 4;
@@ -71,4 +72,11 @@ body.game:has(#wreck-scene:not([hidden])) :is(.view-controls, #drone-panel) {
   color: #f0d8b1;
   font: .8rem/1.35 Georgia, serif;
   pointer-events: none;
+}
+
+body.game:not(.quiet) #wreck-survey-waiting { top: calc(6.2rem + env(safe-area-inset-top)); }
+body.game:has(#wreck-survey-waiting:not([hidden])) #wreck-sighting { visibility: hidden; }
+
+@media (max-width: 600px) {
+  body.game #wreck-survey-waiting { top: calc(4.1rem + env(safe-area-inset-top)); }
 }

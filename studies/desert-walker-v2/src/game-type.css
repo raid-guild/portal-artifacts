@@ -1,2 +1,63 @@
-@font-face{font-family:Cormorant;font-style:normal;font-weight:500;src:url('./assets/cormorant-garamond-latin-500-normal.woff2') format('woff2');font-display:swap}
-@font-face{font-family:Cormorant;font-style:italic;font-weight:500;src:url('./assets/cormorant-garamond-latin-500-italic.woff2') format('woff2');font-display:swap}
+@font-face {
+  font-family: "Venture Beyond";
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 62.5% 125%;
+  src: url('./assets/VentureBeyond-Latin.woff2') format('woff2');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Ubuntu;
+  font-style: normal;
+  font-weight: 400;
+  src: url('./assets/Ubuntu-Regular.woff2') format('woff2');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Ubuntu;
+  font-style: normal;
+  font-weight: 700;
+  src: url('./assets/Ubuntu-Bold.woff2') format('woff2');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Ubuntu Mono";
+  font-style: normal;
+  font-weight: 400;
+  src: url('./assets/UbuntuMono-Regular.woff2') format('woff2');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Ubuntu Mono";
+  font-style: normal;
+  font-weight: 700;
+  src: url('./assets/UbuntuMono-Bold.woff2') format('woff2');
+  font-display: swap;
+}
+
+body.game {
+  --game-heading: "Venture Beyond", system-ui, sans-serif;
+  --game-body: Ubuntu, system-ui, sans-serif;
+  --game-mono: "Ubuntu Mono", ui-monospace, monospace;
+  font-family: var(--game-body);
+}
+
+body.game :is(#game-title-heading, .game-dialog-head h2, .game-save-list strong, .panel-head h2, main > header h1) {
+  font-family: var(--game-heading);
+  font-stretch: 125%;
+}
+
+body.game :is(#game-title, .game-dialog, #instrument, #deck-actions, #voyage-nav, .viewport)
+  :is(button, select, output, time):not(.field-board *) {
+  font-family: var(--game-mono);
+}
+
+body.game :is(#object-tag, #drive-bearing, .game-save-list p, .game-save-detail, #game-title-status,
+  #walker-fps, #cruise-cancel, #goggles-bearing, #goggles-status, #goggles-repairs,
+  #clock-reading, .equipment-origin, .drone-charge, #drone-heading, #drone-zoom) {
+  font-family: var(--game-mono);
+}

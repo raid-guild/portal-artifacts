@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 const url = pathToFileURL(resolve('dist-game/Walker-Game.html')).href + '?export&measure';
 
 
-async function clock(page: Page) {
+export async function clock(page: Page) {
   await page.evaluate(() => {
     const pending = new Map<number, FrameRequestCallback>();
     let next = 0;
