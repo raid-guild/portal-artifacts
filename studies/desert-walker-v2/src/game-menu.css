@@ -458,3 +458,18 @@ body.game.drone-expanded .view-controls { display: none; }
   box-shadow: 0 2px 8px #140c0755;
 }
 .viewport:has(#switch-warning:not(:empty)) #object-tag { visibility: hidden; }
+
+/* The physical selectors are mouse and touch controls. Keep native buttons
+   available to keyboard users and expose the label when one receives focus. */
+body.game :is(#drone-tab, #rear-status, #rear-faults button):not(:focus-visible) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  clip-path: inset(50%);
+  overflow: hidden;
+  pointer-events: none;
+}
+body.game #rear-faults:not(:focus-within) { position: absolute; }

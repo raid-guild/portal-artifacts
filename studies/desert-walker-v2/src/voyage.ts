@@ -27,7 +27,7 @@ export type Voyage = {
   sound: boolean; reduced: boolean;
   gameVolume?: number;
   fieldLog?: FieldLog;
-  waypointPosition?(): { x: number; z: number; name?: string };
+  waypointPosition?(): { x: number; z: number; name?: string; wellId?: import("./chapter").WellId };
   pose: { x: number; z: number; yaw: number };
 };
 
@@ -47,37 +47,8 @@ export function setClockHour(ctx: Voyage, hour: number) {
 export function clockPanel(ctx: Voyage) {
   const box = document.createElement('div');
   box.className = 'chronometer';
-  box.innerHTML = `
-    <div class="chron-face">
-      <svg viewBox="0 0 240 240" role="img" aria-label="24-hour survey clock">
-        <defs>
-          <radialGradient id="vellum"><stop stop-color="#f0dbac"/><stop offset=".79" stop-color="#dfbe85"/><stop offset="1" stop-color="#ac794b"/></radialGradient>
-          <linearGradient id="casing" x2=".55" y2="1"><stop stop-color="#ddad6c"/><stop offset=".35" stop-color="#6e4c34"/><stop offset=".55" stop-color="#c79e73"/><stop offset="1" stop-color="#473529"/></linearGradient>
-        </defs>
-        <circle cx="120" cy="120" r="117" fill="url(#casing)" stroke="#110f0b" stroke-width="4"/>
-        <circle cx="120" cy="120" r="106" fill="url(#vellum)" stroke="#30231c" stroke-width="6"/>
-        <path d="M25 120a95 95 0 0 1 190 0" fill="none" stroke="#ad4e28" stroke-width="3"/>
-        <path d="M25 120a95 95 0 0 0 190 0" fill="none" stroke="#406064" stroke-width="3"/>
-        <g class="graduations"></g>
-        <g text-anchor="middle" fill="#4d3928" font-family="monospace">
-          <text x="120" y="80" font-size="8" letter-spacing="2">SIROCCO</text>
-          <text x="120" y="92" font-size="6" letter-spacing="1.3">FIELD CLOCK</text>
-          <text x="120" y="159" font-size="7" letter-spacing="1.5">24 HOURS</text>
-        </g>
-        <g id="clock-hand"><path d="M120 31l4 89-4 23-4-23z" fill="#8b301d" stroke="#3e2a20"/></g>
-        <circle cx="120" cy="120" r="7" fill="#382b23"/><circle cx="120" cy="120" r="3.5" fill="#c79b5f"/>
-      </svg>
-      <output id="clock-reading"></output>
-    </div>
-    <div class="chron-tuning">
-      <div class="chron-line"><label for="hours">Local time</label><button id="flow"></button></div>
-      <input type="range" min="0" max="1439" step="1" id="hours">
-      <div class="chron-presets"><button data-time="6.2">Dawn</button><button data-time="12">Noon</button><button data-time="18.4">Dusk</button><button data-time="23">Night</button></div>
-      <div class="chron-line"><label for="storm">Wind &amp; sand</label><output id="wind-reading"></output></div>
-      <input type="range" min="0" max="100" id="storm">
-      <div class="chron-line"><label for="beams">Headlights</label><output id="beam-reading"></output></div>
-      <input type="range" min="0" max="100" id="beams">
-    </div>`;
+  const template = document.querySelector<HTMLTemplateElement>('#survey-clock')!;
+  box.append(template.content.cloneNode(true));
   const manual = !__GAME__ || devControls();
   const svg = box.querySelector('svg')!;
   const ticks = box.querySelector('.graduations')!;

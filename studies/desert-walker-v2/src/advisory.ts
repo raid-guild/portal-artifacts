@@ -43,7 +43,7 @@ export function createAdvisory(ctx: Voyage, open: () => void) {
     const text = part ? part.label + ' ↗' : [alert,failure,action].filter(Boolean).join('  /  ');
     const hud = document.getElementById('survey-goggles');
     const inHud = hud && !hud.hidden;
-    button.hidden = hidden || !text || !!inHud || (!alert && first === 'goggles');
+    button.hidden = hidden || camera === 'monitor' || !text || !!inHud || (!alert && first === 'goggles');
     button.disabled = !part && !canRepair;
     if (button.textContent !== text) button.textContent = text;
   };

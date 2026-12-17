@@ -1,9 +1,14 @@
 import * as THREE from 'three';
+import { repairLocations } from './system-status';
+import type { Fault } from './condition';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const width = 320;
 const height = 176;
+const firstStatusRow = 36;
+const statusRowStep = 24;
+const statusRowHeight = 20;
 const pickup = new THREE.Vector3(4, 4.392, .18);
 const housingReference = new THREE.Vector3(4.52, 4.69, .42);
 function cameraHousing() {
@@ -104,12 +109,40 @@ export function addRearCamera(model: THREE.Object3D, scene: THREE.Scene, rendere
   const housing = cameraHousing();
   model.add(screen, housing);
   const knobIndex = new THREE.Group();
+  const selectors = __GAME__ ? (['Drone', 'Status'] as const).map((label, index) => {
+    const ink = document.createElement('canvas');
+    ink.width = 128;
+    ink.height = 44;
+    const face = ink.getContext('2d')!;
+    face.fillStyle = '#af9061';
+    face.fillRect(0, 0, 128, 44);
+    face.strokeStyle = '#ebc78a';
+    face.strokeRect(3, 3, 122, 38);
+    face.fillStyle = '#221910';
+    face.font = 'bold 25px monospace';
+    face.textAlign = 'center';
+    face.fillText(label.toUpperCase(), 64, 31);
+    const lettering = new THREE.CanvasTexture(ink);
+    lettering.colorSpace = THREE.SRGBColorSpace;
+    const key = new THREE.Mesh(new THREE.BoxGeometry(.016, .046, .113),
+      new THREE.MeshStandardMaterial({ color: '#7c6040', roughness: .8 }));
+    key.name = label + ' selector key';
+    key.position.set(2.025, 3.505, -.263 + index * .14);
+    const cap = new THREE.Mesh(new THREE.PlaneGeometry(.111, .044).rotateY(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: lettering }));
+    cap.position.x = -.0082;
+    key.add(cap);
+    model.add(key);
+    return { label, key, cap };
+  }) : undefined;
+  let statusRows: readonly Fault[] | undefined;
+  let statusSignature = '';
   if (far > 210) {
     const droneKey = new THREE.Mesh(new RoundedBoxGeometry(.013, .034, .034, 1, .005),
       new THREE.MeshStandardMaterial({ color: '#a77b45', roughness: .78, metalness: .26 }));
     droneKey.name = 'Drone selector key';
     droneKey.position.set(2.028, 3.505, -.27);
-    model.add(droneKey);
+    if (!__GAME__) model.add(droneKey);
     knobIndex.name = 'Rear camera zoom dial index';
     knobIndex.position.set(1.991, 3.501, .232);
     const notch = new THREE.Mesh(new THREE.BoxGeometry(.006, .014, .004),
@@ -128,6 +161,33 @@ export function addRearCamera(model: THREE.Object3D, scene: THREE.Scene, rendere
   function drawDisplay() {
     phosphorMode.value = !feedLabel && (night || !hasSignal) ? 1 : 0;
     context.clearRect(0, 0, width, height);
+    if (__GAME__ && statusRows) {
+      context.fillStyle = '#11231d';
+      context.fillRect(0, 0, width, height);
+      context.fillStyle = '#c9e0b3';
+      context.font = 'bold 15px monospace';
+      context.fillText('03 / SYSTEM STATUS', 12, 23);
+      if (statusRows.length === 0) {
+        context.fillStyle = '#a6c497';
+        context.fillText('ALL SYSTEMS NOMINAL', 12, 58);
+      }
+      for (const [index, id] of statusRows.entries()) {
+        const row = firstStatusRow + index * statusRowStep;
+        const { location, fault } = repairLocations[id];
+        context.fillStyle = '#294238';
+        context.fillRect(9, row, 302, statusRowHeight);
+        context.fillStyle = '#edc288';
+        context.font = 'bold 12px monospace';
+        context.fillText(fault.toUpperCase(), 15, row + 14);
+        context.fillStyle = '#c9e0b3';
+        context.font = '11px monospace';
+        context.textAlign = 'right';
+        context.fillText(location.toUpperCase() + '  ›', 302, row + 14);
+        context.textAlign = 'left';
+      }
+      map.needsUpdate = true;
+      return;
+    }
     const phosphor = night && !feedLabel ? '#bff8c5' : '#fff1ce';
     context.font = 'bold 11px monospace';
     context.fillStyle = 'rgba(19,17,15,.77)';
@@ -201,6 +261,50 @@ export function addRearCamera(model: THREE.Object3D, scene: THREE.Scene, rendere
   const projected = new THREE.Vector3();
   return {
     refresh,
+    ...(__GAME__ ? {
+      status(rows: readonly Fault[] | undefined, alerted: boolean, drone: boolean, time: number, reduced: boolean) {
+        const signature = rows ? rows.join('/') + '/' : '';
+        if (statusSignature !== signature) {
+          statusSignature = signature;
+          statusRows = rows;
+          drawDisplay();
+        }
+        selectors![0].cap.material.color.set(drone ? '#ffe6b6' : '#d0baa0');
+        const lamp = selectors![1].cap.material.color;
+        if (alerted) lamp.set('#ffc788').multiplyScalar(reduced ? 1 : .82 + .18 * Math.cos(time * 3.7));
+        else lamp.set(rows ? '#ffe6b6' : '#d0baa0');
+      },
+      selector(view: THREE.Camera, rect: DOMRect, event: PointerEvent) {
+        view.updateMatrixWorld();
+        const pad = event.pointerType === 'touch' ? 17 : 5;
+        let label: 'Drone' | 'Status' | undefined;
+        let distance = Infinity;
+        model.updateWorldMatrix(true, false);
+        for (const { key, label: choice } of selectors!) {
+          key.getWorldPosition(projected).project(view);
+          if (Math.abs(projected.z) > 1) continue;
+          const x = rect.left + (projected.x + 1) * rect.width / 2;
+          const y = rect.top + (1 - projected.y) * rect.height / 2;
+          key.localToWorld(projected.set(-.0082, .023, .0565)).project(view);
+          const halfWidth = Math.abs(rect.left + (projected.x + 1) * rect.width / 2 - x);
+          const halfHeight = Math.abs(rect.top + (1 - projected.y) * rect.height / 2 - y);
+          const dx = event.clientX - x;
+          const dy = event.clientY - y;
+          const squared = dx * dx + dy * dy;
+          if (Math.abs(dx) > halfWidth + pad || Math.abs(dy) > halfHeight + pad || squared >= distance) continue;
+          label = choice;
+          distance = squared;
+        }
+        return label;
+      },
+      statusFault(ray: THREE.Raycaster) {
+        if (!statusRows) return;
+        const uv = ray.intersectObject(screen, false)[0]?.uv;
+        if (!uv || uv.x * width < 9 || uv.x * width > 311) return;
+        const y = (1 - uv.y) * height - firstStatusRow;
+        return y >= 0 && y % statusRowStep <= statusRowHeight ? statusRows[Math.floor(y / statusRowStep)] : undefined;
+      },
+    } : {}),
     inView(view: THREE.Camera) {
       view.updateMatrixWorld();
       screen.getWorldPosition(projected).project(view);

@@ -3,8 +3,12 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { Action, Voyage } from './voyage';
 
-type Sample = 'glass' | 'flower' | 'worm';
-type Site = 'wreck' | 'flowers' | 'worms';
+import type { ChapterSample, SampleId as Sample } from './chapter';
+
+export type SampleSite = 'wreck' | 'flowers' | 'worms' | 'pump' | 'archive' | 'oasis';
+const siteSample: Record<SampleSite, Sample> = {
+  wreck: 'glass', flowers: 'flower', worms: 'worm', pump: 'mineral', archive: 'foil', oasis: 'water',
+};
 
 const fieldSamples = {
   glass: {
@@ -22,11 +26,26 @@ const fieldSamples = {
     siteName: 'Black sand',
     description: 'A live worm from the black sand. Seal it quickly and return to the Walker if the exposure gets to you.',
   },
+  mineral: {
+    name: 'Mineral rosette',
+    siteName: 'Pump House Six',
+    description: 'A green crust curled into blades around the old pipe coupling.',
+  },
+  foil: {
+    name: 'Survey foil',
+    siteName: 'Survey archive',
+    description: 'Reflective fragments from the mast. They turn when the Walker shifts.',
+  },
+  water: {
+    name: 'Sirocco water',
+    siteName: 'Sirocco Oasis',
+    description: 'A little lake water from the intake. Tiny points appear as the cabin darkens.',
+  },
 } satisfies Record<Sample, { name: string; siteName: string; description: string }>;
 
 const slots: readonly (Sample | undefined)[] = [
-  'flower', 'glass', 'worm', undefined,
-  undefined, undefined, undefined, undefined,
+  'flower', 'glass', 'worm', 'mineral',
+  'foil', 'water', undefined, undefined,
 ];
 const mount = new THREE.Vector3(-1.10, 3.338, 1.085);
 const width = .82;
@@ -249,6 +268,36 @@ function makeCabinet(model: THREE.Object3D) {
       jar.add(worm);
       return { jar, worm };
     }
+    if (sample === 'mineral' || sample === 'foil' || sample === 'water') {
+      const material = sample === 'water'
+        ? new THREE.MeshBasicMaterial({ color: '#b8e9aa', transparent: true })
+        : new THREE.MeshStandardMaterial({
+          color: sample === 'mineral' ? '#568765' : '#d8c9a4',
+          roughness: sample === 'foil' ? .19 : .57,
+          metalness: sample === 'foil' ? .72 : .18,
+          side: THREE.DoubleSide,
+        });
+      const geometry = sample === 'mineral' ? new THREE.OctahedronGeometry(1)
+        : sample === 'foil' ? new THREE.PlaneGeometry(1, 1) : new THREE.SphereGeometry(1, 6, 5);
+      const pieces: THREE.Mesh[] = [];
+      const count = sample === 'water' ? 6 : 5;
+      for (let index = 0; index < count; index++) {
+        const angle = index * 2.39996;
+        const item = new THREE.Mesh(geometry, material);
+        item.position.set(Math.cos(angle) * .036, .05 + index * .021, Math.sin(angle) * .036);
+        if (sample === 'mineral') item.scale.set(.017, .055, .010);
+        else if (sample === 'foil') item.scale.set(.028, .018, .020);
+        else item.scale.setScalar(.004);
+        item.rotation.set(angle * .4, angle, angle * .2);
+        pieces.push(item);
+        jar.add(item);
+      }
+      if (sample === 'water') {
+        fluid.color.set('#5d8a85');
+        fluid.opacity = .35;
+      }
+      return { jar, pieces };
+    }
     const stem = new THREE.MeshStandardMaterial({ color: '#5e7449', roughness: .8, emissive: '#10160c' });
     const leaf = cylinder(.005, .125, stem, .091);
     leaf.rotation.z = .16;
@@ -278,7 +327,8 @@ function makeCabinet(model: THREE.Object3D) {
     jar.add(pigment);
     return { jar, pigment };
   }
-  return { pane, glass: makeJar('glass').jar, flower: makeJar('flower'), worm: makeJar('worm') };
+  const chapter = (['mineral', 'foil', 'water'] as const).map(makeJar);
+  return { pane, glass: makeJar('glass').jar, flower: makeJar('flower'), worm: makeJar('worm'), chapter };
 }
 
 function node<K extends keyof HTMLElementTagNameMap>(kind: K, className?: string, title?: string) {
@@ -321,7 +371,7 @@ function button(id: string, label: string) {
   return control;
 }
 
-export function createSpecimens(ctx: Voyage, near: () => Site | undefined) {
+export function createSpecimens(ctx: Voyage, near: () => SampleSite | undefined, tap?: () => void) {
   const cabinet = makeCabinet(ctx.model);
   const position = new THREE.Vector3();
   const outside = button('inspect-sample', 'Inspect sample');
@@ -332,6 +382,10 @@ export function createSpecimens(ctx: Voyage, near: () => Site | undefined) {
   document.querySelector('.drone-command')!.append(drone);
   ctx.canvas.parentElement!.append(outside, feedback);
   let feedbackTimeout: number | undefined;
+  let nextTap = 0;
+  const chapterSamples = ['mineral', 'foil', 'water'] as const satisfies readonly ChapterSample[];
+  const chapterSources = ['pump', 'archive', 'oasis'] as const;
+  const anchors = chapterSources.map(id => ctx.scene.getObjectByName('Field sample ' + id));
 
   function collected(sample: Sample) {
     return ctx.fieldLog?.samples?.includes(sample) ?? false;
@@ -342,8 +396,8 @@ export function createSpecimens(ctx: Voyage, near: () => Site | undefined) {
     if (ctx.drive !== 'parked' || ctx.canvas.inert || (camera !== 'outside' && camera !== 'monitor')) return;
     const site = near();
     if (!site) return;
-    if (site === 'worms' && camera !== 'outside') return;
-    const sample = site === 'worms' ? 'worm' : site === 'wreck' ? 'glass' : 'flower';
+    if (camera !== 'outside' && site !== 'wreck' && site !== 'flowers') return;
+    const sample = siteSample[site];
     if (!collected(sample)) return sample;
   }
 
@@ -366,6 +420,27 @@ export function createSpecimens(ctx: Voyage, near: () => Site | undefined) {
     if (jar.visible && worm && !ctx.reduced) {
       worm.rotation.y = Math.sin(ctx.time * 1.5) * .8;
       worm.scale.y = 1 + Math.sin(ctx.time * 2.1) * .12;
+    }
+    if (jar.visible && tap && ctx.sound && ctx.time >= nextTap && canInspectCase()) {
+      tap();
+      nextTap = ctx.time + 11 + Math.sin(ctx.time * .54) * 4;
+    }
+    for (let index = 0; index < cabinet.chapter.length; index++) {
+      const { jar: extraJar, pieces } = cabinet.chapter[index];
+      const kind = chapterSamples[index];
+      extraJar.visible = collected(kind);
+      const anchor = anchors[index];
+      if (anchor && anchor.visible === extraJar.visible) anchor.visible = !extraJar.visible;
+      if (!extraJar.visible || !pieces) continue;
+      if (kind === 'foil') {
+        for (let i = 0; i < pieces.length; i++) {
+          pieces[i].rotation.y = i * 2.39996 + (ctx.reduced ? 0 : Math.sin(ctx.time * .9 + i) * .7 + ctx.phase * .41);
+        }
+      }
+      if (kind === 'water') {
+        const daylight = Math.max(0, Math.sin((ctx.hour - 6) * Math.PI / 12));
+        (pieces[0].material as THREE.MeshBasicMaterial).opacity = .14 + (1 - daylight) * .8;
+      }
     }
     const available = nearby();
     const onFoot = !!available && ctx.canvas.dataset.camera === 'outside';
@@ -415,6 +490,11 @@ export function createSpecimens(ctx: Voyage, near: () => Site | undefined) {
     update,
     hit(ray: THREE.Raycaster): Action | undefined {
       if (canInspectCase() && ray.intersectObject(cabinet.pane, false).length) return caseAction;
+      const site = near();
+      if (site === 'pump' || site === 'archive' || site === 'oasis') {
+        const anchor = anchors[chapterSources.indexOf(site)];
+        if (anchor?.visible && nearby() && ray.intersectObject(anchor, true).length) return sampleAction;
+      }
     },
     actions(): Action[] {
       if (canInspectCase()) return [caseAction];

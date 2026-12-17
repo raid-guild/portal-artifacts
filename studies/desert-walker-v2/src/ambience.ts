@@ -365,6 +365,14 @@ function buildAudio(canvas: HTMLCanvasElement) {
   const lockBuffer = makeSoundBuffer(context, .53, fillLock);
   const grateScrape = makeSoundBuffer(context, .34, fillGrateScrape);
   const grateLatch = makeSoundBuffer(context, .22, (samples, rate) => fillLock(samples, rate, [0]));
+  const fieldTap = __GAME__ ? makeSoundBuffer(context, .64, (samples, rate) => {
+    for (const time of [0, .105, .428]) {
+      for (let j = 0; j < .095 * rate; j++) {
+        const t = j / rate;
+        samples[Math.floor(time * rate) + j] += (Math.sin(t * 6100) + .34 * Math.sin(t * 9830)) * .37 * Math.exp(-t * 71);
+      }
+    }
+  }) : undefined;
   const air = loopSource(context, 7, () => random() * 2 - 1);
   const strain = loopSource(context, 5, () => random() * 2 - 1);
   engineTone.connect(rumble).connect(engine);
@@ -508,6 +516,9 @@ function buildAudio(canvas: HTMLCanvasElement) {
         open ? 3200 : 2300, open ? .55 : .75, aft ? .9 : 1);
     },
     ...(__GAME__ ? {
+      fieldTap(inside: boolean) {
+        if (fieldTap) playLegSound(fieldTap, { name: '', z: 1, id: 0 }, inside, 2650, .19, 1);
+      },
       driveClick(walking: boolean, inside: boolean) {
         playLegSound(grateLatch, { name: '', z: .71, id: 0 }, inside,
           2200, .46, walking ? 1.72 : 1.48);
@@ -1000,6 +1011,11 @@ export function createAmbience(
   return {
     update,
     ...(__GAME__ ? {
+      fieldTap() {
+        if (!paused && sound && !document.hidden && audio?.context.state === 'running') {
+          audio.fieldTap?.(isCabin(canvas.dataset.camera));
+        }
+      },
       setDriving(on: boolean) {
         if (walking === on) return;
         walking = on;

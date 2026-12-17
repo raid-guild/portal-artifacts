@@ -5,11 +5,11 @@
   "name": "Worm bed · First approach",
   "journey": {
     "pose": {
-      "x": -118,
-      "z": -41,
+      "x": -269,
+      "z": -223,
       "yaw": 0
     },
-    "distance": 125,
+    "distance": 297.75,
     "throttle": 1,
     "arrived": false,
     "stable": false,
@@ -30,8 +30,8 @@
         "z": 0
       },
       {
-        "x": -118,
-        "z": -41
+        "x": -269,
+        "z": -223
       }
     ],
     "prints": [],
@@ -43,6 +43,7 @@
       "flowersShown": true,
       "cruiseSeconds": 60,
       "journeySeconds": 15
-    }
+    },
+    "basinVersion": 2
   }
 }

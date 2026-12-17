@@ -5,11 +5,11 @@
   "name": "Sirocco · Final approach",
   "journey": {
     "pose": {
-      "x": -389,
+      "x": -571,
       "z": -12,
       "yaw": 0
     },
-    "distance": 399,
+    "distance": 571.13,
     "throttle": 1,
     "arrived": false,
     "stable": false,
@@ -30,7 +30,7 @@
         "z": 0
       },
       {
-        "x": -389,
+        "x": -571,
         "z": -12
       }
     ],
@@ -41,6 +41,7 @@
       "approachShown": true,
       "waypoint": "oasis",
       "notes": ""
-    }
+    },
+    "basinVersion": 2
   }
 }

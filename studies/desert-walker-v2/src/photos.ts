@@ -1,8 +1,10 @@
+import { migratedPoint } from './saves';
 import { dialTime, type Voyage } from './voyage';
 
-type PhotoCamera = 'drone' | 'scope' | 'goggles';
-const lenses = { drone: 'Drone', scope: 'Periscope', goggles: 'Survey goggles' } as const;
+type PhotoCamera = 'survey' | 'drone' | 'scope' | 'goggles';
+const lenses = { survey: 'Survey drone', drone: 'Drone', scope: 'Periscope', goggles: 'Survey goggles' } as const;
 type Photo = {
+  basinVersion?: 2;
   slot: string;
   id: string;
   takenAt: number;
@@ -121,7 +123,7 @@ export function createPhotos(ctx: Voyage, slot: string, shoot: (mode: PhotoCamer
   let loading: Promise<void> | undefined;
   const load = () => loading ??= transaction<Photo[]>('readonly', store => store.index('slot').getAll(slot, albumLimit))
     .then(records => {
-      photos.push(...records.sort((a, b) => a.takenAt - b.takenAt));
+      photos.push(...records.map(p => p.basinVersion === 2 ? p : { ...migratedPoint(p), basinVersion: 2 as const }).sort((a, b) => a.takenAt - b.takenAt));
       for (const photo of records) stored.add(photo.id);
     })
     .catch(() => { storageOK = false; });
@@ -135,14 +137,15 @@ export function createPhotos(ctx: Voyage, slot: string, shoot: (mode: PhotoCamer
 
   function shutter(mode: PhotoCamera, target: Element | null) {
     if (!target) return;
-    const trigger = button(mode + '-photo', 'Photo');
+    const trigger = button(mode === 'survey' ? 'survey-shutter' : mode + '-photo', 'Photo');
     trigger.className = 'photo-shutter';
     trigger.title = 'Take a photo through the ' + lenses[mode].toLowerCase();
     trigger.setAttribute('aria-label', trigger.title);
     const status = node('span', mode + '-photo-status');
     status.className = 'photo-feedback';
     status.setAttribute('role', 'status');
-    target.append(trigger, status);
+    if (mode === 'survey') target.querySelector('#skip-wreck-scene')!.before(trigger, status);
+    else target.append(trigger, status);
     let idle: ReturnType<typeof setTimeout> | undefined;
     const report = (message: string) => {
       status.textContent = message;
@@ -166,14 +169,14 @@ export function createPhotos(ctx: Voyage, slot: string, shoot: (mode: PhotoCamer
           return;
         }
         const { x, z } = (mode === 'goggles' ? ctx.waypointPosition?.() : undefined) ?? ctx.pose;
-        const reading = mode === 'drone' ? ctx.canvas.dataset.droneHeading :
+        const reading = mode === 'survey' ? frame.dataset.bearing : mode === 'drone' ? ctx.canvas.dataset.droneHeading :
           mode === 'scope' ? ctx.canvas.dataset.scopeBearing : ctx.canvas.dataset.gogglesBearing;
         const bearing = Number(reading) || 0;
         const takenAt = Date.now();
         const hour = ctx.hour;
         const image = await picture(frame);
         const id = crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(3))).join('-');
-        const photo: Photo = { slot, id, takenAt, hour, x, z, bearing, image, source: mode, caption: '' };
+        const photo: Photo = { basinVersion: 2, slot, id, takenAt, hour, x, z, bearing, image, source: mode, caption: '' };
         photos.push(photo);
         await save(photo);
         report(storageOK ? 'Photo saved to clipboard' : storageMessage);
@@ -186,6 +189,7 @@ export function createPhotos(ctx: Voyage, slot: string, shoot: (mode: PhotoCamer
     };
   }
 
+  shutter('survey', document.querySelector('#wreck-scene'));
   shutter('drone', document.querySelector('#drone-panel .drone-command'));
   shutter('scope', document.querySelector('#pilot-periscope .scope-controls'));
   shutter('goggles', document.querySelector('#goggles-controls'));

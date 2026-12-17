@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "id": "chapter-uncharted",
+  "savedAt": 1797446400000,
+  "name": "07 · Uncharted ruins",
+  "journey": {
+    "pose": {
+      "x": -737,
+      "z": -190,
+      "yaw": 0
+    },
+    "distance": 761.1,
+    "throttle": 0.29,
+    "arrived": false,
+    "stable": false,
+    "cabinLights": true,
+    "hour": 16.1,
+    "flow": true,
+    "storm": 0,
+    "headlights": 0,
+    "battery": 1,
+    "radio": {
+      "live": false,
+      "tune": 1,
+      "volume": 50
+    },
+    "route": [
+      {
+        "x": 0,
+        "z": 0
+      },
+      {
+        "x": -737,
+        "z": -190
+      }
+    ],
+    "prints": [],
+    "fieldLog": {
+      "seen": false,
+      "recovered": false,
+      "approachShown": false,
+      "waypoint": "off",
+      "notes": "",
+      "journeySeconds": 15,
+      "samples": [],
+      "chapter": {
+        "visited": [],
+        "surveyed": [],
+        "papers": []
+      }
+    },
+    "basinVersion": 2
+  }
+}

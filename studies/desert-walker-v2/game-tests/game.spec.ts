@@ -24,7 +24,7 @@ test('portable slots preserve existing journeys and reject malformed imports', a
   const download = page.waitForEvent('download');
   await page.click('[data-save-action=export]');
   const copy=await readFile(await (await download).path(),'utf8');
-  expect(JSON.parse(copy)).toEqual(slot);
+  expect(JSON.parse(copy)).toEqual({...slot,journey:{...slot.journey,basinVersion:2}});
   await upload(copy);
   await expect(rows).toHaveCount(2);
   await upload('{"version":2}');

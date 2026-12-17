@@ -320,3 +320,25 @@
   [data-sample='worm'] .sample-material,
   #inspect-sample, #drone-sample, #deck-actions #recover-equipment { animation: none; }
 }
+
+[data-sample='mineral'] .sample-material {
+  inset: 19% 18% 14%;
+  background: linear-gradient(127deg, #add1ab, #4c7b57 30%, #273d34 58%, #e1dfad 72%, #435b4d 94%);
+  clip-path: polygon(2% 69%, 27% 47%, 16% 27%, 44% 34%, 42% 0%, 62% 36%, 87% 16%, 80% 49%, 100% 57%, 75% 78%, 84% 91%, 54% 79%, 49% 100%, 32% 76%);
+}
+
+[data-sample='foil'] .sample-material {
+  inset: 21% 15% 11%;
+  background: conic-gradient(from 12deg, #e3d6b3, #67726b 29%, #f3e6c7 49%, #8b7355 66%, #f2db9b);
+  clip-path: polygon(17% 1%, 69% 10%, 93% 33%, 44% 44%, 58% 63%, 98% 78%, 63% 99%, 3% 74%, 25% 39%);
+}
+
+[data-sample='water'] .sample-material {
+  inset: 48% 11% 10%;
+  background: radial-gradient(circle at 33% 28%, #e8f4ab 0 3%, transparent 6%),
+    radial-gradient(circle at 75% 38%, #ecf8c1 0 3%, transparent 6%),
+    radial-gradient(circle at 45% 67%, #ddf8a2 0 3%, transparent 7%),
+    linear-gradient(135deg, #8fbab4, #517173 44%, #29424c);
+  opacity: .88;
+  border-radius: 46% 44% 18% 18%;
+}

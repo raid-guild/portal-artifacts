@@ -89,15 +89,18 @@ test('a full-speed worm approach parks once and permits rear monitor replay', as
   await expect(scene).toBeHidden();
 });
 
-test('a grounded blossom approach survives reload and launches once after the storm', async ({ page }) => {
+test('a grounded blossom approach survives reload and launches once after the storm', async ({ page }, info) => {
   const slot = await fixture('First-Bloom');
-  slot.journey.pose = { x: -154, z: -55, yaw: 0 };
+  slot.journey.pose = { x: -230, z: -102, yaw: 0 };
   slot.journey.fieldLog = { seen: true, recovered: true, notes: '', approachShown: true, journeySeconds: 453 };
   let advance = await open(page, slot);
   const wait = page.locator('#wreck-survey-waiting');
   const scene = page.locator('#wreck-scene');
   await page.keyboard.press('w');
   await advance(.5, 20);
+  await page.setViewportSize({width:1150,height:820});
+  await expect(page.locator(canvasSelector)).toHaveCSS("width","1150px");
+  await page.screenshot({path:info.outputPath('storm-waiting.jpg'), quality:93});
   await expect(wait).toHaveText(/Blood blossoms.*sand to clear/);
   await expect(scene).toBeHidden();
   await page.click('#game-menu');

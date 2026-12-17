@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "id": "chapter-landfall",
+  "savedAt": 1797446400000,
+  "name": "04 · The eastern intake",
+  "journey": {
+    "pose": {
+      "x": -583,
+      "z": -12,
+      "yaw": 0
+    },
+    "distance": 583.12,
+    "throttle": 0.29,
+    "arrived": false,
+    "stable": false,
+    "cabinLights": true,
+    "hour": 16.1,
+    "flow": true,
+    "storm": 0,
+    "headlights": 0,
+    "battery": 1,
+    "radio": {
+      "live": false,
+      "tune": 1,
+      "volume": 50
+    },
+    "route": [
+      {
+        "x": 0,
+        "z": 0
+      },
+      {
+        "x": -583,
+        "z": -12
+      }
+    ],
+    "prints": [],
+    "fieldLog": {
+      "seen": false,
+      "recovered": false,
+      "approachShown": false,
+      "waypoint": "oasis",
+      "notes": "",
+      "journeySeconds": 15,
+      "samples": [],
+      "chapter": {
+        "visited": [],
+        "surveyed": [],
+        "papers": []
+      }
+    },
+    "basinVersion": 2
+  }
+}

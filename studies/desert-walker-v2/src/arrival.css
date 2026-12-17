@@ -24,7 +24,7 @@ body.game #wreck-scene:not([hidden]) {
   visibility: hidden;
 }
 
-#skip-wreck-scene {
+#skip-wreck-scene, #survey-shutter {
   flex: none;
   min-height: 44px;
   border-color: #9a7656;
@@ -79,4 +79,13 @@ body.game:has(#wreck-survey-waiting:not([hidden])) #wreck-sighting { visibility:
 
 @media (max-width: 600px) {
   body.game #wreck-survey-waiting { top: calc(4.1rem + env(safe-area-inset-top)); }
+}
+
+#survey-shutter {
+  margin-inline-start: auto;
+}
+
+@media (max-width: 420px) {
+  body.game #wreck-scene:not([hidden]) { flex-wrap: wrap; align-content: flex-end; }
+  #wreck-scene p { flex-basis: 100%; min-height: 1.3em; }
 }

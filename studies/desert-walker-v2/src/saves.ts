@@ -1,7 +1,9 @@
 import { condition, faultIds, fullThrottleSeconds, stormDamageSeconds, type Condition, type Fault } from './condition';
-import { isWaypoint, MAX_FIELD_NOTES, MAX_WAYPOINT_NAME, MAX_WAYPOINT_NOTES, MAX_WAYPOINTS, type FieldLog } from './discovery';
+import { flowerIds, sites, siteIds, wellIds, type Chapter, type SiteId, type WellId } from './chapter';
+import { availableSites, isWaypoint, MAX_FIELD_NOTES, MAX_WAYPOINT_NAME, MAX_WAYPOINT_NOTES, MAX_WAYPOINTS, type FieldLog } from './discovery';
 
 export type Journey = {
+  basinVersion?: 2;
   pose: { x: number; z: number; yaw: number };
   distance: number;
   throttle: number;
@@ -75,6 +77,58 @@ function readCondition(value: unknown, recovered: boolean): Condition {
   };
 }
 
+function readChapter(value: unknown, journeySeconds: number): Chapter {
+  const source = object(value);
+  function list(values: unknown) {
+    const ids = array(values, siteIds.length).map(value => {
+      if (!siteIds.includes(value as SiteId)) throw new Error('Unknown chapter site.');
+      return value as SiteId;
+    });
+    if (new Set(ids).size !== ids.length) throw new Error('Duplicate chapter site.');
+    return ids;
+  }
+  const visited = list(source.visited);
+  const surveyed = list(source.surveyed);
+  const papers = list(source.papers);
+  const pending = source.pending as SiteId | undefined;
+  if (pending !== undefined && (!siteIds.includes(pending) || surveyed.includes(pending))) {
+    throw new Error('The pending chapter survey is invalid.');
+  }
+  if (papers.some(id => !sites[id].note)) throw new Error('The field paper is unknown.');
+  if (source.harvester !== undefined && source.harvester !== true ||
+      source.pumpLead !== undefined && source.pumpLead !== true) {
+    throw new Error('The chapter equipment or leads are invalid.');
+  }
+  const harvests: NonNullable<Chapter['harvests']> = {};
+  if (source.harvests !== undefined) {
+    if (!source.harvester) throw new Error('Missing survey harvester.');
+    for (const [key, value] of Object.entries(object(source.harvests))) {
+      const id = key as WellId;
+      if (!wellIds.includes(id)) throw new Error('Unknown harvest well.');
+      const record = object(value);
+      const count = number(record.count, 1, Number.MAX_SAFE_INTEGER);
+      if (!Number.isSafeInteger(count)) throw new Error('Invalid harvest count.');
+      harvests[id] = { at: number(record.at, 0, journeySeconds), count };
+    }
+  }
+  const paperTimes: NonNullable<Chapter['paperTimes']> = {};
+  if (source.paperTimes !== undefined) {
+    for (const [key, value] of Object.entries(object(source.paperTimes))) {
+      const id = key as SiteId;
+      if (!papers.includes(id)) throw new Error('Unknown dated field paper.');
+      paperTimes[id] = number(value, 0, journeySeconds);
+    }
+  }
+  return {
+    visited, surveyed, papers,
+    ...(pending === undefined ? {} : { pending }),
+    ...(source.harvester ? { harvester: true } : {}),
+    ...(source.pumpLead ? { pumpLead: true } : {}),
+    ...(source.harvests === undefined ? {} : { harvests }),
+    ...(source.paperTimes === undefined ? {} : { paperTimes }),
+  };
+}
+
 function readFieldLog(value: unknown): FieldLog {
   const log = object(value);
   if (typeof log.notes !== 'string' || log.notes.length > MAX_FIELD_NOTES) {
@@ -107,22 +161,31 @@ function readFieldLog(value: unknown): FieldLog {
       throw new Error('A marked waypoint is invalid.');
     }
     ids.add(id);
-    return { ...point(pin), id, name: pin.name.trim(), notes: pin.notes };
+    const wellId = pin.wellId as WellId | undefined;
+    if (wellId !== undefined && !wellIds.includes(wellId)) throw new Error('The marked well is invalid.');
+    return { ...point(pin), id, name: pin.name.trim(), notes: pin.notes, ...(wellId === undefined ? {} : { wellId }) };
   });
-  const samples = log.samples === undefined ? undefined : array(log.samples, 3).map((item): NonNullable<FieldLog['samples']>[number] => {
-    if (item !== 'glass' && item !== 'flower' && item !== 'worm') throw new Error('Unknown specimen.');
+  const samples = log.samples === undefined ? undefined : array(log.samples, 6).map((item): NonNullable<FieldLog['samples']>[number] => {
+    if (item !== 'glass' && item !== 'flower' && item !== 'worm' &&
+        item !== 'mineral' && item !== 'foil' && item !== 'water') throw new Error('Unknown specimen.');
     return item;
   });
   if (samples && new Set(samples).size !== samples.length) throw new Error('Duplicate specimen.');
   const waypoint = log.waypoint;
-  if (waypoint === 'ridge' && !recovered) throw new Error('Missing survey page.');
-  if (waypoint !== undefined && !isWaypoint(waypoint, pins)) throw new Error('The survey waypoint is invalid.');
+  const journeySeconds = log.journeySeconds === undefined ? undefined : number(log.journeySeconds, 0, Number.MAX_SAFE_INTEGER);
+  const chapter = log.chapter === undefined ? undefined : readChapter(log.chapter, journeySeconds ?? 0);
+  if (chapter?.pumpLead && !recovered) throw new Error('Missing survey page.');
+  if (waypoint !== undefined && (!isWaypoint(waypoint, pins) ||
+      (siteIds.includes(waypoint as SiteId) && !availableSites({ seen, recovered, notes: '', chapter }).includes(waypoint as SiteId)))) {
+    throw new Error('The survey waypoint is invalid.');
+  }
   return {
     seen, recovered, notes: log.notes,
+    ...(chapter === undefined ? {} : { chapter }),
     ...(samples ? { samples } : {}),
     ...(savedCondition ? { condition: savedCondition } : {}),
     ...(log.cruiseSeconds === undefined ? {} : { cruiseSeconds: number(log.cruiseSeconds, 0, 60) }),
-    ...(log.journeySeconds === undefined ? {} : { journeySeconds: number(log.journeySeconds, 0, Number.MAX_SAFE_INTEGER) }),
+    ...(journeySeconds === undefined ? {} : { journeySeconds }),
     ...(pins === undefined ? {} : { pins }),
     ...(waypoint === undefined ? {} : { waypoint }),
     ...(approachShown === undefined ? {} : { approachShown }),
@@ -153,6 +216,62 @@ function point(value: unknown) {
   };
 }
 
+type BasinPoint = { x: number; z: number };
+const legacyAnchors: { id?: WellId | 'oasis'; old: BasinPoint; range: number }[] = [
+  { id: 'oasis', old: { x: -443, z: -12 }, range: 72 },
+  { id: 'ridge', old: { x: -169, z: -55 }, range: 21 },
+  { id: 'flower2', old: { x: -128, z: 76 }, range: 22 },
+  { id: 'flower3', old: { x: -274, z: 78 }, range: 22 },
+  { id: 'flower4', old: { x: -327, z: -78 }, range: 22 },
+  { id: 'worm1', old: { x: -154, z: -41 }, range: 16 },
+  { old: { x: -128, z: -60 }, range: 24 },
+];
+
+export function migratedPoint<T extends BasinPoint>(point: T, arrival = false, linkWell = false): T {
+  let local = arrival ? legacyAnchors[0] : undefined;
+  if (!local) {
+    let distance = Infinity;
+    for (const anchor of legacyAnchors) {
+      const gap = Math.hypot(point.x - anchor.old.x, point.z - anchor.old.z);
+      if (gap <= anchor.range && gap < distance) {
+        local = anchor;
+        distance = gap;
+      }
+    }
+  }
+  if (!local?.id) return point;
+  const target = sites[local.id];
+  return {
+    ...point, x: point.x + target.x - local.old.x, z: point.z + target.z - local.old.z,
+    ...(linkWell && local.id !== 'oasis' ? { wellId: local.id } : {}),
+  };
+}
+
+function migrateBasin(journey: Journey) {
+  if (journey.basinVersion === 2) return journey;
+  const { fieldLog, arrived } = journey;
+  const chapter = fieldLog?.chapter;
+  if (fieldLog && !chapter && (fieldLog.flowerSurveyPending !== undefined || fieldLog.wormSurveyPending)) {
+    fieldLog.chapter = {
+      visited: [], surveyed: [], papers: [],
+      pending: fieldLog.wormSurveyPending ? 'worm1' : flowerIds[fieldLog.flowerSurveyPending!],
+    };
+  }
+  journey.pose = migratedPoint(journey.pose, arrived);
+  journey.route = journey.route.map(value => migratedPoint(value));
+  journey.prints = journey.prints.map(({ worldX, worldZ, ...print }) => {
+    const point = migratedPoint({ x: worldX, z: worldZ });
+    return { ...print, worldX: point.x, worldZ: point.z };
+  });
+  if (fieldLog) {
+    delete fieldLog.flowerSurveyPending;
+    delete fieldLog.wormSurveyPending;
+  }
+  if (fieldLog?.pins) fieldLog.pins = fieldLog.pins.map(pin => migratedPoint(pin, false, true));
+  journey.basinVersion = 2;
+  return journey;
+}
+
 function readSlot(value: unknown): Slot {
   const slot = object(value);
   if (slot.version !== 1) throw new Error('This save version is unsupported.');
@@ -166,12 +285,16 @@ function readSlot(value: unknown): Slot {
   const journey = object(slot.journey);
   const pose = object(journey.pose);
   const radio = object(journey.radio);
+  if (journey.basinVersion !== undefined && journey.basinVersion !== 2) {
+    throw new Error('This survey chart is unsupported.');
+  }
   return {
     version: 1,
     id: slot.id,
     name: slot.name.trim(),
     savedAt: number(slot.savedAt, 0, 8.64e15),
-    journey: {
+    journey: migrateBasin({
+      ...(journey.basinVersion === 2 ? { basinVersion: 2 } : {}),
       pose: { ...point(pose), yaw: heading(pose.yaw) },
       distance: number(journey.distance, 0, Number.MAX_SAFE_INTEGER),
       throttle: number(journey.throttle, 0, 1),
@@ -200,7 +323,7 @@ function readSlot(value: unknown): Slot {
           yaw: heading(p.yaw),
         };
       }),
-    },
+    }),
   };
 }
 

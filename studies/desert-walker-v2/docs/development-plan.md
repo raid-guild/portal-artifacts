@@ -1,6 +1,8 @@
 # The Long Crossing · Chapter one development plan
 
-**First review build · 7.5, The surveyor’s routine.** Make a short trip feel worth remembering before stretching the map. Use the existing wreck and flower beds to test what a player can see, take home and do between stops. Every phase ends with a playable crossing. Sirocco ends this chapter. Keep its consequences open.
+**Chapter review · 7.6–7.10.** See the [playtest guide](chapter-playtest.md) for the direct crossing and seven optional saves. The report stops at intake verification. Endings remain open.
+
+**7.5 · The surveyor’s routine.** Make a short trip feel worth remembering before stretching the map. Use the existing wreck and flower beds to test what a player can see, take home and do between stops. Every phase ends with a playable crossing. Sirocco ends this chapter. Keep its consequences open.
 
 ## 7.5 · One complete trip
 
@@ -12,11 +14,11 @@
 | Resonance | Use the cockpit drive unit, time the pulses and earn a minute of 4× cruise. Choose a view over the world or a black background. | Steering, parking and nearby hazards return travel to normal. A discovery still stops the Walker. Pause and visibility changes never spend charge in the background. Controls, audio and flight timing stay responsive. |
 | Review | Test the whole trip and supply short approaches for a second pass. | Play from a fresh journey and from imported checkpoints. Compare desktop and narrow touch layouts, reduced motion, muted sound, old saves, duplicate collection and reload. |
 
-**Why the ridge comes first.** The pilot’s drawing gives a real destination in the current build. Add the Pump House Six grid reference when the station exists. The gyro, paper map and field log must always agree on a reachable point.
+**Why the ridge comes first.** The pilot’s drawing gives a real destination in the current build. The reverse of the recovered sheet gives the Pump House Six grid reference. The gyro, paper map and field log must always agree on a reachable point.
 
 **Storage boundary.** Keep image blobs and captions in a browser album keyed to the journey. Keep pins, collected objects, charge and elapsed journey time in the small portable JSON save. Label the local album clearly and allow individual downloads. Test restricted storage and the standalone HTML file. Before broader distribution, consider a separate portable album archive.
 
-## Next releases
+## Chapter review scope
 
 ### 7.6 · The long leg
 

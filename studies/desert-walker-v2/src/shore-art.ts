@@ -424,6 +424,16 @@ function shorelineSurfaces(parent: THREE.Group, pools: Pools) {
         float second=(1.-smoothstep(0.,.0027+aa,abs(wash-.977))) * smoothstep(.42,.79,field(p*.88));
         color+=vec3(.30,.33,.24)*(rim*.87+second*.31);
         vec3 nightColor=color*vec3(.23,.34,.58) + glitter*vec3(.018,.029,.047);
+        ${__GAME__ ? `
+        // Faint blue pinpricks gather in the shallow current at night.
+        vec2 cells = warp * 3.8;
+        vec2 key = floor(cells);
+        vec2 place = vec2(noise(key + 3.1), noise(key - 6.9)) * .66 + .17;
+        float sparkle = 1. - smoothstep(.025, .072, length(fract(cells) - place));
+        float cohort = noise(key + 18.17);
+        float pulse = .65 + .35 * sin(current * 2. + cohort * 32.);
+        nightColor += vec3(.008, .114, .092) * sparkle * step(.92, cohort) * pulse * smoothstep(.32, .92, r);
+        ` : ''}
         gl_FragColor=vec4(mix(color,nightColor,darkness),1.);
         #include <fog_fragment>
         #include <colorspace_fragment>

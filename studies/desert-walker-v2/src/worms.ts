@@ -1,15 +1,18 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { heightAt } from './terrain';
+import { sites, wormIds } from './chapter';
 
-export const WORM_BED = { x: -154, z: -41 };
+export const WORM_BED = sites.worm1;
 const bedRadiusX = 3.4;
 const bedRadiusZ = 2.65;
 
 export function onWormBed(x: number, z: number) {
-  const u = (x - WORM_BED.x) / bedRadiusX;
-  const v = (z - WORM_BED.z) / bedRadiusZ;
-  return u * u + v * v < 1;
+  return wormIds.some(id => {
+    const u = (x - sites[id].x) / bedRadiusX;
+    const v = (z - sites[id].z) / bedRadiusZ;
+    return u * u + v * v < 1;
+  });
 }
 
 function seededRandom() {
@@ -175,12 +178,10 @@ function ribbedSkin() {
   return skin;
 }
 
-export function createWormBed() {
+export function createWormBed(center = WORM_BED) {
   const mesh = new THREE.Group();
   mesh.name = 'Worm bed';
-  const baseHeight = heightAt(WORM_BED.x, WORM_BED.z);
-  mesh.position.set(WORM_BED.x, baseHeight, WORM_BED.z);
-  const ground = (x: number, z: number) => heightAt(WORM_BED.x + x, WORM_BED.z + z) - baseHeight;
+  const ground = () => 0;
   const stain = stainedSand(ground);
   stain.name = 'Worm-blackened sand';
   mesh.add(stain);
@@ -214,17 +215,41 @@ export function createWormBed() {
       transformed.z += cos(wormPhase) * stroke;
     `);
   };
+  let totalIndices = 0;
+  const growthIndices = [0, ...tubes.map(tube => totalIndices += tube.index!.count)];
   const merged = mergeGeometries(tubes)!;
   for (const tube of tubes) tube.dispose();
   const colony = new THREE.Mesh(merged, colonyMaterial);
   colony.name = 'Tangled worm colony';
   mesh.add(colony);
 
+  // The near bed reuses one mesh and texture set throughout the basin.
+  // Place its original flat geometry on the current sand profile.
+  const surfaces = [stain.geometry, merged].map(geometry => ({
+    geometry,
+    position: geometry.getAttribute('position') as THREE.BufferAttribute,
+    flat: geometry.getAttribute('position').array.slice(),
+  }));
+  function setCenter(point: { x: number; z: number }) {
+    const base = heightAt(point.x, point.z);
+    mesh.position.set(point.x, base, point.z);
+    for (const {geometry, position, flat} of surfaces) {
+      for (let i = 0; i < position.count; i++) {
+        const j = i * 3;
+        position.setY(i, flat[j + 1] + heightAt(point.x + flat[j], point.z + flat[j + 2]) - base);
+      }
+      position.needsUpdate = true;
+      geometry.computeBoundingSphere();
+    }
+  }
+  setCenter(center);
   return {
-    mesh,
-    update(time: number, reduced: boolean) {
+    mesh, setCenter,
+    update(time: number, reduced: boolean, amount = 1) {
       clock.value = time;
       moving.value = reduced ? 0 : 1;
+      colony.visible = amount > 0;
+      merged.setDrawRange(0, growthIndices[Math.round(amount * tubes.length)]);
     },
   };
 }

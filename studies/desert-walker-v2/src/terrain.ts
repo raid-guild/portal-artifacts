@@ -1,11 +1,54 @@
+import { landmarkIds, sites, wellIds } from './chapter';
+
 // Basin coordinates are measured from the Walker's departure point.
 export function heightAt(x: number, z: number) {
   const downwind = -x + 1.6 * Math.sin(z * .17) + .65 * Math.sin(z * .39);
   const longRidges = downwind > 77 && downwind < 388 ? crossingRidges(downwind, z) : 0;
-  return longRidges + ridge(downwind, 12, 8.7, 10.3, 1.44) * (.88 + .12 * Math.cos(z * .13))
+  const nearRidges = longRidges + ridge(downwind, 12, 8.7, 10.3, 1.44) * (.88 + .12 * Math.cos(z * .13))
     + ridge(downwind, 34 + 3 * Math.cos(z * .08), 16.5, 13.6, 2.25)
     + ridge(downwind, 61 + 4.2 * Math.sin(z * .09), 17.4, 18.6, 2.8)
     + ridge(-downwind, 27 + 3.8 * Math.cos(z * .12), 13.2, 16.2, 1.84);
+  if (typeof __GAME__ === 'undefined' || !__GAME__) return nearRidges;
+  let height = nearRidges;
+  if (downwind > 374 && downwind < 890) {
+    for (const [crest, rise] of farRidges) {
+      if (Math.abs(downwind - crest) > 45) continue;
+      const shift = 14 * Math.sin(z * .024 + crest * .147) + 5 * Math.sin(z * .041);
+      height += ridge(downwind, crest + shift, 25, 23, rise);
+    }
+  }
+  // Lower the yards, lake and wells into local hollows. Soften the outer slope
+  // so vehicles can leave a site from a different direction without a sharp lip.
+  if (height > 0) {
+    const shore = sites.oasis;
+    const dx = x - shore.x;
+    const dz = z - shore.z;
+    if (Math.abs(dx) < 50 && Math.abs(dz) < 50) {
+      height *= padSlope(dx, dz, 35, 48);
+    }
+    for (const id of landmarkIds) {
+      const spot = sites[id];
+      height *= padSlope(x - spot.x, z - spot.z, 12, 27);
+    }
+    for (const id of wellIds) {
+      const spot = sites[id];
+      height *= padSlope(x - spot.x, z - spot.z, 9, 17);
+    }
+  }
+  return height;
+}
+
+const farRidges = [
+  [401, 5.8], [456, 5.1], [514, 6.3], [563, 4.1],
+  [604, 5.7], [654, 4.8], [709, 5.6], [765, 4.4], [822, 5.0],
+];
+
+function padSlope(x: number, z: number, inner: number, outer: number) {
+  const r2 = x * x + z * z;
+  if (r2 >= outer * outer) return 1;
+  if (r2 <= inner * inner) return 0;
+  const t = (Math.sqrt(r2) - inner) / (outer - inner);
+  return t * t * (3 - 2 * t);
 }
 
 const crossing = [

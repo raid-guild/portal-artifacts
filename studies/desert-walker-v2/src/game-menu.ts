@@ -432,6 +432,7 @@ export function bootGame(start: (restore: Journey | undefined, id: string) => Pr
     const submit = text('button', slot ? 'Rename' : 'Begin Journey');
     submit.id = 'start-journey';
     submit.type = 'submit';
+    if (!slot) form.append(text('p', 'Basin survey contract · Update the chart. Verify surface water at Sirocco. Advise on the next settlement window.', 'game-note'));
     form.append(label, input, submit);
     form.addEventListener('submit', event => {
       event.preventDefault();
@@ -622,9 +623,11 @@ export function bootGame(start: (restore: Journey | undefined, id: string) => Pr
       ['Drive', 'Use the Walk / Park switch or press W or S. Drag the top of the steering wheel or hold A or D to steer. Q and E adjust the throttle.'],
       ['Periscope', 'Pull the cockpit handle or press P. Drag or use the arrow keys to look, and scroll or use the zoom buttons. Press Escape to stow.'],
       ['Camera', 'Use the shutter on the drone or scope. Press J and open Photos to caption or download a picture. Photos stay on this device and are separate from exported journey files.'],
+      ['Field papers', 'Check both sides of the pilot’s page. File a paper on foot, then open Filed papers on the clipboard to follow its bearings.'],
+      ['Wells', 'With a harvester fitted, park by a well and launch the drone. Harvest a load and mark your position. Regrowth takes 20 minutes of journey time.'],
       ['Samples', 'Look for samples on foot near the wreck and blossoms, or survey them from the rear drone console. The glass case is in the aisle.'],
       ['Resonance', 'Use the drive unit or press R at the wheel. Charge up to cruise at 4× for one minute. Steering or parking cancels cruise.'],
-      ['Repairs', 'Click a fault under the engine cover or either floor grate. You can also choose its circuit in Resonance or use a goggles shortcut. Repair pilot health aboard. Ease below 90% to cool the drive. Full throttle still causes wear during 4× cruise.'],
+      ['Repairs', 'Click a fault under the engine cover or either floor grate. You can also choose its circuit in Resonance or use a goggles shortcut. Recover aboard with Resonance or rest on the bunk for 35 seconds while parked. Ease below 90% to cool the drive. Full throttle still causes wear during 4× cruise.'],
       ['Goggles', 'Recover them with the pilot’s log at Walker 17. Calibrate them with Resonance, then use G to wear or stow them. Take photos on foot or call up the drone.'],
       ['Weather', 'Time passes naturally. When the wind rises, park and stabilize to avoid damage. Stay inside during sandstorms and keep clear of black worm beds.'],
       ['Look', 'Drag, swipe, or use the arrow keys.'],

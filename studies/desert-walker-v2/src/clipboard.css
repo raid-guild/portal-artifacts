@@ -227,3 +227,18 @@ body.game #wreck-sighting:hover { background: #4d3625; }
 @media (max-width: 600px) {
   body.game #wreck-sighting { top: calc(4.1rem + env(safe-area-inset-top)); }
 }
+
+.field-paper-record {
+  margin-block: .95rem;
+  padding-top: .65rem;
+  border-top: 1px solid #95714080;
+}
+
+.field-paper-record .field-heading {
+  margin: 0;
+}
+
+#contract-page .field-status {
+  margin-top: .85rem;
+}
+.field-note-sheet p, .field-paper-record .field-report-copy, #contract-page .field-report-copy { white-space: pre-line; overflow-wrap: anywhere; }
