@@ -1,24 +1,29 @@
 import { listSaves, MAX_SAVE_BYTES, MAX_SAVE_NAME, MAX_SAVES, parseSave, removeSave, storageAvailable, writeSave,
   type Journey, type Slot } from './saves';
+import { graphicsPresets, isGraphicsPreset, type GraphicsSettings } from './quality';
 import './game-menu.css';
+import { deleteAlbum } from './photos';
 
 export type Session = {
   capture(): Journey;
   pause(value: boolean): void;
   sound(value: boolean): void;
   volume(value: number): void;
+  graphics(settings: GraphicsSettings): void;
 };
 
-type Settings = { sound: boolean; volume: number };
+type Settings = GraphicsSettings & { sound: boolean; volume: number };
 type Page = 'pause' | 'new' | 'saves' | 'settings' | 'controls' | 'credits' | 'rename' | 'delete';
 
 const settingsKey = 'walker:game-settings:v1';
 const startHour = 15.5;
 
 function settingsFromStorage(): Settings {
-  const settings = { sound: true, volume: .5 };
+  const settings: Settings = { sound: true, volume: .5, quality: 'auto', fps: false };
   try {
     const saved = JSON.parse(localStorage.getItem(settingsKey) ?? '{}') as Partial<Settings> | null;
+    if (isGraphicsPreset(saved?.quality)) settings.quality = saved.quality;
+    if (typeof saved?.fps === 'boolean') settings.fps = saved.fps;
     if (typeof saved?.sound === 'boolean') settings.sound = saved.sound;
     if (typeof saved?.volume === 'number' && Number.isFinite(saved.volume)) {
       settings.volume = Math.max(0, Math.min(1, saved.volume));
@@ -111,7 +116,7 @@ function titleWind() {
   };
 }
 
-export function bootGame(start: (restore?: Journey) => Promise<Session | undefined>) {
+export function bootGame(start: (restore: Journey | undefined, id: string) => Promise<Session | undefined>) {
   const main = document.querySelector('main')!;
   const canvas = document.querySelector<HTMLCanvasElement>('#walker')!;
   const instrument = document.querySelector<HTMLDialogElement>('#instrument')!;
@@ -259,10 +264,12 @@ export function bootGame(start: (restore?: Journey) => Promise<Session | undefin
     notify(slot ? 'Returning to your Walker…' : 'Preparing the Walker…');
     main.hidden = false;
     try {
-      const live = await start(slot?.journey);
+      const id = slot?.id ?? slotId();
+      const live = await start(slot?.journey, id);
       if (!live) throw new Error('Walker did not initialize.');
       session = live;
-      active = slot ?? { version: 1, id: slotId(), name: newName, savedAt: Date.now(), journey: live.capture() };
+      active = slot ?? { version: 1, id, name: newName, savedAt: Date.now(), journey: live.capture() };
+      session.graphics(settings);
       session.volume(settings.volume);
       session.sound(settings.sound);
       document.getElementById('sound')?.addEventListener('click', () => {
@@ -526,6 +533,7 @@ export function bootGame(start: (restore?: Journey) => Promise<Session | undefin
       button('Delete journey', () => {
         try {
           removeSave(slot.id);
+          void deleteAlbum(slot.id).catch(() => notify('Could not remove local photos.'));
           refreshTitle();
           show('saves');
           notify('Journey deleted.');
@@ -571,7 +579,32 @@ export function bootGame(start: (restore?: Journey) => Promise<Session | undefin
       } catch { notify('Fullscreen is unavailable here.'); }
     }, 'game-fullscreen');
     fullscreen.disabled = !document.fullscreenEnabled;
-    fields.append(soundLabel, sound, volumeLabel, adjust);
+    const qualityLabel = text('label', 'Graphics quality');
+    qualityLabel.htmlFor = 'game-quality';
+    const quality = document.createElement('select');
+    quality.id = 'game-quality';
+    for (const value of graphicsPresets) {
+      quality.add(new Option(value[0].toUpperCase() + value.slice(1), value));
+    }
+    quality.value = settings.quality;
+    quality.addEventListener('change', () => {
+      if (!isGraphicsPreset(quality.value)) return;
+      settings.quality = quality.value;
+      session?.graphics(settings);
+      storeSettings();
+    });
+    const fpsLabel = text('label', 'Show FPS');
+    fpsLabel.htmlFor = 'game-fps';
+    const fps = document.createElement('input');
+    fps.id = 'game-fps';
+    fps.type = 'checkbox';
+    fps.checked = settings.fps;
+    fps.addEventListener('change', () => {
+      settings.fps = fps.checked;
+      session?.graphics(settings);
+      storeSettings();
+    });
+    fields.append(soundLabel, sound, volumeLabel, adjust, qualityLabel, quality, fpsLabel, fps);
     dialogBody.append(fields, fullscreen, button('Controls', () => show('controls'), 'settings-controls'));
     if (session) {
       const strip = button(stripToggle.textContent ?? 'Show controls', () => {
@@ -587,6 +620,13 @@ export function bootGame(start: (restore?: Journey) => Promise<Session | undefin
     definitions.className = 'game-control-reference';
     for (const [control, description] of [
       ['Drive', 'Use the Walk / Park switch or press W or S. Drag the top of the steering wheel or hold A or D to steer. Q and E adjust the throttle.'],
+      ['Periscope', 'Pull the cockpit handle or press P. Drag or use the arrow keys to look, and scroll or use the zoom buttons. Press Escape to stow.'],
+      ['Camera', 'Use the shutter on the drone or scope. Press J and open Photos to caption or download a picture. Photos stay on this device and are separate from exported journey files.'],
+      ['Samples', 'Look for samples on foot near the wreck and blossoms, or survey them from the rear drone console. The glass case is in the aisle.'],
+      ['Resonance', 'Use the drive unit or press R at the wheel. Charge up to cruise at 4× for one minute. Steering or parking cancels cruise.'],
+      ['Repairs', 'Click a fault under the engine cover or either floor grate. You can also choose its circuit in Resonance or use a goggles shortcut. Repair pilot health aboard. Ease below 90% to cool the drive. Full throttle still causes wear during 4× cruise.'],
+      ['Goggles', 'Recover them with the pilot’s log at Walker 17. Calibrate them with Resonance, then use G to wear or stow them. Take photos on foot or call up the drone.'],
+      ['Weather', 'Time passes naturally. When the wind rises, park and stabilize to avoid damage. Stay inside during sandstorms and keep clear of black worm beds.'],
       ['Look', 'Drag, swipe, or use the arrow keys.'],
       ['Survey clipboard', 'Click the paper chart or press J to check bearings, write notes and revisit discoveries. Investigate a wreck on foot to recover its log.'],
       ['Explore', 'Stand up to walk with WASD or the touch direction pad. Click the seat to sit.'],
@@ -626,7 +666,8 @@ export function bootGame(start: (restore?: Journey) => Promise<Session | undefin
       event.stopImmediatePropagation();
       return;
     }
-    if (event.key !== 'Escape' || !session || event.repeat || instrument.open) return;
+    if (event.key !== 'Escape' || !session || event.repeat || instrument.open || canvas.dataset.droneRemote === 'true' ||
+        canvas.dataset.periscope === 'active' || canvas.dataset.periscope === 'deploying') return;
     const camera = canvas.dataset.camera;
     if (camera && ['bunk', 'hatch', 'porthole', 'monitor', 'outside', 'service'].includes(camera)) return;
     event.preventDefault();

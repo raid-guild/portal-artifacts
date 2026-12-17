@@ -1,0 +1,20 @@
+#cruise-cancel {
+  position: absolute;
+  left: max(.75rem, env(safe-area-inset-left));
+  top: max(.8rem,env(safe-area-inset-top));
+  min-height: 2.6rem;
+  padding: .5rem .75rem;
+  z-index: 6;
+  color: #ffe5ae;
+  font: 600 .76rem/1 monospace;
+  letter-spacing: .025em;
+  text-transform: uppercase;
+  border: 1px solid #bc8c49;
+  background: linear-gradient(115deg, #4a391ff5, #261e16f5);
+  box-shadow: inset 3px 0 #ffc577;
+}
+#walker-fps:not([hidden]) ~ #cruise-cancel { top: calc(3rem + env(safe-area-inset-top)); }
+@media (max-width: 700px) {
+  #cruise-cancel { font-size: .67rem; padding: .4rem; min-height: 2.25rem; }
+  .viewport:has(#walker[data-periscope="active"]) #cruise-cancel { top: auto; bottom: calc(11.5rem + env(safe-area-inset-bottom)); }
+}

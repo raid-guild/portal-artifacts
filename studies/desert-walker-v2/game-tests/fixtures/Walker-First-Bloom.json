@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "id": "trial-first-bloom",
+  "savedAt": 1797446400000,
+  "name": "Blood blossoms · Approach",
+  "journey": {
+    "pose": {
+      "x": -145,
+      "z": -55,
+      "yaw": 0
+    },
+    "distance": 155,
+    "throttle": 1,
+    "arrived": false,
+    "stable": false,
+    "cabinLights": true,
+    "hour": 15.2,
+    "flow": false,
+    "storm": 0,
+    "headlights": 0,
+    "battery": 1,
+    "radio": {
+      "live": false,
+      "tune": 1,
+      "volume": 50
+    },
+    "route": [
+      {
+        "x": 0,
+        "z": 0
+      },
+      {
+        "x": -145,
+        "z": -55
+      }
+    ],
+    "prints": [],
+    "fieldLog": {
+      "seen": true,
+      "recovered": true,
+      "approachShown": true,
+      "waypoint": "oasis",
+      "notes": ""
+    }
+  }
+}

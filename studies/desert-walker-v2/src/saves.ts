@@ -1,3 +1,4 @@
+import { faultIds, fullThrottleSeconds, stormDamageSeconds, type Condition, type Fault } from './condition';
 import { isWaypoint, MAX_FIELD_NOTES, MAX_WAYPOINT_NAME, MAX_WAYPOINT_NOTES, MAX_WAYPOINTS, type FieldLog } from './discovery';
 
 export type Journey = {
@@ -52,6 +53,28 @@ function flag(value: unknown) {
   return value;
 }
 
+function readCondition(value: unknown): Condition {
+  const status = object(value);
+  const faults = array(status.faults, faultIds.length).map(value => {
+    if (!faultIds.includes(value as Fault)) throw new Error('Unknown system fault.');
+    return value as Fault;
+  });
+  if (new Set(faults).size !== faults.length) throw new Error('Duplicate system fault.');
+  const goggles = status.goggles;
+  if (goggles !== 'missing' && goggles !== 'broken' && goggles !== 'stored' && goggles !== 'worn') {
+    throw new Error('The goggles state is invalid.');
+  }
+  if (faults.includes('goggles') && goggles !== 'broken') throw new Error('The goggles fault is invalid.');
+  const lastStrike = number(status.lastStrike, -1, Number.MAX_SAFE_INTEGER);
+  if (!Number.isInteger(lastStrike)) throw new Error('The storm record is invalid.');
+  return {
+    faults, goggles, lastStrike,
+    wear: number(status.wear, 0, fullThrottleSeconds),
+    exposure: number(status.exposure, 0, 1),
+    stormRisk: number(status.stormRisk, 0, stormDamageSeconds),
+  };
+}
+
 function readFieldLog(value: unknown): FieldLog {
   const log = object(value);
   if (typeof log.notes !== 'string' || log.notes.length > MAX_FIELD_NOTES) {
@@ -73,13 +96,24 @@ function readFieldLog(value: unknown): FieldLog {
     ids.add(id);
     return { ...point(pin), id, name: pin.name.trim(), notes: pin.notes };
   });
+  const samples = log.samples === undefined ? undefined : array(log.samples, 2).map((item): 'glass' | 'flower' => {
+    if (item !== 'glass' && item !== 'flower') throw new Error('Unknown specimen.');
+    return item;
+  });
+  if (samples && new Set(samples).size !== samples.length) throw new Error('Duplicate specimen.');
   const waypoint = log.waypoint;
+  if (waypoint === 'ridge' && !recovered) throw new Error('Missing survey page.');
   if (waypoint !== undefined && !isWaypoint(waypoint, pins)) throw new Error('The survey waypoint is invalid.');
   return {
     seen, recovered, notes: log.notes,
+    ...(samples ? { samples } : {}),
+    ...(log.condition === undefined ? {} : { condition: readCondition(log.condition) }),
+    ...(log.cruiseSeconds === undefined ? {} : { cruiseSeconds: number(log.cruiseSeconds, 0, 60) }),
+    ...(log.journeySeconds === undefined ? {} : { journeySeconds: number(log.journeySeconds, 0, Number.MAX_SAFE_INTEGER) }),
     ...(pins === undefined ? {} : { pins }),
     ...(waypoint === undefined ? {} : { waypoint }),
     ...(log.approachShown === undefined ? {} : { approachShown: flag(log.approachShown) }),
+    ...(log.flowersShown === undefined ? {} : { flowersShown: flag(log.flowersShown) }),
     ...(seen && log.seenHour !== undefined ? { seenHour: number(log.seenHour, 0, 24) } : {}),
     ...(recovered && log.recoveredHour !== undefined ? { recoveredHour: number(log.recoveredHour, 0, 24) } : {}),
   };

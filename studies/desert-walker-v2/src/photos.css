@@ -1,0 +1,124 @@
+.photo-shutter {
+  white-space: nowrap;
+}
+body:has(#walker[data-drone-phase="docked"]) #drone-photo {
+  display: none;
+}
+.photo-shutter[aria-busy="true"] {
+  opacity: .7;
+}
+.photo-feedback {
+  color: #ffdfa9;
+  font-size: .75rem;
+}
+.photo-feedback:empty {
+  position: absolute;
+}
+#scope-photo-status:not(:empty) {
+  position: absolute;
+  bottom: calc(100% + .45rem);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(16rem, 80vw);
+  width: max-content;
+  padding: .4rem .6rem;
+  background: #241a10ee;
+  text-align: center;
+  white-space: normal;
+  border: 1px solid #a78056;
+}
+#field-photos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .8rem;
+  padding: .8rem;
+  background: linear-gradient(116deg, #d6bb8e, #eddbb9 30%, #dbc4a0);
+  color: #3e2c20;
+  border: 1px solid #a88b60;
+  border-radius: .25rem;
+}
+#photo-album-actions,
+#photo-commands {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+}
+#field-photos button {
+  min-height: 2.75rem;
+  max-width: 100%;
+  padding: .42rem .66rem;
+  color: #362519;
+  background: #d2aa7c;
+  border: 1px solid #805d40;
+  border-radius: .2rem;
+  font: bold .88rem/1.15 Georgia, serif;
+}
+#field-photos button:hover:not(:disabled) {
+  background: #efce9d;
+  border-color: #57402c;
+}
+#field-photos button:disabled {
+  color: #695340;
+  background: #e5d1ac;
+  border-color: #a89173;
+  opacity: 1;
+}
+#field-photos :is(button, textarea):focus-visible {
+  outline: 2px solid #604023;
+  outline-offset: 2px;
+}
+#photo-back {
+  margin-inline-end: auto;
+}
+#photo-count,
+#photo-frame figcaption,
+#photo-album-status,
+#photo-storage-note {
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+}
+#photo-frame,
+#photo-album-status,
+#photo-storage-note {
+  margin: 0;
+}
+#photo-frame img {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-height: min(52vh, 34rem);
+  object-fit: contain;
+  background: #30251d;
+  border: 1px solid #927348;
+}
+#photo-frame figcaption {
+  margin-top: .35rem;
+}
+#photo-details {
+  display: grid;
+  gap: .32rem;
+}
+#photo-caption {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  color: #3e2c20;
+  background: #f0e1c4;
+  border: 1px solid #8a6b45;
+  padding: .36rem .5rem;
+  border-radius: .2rem;
+  font: inherit;
+}
+#photo-album-status:empty {
+  display: none;
+}
+@media (max-width: 430px) {
+  #field-photos {
+    padding: .6rem;
+  }
+  #photo-back {
+    flex-basis: 100%;
+    text-align: start;
+  }
+}

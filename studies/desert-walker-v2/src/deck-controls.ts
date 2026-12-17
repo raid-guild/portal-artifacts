@@ -306,7 +306,8 @@ export function setupDeck(
     const substeps = Math.max(1, Math.ceil(seconds / .07));
     for (let step = 0; step < substeps; step++) {
       ({ x, z } = mode === 'outside'
-        ? walkOutside(x, z, forward, strafe, yaw, seconds / substeps, obstacles, shore(),
+        ? walkOutside(x, z, forward, strafe, yaw, seconds / substeps *
+          (__GAME__ && canvas.dataset.faults?.includes('health') ? .72 : 1), obstacles, shore(),
           outsideClear, wreck())
         : walk(x, z, forward, strafe, yaw, seconds / substeps, plan.obstacles));
     }
@@ -698,6 +699,7 @@ export function setupDeck(
   }
 
   window.addEventListener('keydown', (event) => {
+    if (__GAME__ && canvas.dataset.droneRemote === 'true') return;
     if (event.target instanceof HTMLInputElement || event.metaKey || event.altKey || event.ctrlKey) return;
     const key = event.key.toLowerCase();
     if (key === 'escape') {

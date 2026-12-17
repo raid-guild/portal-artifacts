@@ -1,0 +1,139 @@
+#survey-goggles,
+#goggles-equip,
+#goggles-notice {
+  position: absolute;
+  z-index: 2;
+  left: .72rem;
+}
+
+#survey-goggles,
+#goggles-equip {
+  top: .65rem;
+}
+
+#survey-goggles {
+  max-width: calc(100% - 1.44rem);
+  border-left: 1px solid #91c7bc;
+  padding: .35rem .55rem .45rem;
+  background: linear-gradient(106deg, #152825e8, #1725259a);
+  color: #ddfff0;
+  font: .77rem/1.4 ui-monospace, monospace;
+  pointer-events: none;
+}
+
+#survey-goggles p {
+  margin: 0 0 .25rem;
+}
+
+#goggles-bearing {
+  white-space: pre-wrap;
+  font-variant-numeric: tabular-nums;
+}
+
+#goggles-status:empty {
+  display: none;
+}
+
+#goggles-status {
+  color: #ffd3a3;
+}
+
+#goggles-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .32rem;
+}
+
+#goggles-controls button,
+#goggles-equip {
+  color: #e5ffed;
+  background: #243733f2;
+  border-color: #76928b;
+  min-height: 2.15rem;
+  pointer-events: auto;
+  font-size: .74rem;
+}
+
+#goggles-repairs:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .28rem;
+  margin-top: .38rem;
+}
+
+#goggles-repairs button {
+  min-height: 2.75rem;
+  padding: .28rem .46rem;
+  color: #ffe5c1;
+  background: #342a21f5;
+  border-color: #947454;
+  text-align: left;
+  line-height: 1.25;
+  font-size: .73rem;
+  pointer-events: auto;
+}
+
+#goggles-repairs button:is(:hover, :focus-visible) {
+  background: #4b392b;
+  border-color: #f0bb80;
+}
+
+#goggles-repairs button span {
+  display: block;
+  margin-top: .12rem;
+  color: #d5bb9e;
+  font-size: .66rem;
+}
+
+#goggles-notice {
+  right: .72rem;
+  bottom: 3.5rem;
+  width: fit-content;
+  max-width: calc(100% - 1.44rem);
+  margin: 0 auto;
+  padding: .4rem .65rem;
+  background: #282017ed;
+  border: 1px solid #a78a69;
+  color: #ffe5ba;
+  pointer-events: none;
+}
+
+#walker:not([data-camera="deck"]):not([data-camera="outside"]) ~ #survey-goggles #goggles-photo,
+#drone-panel[data-remote="true"] #drone-expand {
+  display: none;
+}
+
+@media (max-width: 550px) {
+  #survey-goggles,
+  #goggles-equip {
+    top: 3.3rem;
+  }
+
+  #goggles-controls button,
+  #goggles-equip {
+    min-height: 2.75rem;
+  }
+}
+
+.viewport:has(#walker-fps:not([hidden])) :is(#survey-goggles, #goggles-equip),
+.viewport:has(#cruise-cancel:not([hidden])) :is(#survey-goggles, #goggles-equip) {
+  top: 3.8rem;
+}
+
+.viewport:has(#walker-fps:not([hidden])):has(#cruise-cancel:not([hidden])) :is(#survey-goggles, #goggles-equip) {
+  top: 5.9rem;
+}
+@media(max-width:700px) {
+  /* Leave the voyage bar and stabilizer interlock readable on narrow phones. */
+  .viewport #survey-goggles, .viewport #goggles-equip {
+    top:calc(6.3rem + env(safe-area-inset-top));
+    max-width:calc(100% - 1.44rem);
+    box-sizing:border-box;
+  }
+  .viewport:has(#walker-fps:not([hidden])):has(#cruise-cancel:not([hidden])) :is(#survey-goggles,#goggles-equip) {
+    top:calc(6.9rem + env(safe-area-inset-top));
+  }
+  #goggles-controls {gap:.25rem}
+  #goggles-controls button {font-size:.75rem;padding-inline:.46rem}
+}

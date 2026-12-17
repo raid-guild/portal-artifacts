@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "id": "white-ridge-75",
+  "savedAt": 1797446400000,
+  "name": "7.5 \u00b7 From glass to bloom",
+  "journey": {
+    "pose": {
+      "x": -143,
+      "z": -55,
+      "yaw": 0
+    },
+    "distance": 162,
+    "throttle": 0.75,
+    "arrived": false,
+    "stable": false,
+    "cabinLights": true,
+    "hour": 16,
+    "flow": true,
+    "storm": 0,
+    "headlights": 0,
+    "battery": 1,
+    "radio": {
+      "live": false,
+      "tune": 1,
+      "volume": 50
+    },
+    "route": [
+      {
+        "x": 0,
+        "z": 0
+      },
+      {
+        "x": -111,
+        "z": -60
+      },
+      {
+        "x": -143,
+        "z": -55
+      }
+    ],
+    "prints": [],
+    "fieldLog": {
+      "seen": true,
+      "recovered": true,
+      "approachShown": true,
+      "waypoint": "ridge",
+      "notes": "",
+      "samples": [
+        "glass"
+      ],
+      "journeySeconds": 425
+    }
+  }
+}

@@ -447,6 +447,97 @@ function collapsedGround(root: THREE.Group) {
   root.add(stain);
 }
 
+const smokeByWreck = new WeakMap<THREE.Group, { time: number; storm: number; motion: number }>();
+
+function addWreckSmoke(wreck: THREE.Group) {
+  const texture = paintedCanvas(96, 96, ink => {
+    const dice = generator(281);
+    const image = ink.createImageData(96, 96);
+    for (let y = 0; y < 96; y++) {
+      for (let x = 0; x < 96; x++) {
+        const u = (x - 48) / 48, v = (y - 48) / 48;
+        const g = Math.sin(u * 15 + Math.sin(v * 14)) * Math.cos(v * 13 - Math.cos(u * 5));
+        const billows = THREE.MathUtils.smoothstep(1 - Math.hypot(u, v) + g * .14, .10, .98);
+        image.data.set([255, 255, 255, Math.floor(billows * (184 + dice() * 32))], (y * 96 + x) * 4);
+      }
+    }
+    ink.putImageData(image, 0, 0);
+  });
+
+  // All billows are one world-space point cloud. Their depth still clips at the dune and canopy.
+  const count = 21;
+  const geometry = new THREE.BufferGeometry();
+  const progress = Float32Array.from({length: count}, (_, i) => i / count);
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+  geometry.setAttribute('progress', new THREE.BufferAttribute(progress, 1));
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(-4, 7, -1), 23);
+  const material = new THREE.ShaderMaterial({
+    fog: true, transparent: true, depthWrite: false,
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+      plumeSeconds: { value: 0 }, plumeStorm: { value: 0 }, plumeMotion: { value: 1 },
+      plumeViewport: { value: 700 }, billow: { value: texture },
+      soot: { value: new THREE.Color('#3e3836') }, haze: { value: new THREE.Color('#756760') },
+    }]),
+    vertexShader: `
+      #include <fog_pars_vertex>
+      attribute float progress;
+      uniform float plumeSeconds, plumeStorm, plumeMotion, plumeViewport;
+      varying float life, opacity;
+      void main() {
+        life = fract(progress + plumeSeconds * 0.071 * plumeMotion);
+        float age = life * 11.5;
+        float phase = 6.283185 * progress * 4.0;
+        float drift = pow(life, 1.45) * (7.6 + plumeStorm * 9.0);
+        vec3 p = vec3(-1.78 - drift + sin(2.8 * life + phase) * life * 0.85,
+          1.35 + age * (1.0 - 0.33 * plumeStorm),
+          0.37 - drift * 0.34 + cos(10.0 * life + phase) * life);
+        vec4 mvPosition = modelViewMatrix * vec4(p + position, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        float size = 0.32 + life * (1.78 + plumeStorm * 0.65) + 0.13 * sin(phase);
+        gl_PointSize = clamp(size * plumeViewport * projectionMatrix[1][1] / max(0.1, -mvPosition.z), 1.0, 144.0);
+        float burst = 0.56 + 0.44 * pow(0.5 + 0.5 * sin(0.42 * plumeSeconds * plumeMotion - age * 0.45), 2.0);
+        opacity = (0.49 - 0.25 * plumeStorm) * burst * smoothstep(0.0, 0.10, life) * (1.0 - smoothstep(0.47, 1.0, life));
+        #include <fog_vertex>
+      }
+    `,
+    fragmentShader: `
+      #include <fog_pars_fragment>
+      varying float life, opacity;
+      uniform sampler2D billow;
+      uniform vec3 soot, haze;
+      void main() {
+        float alpha = texture2D(billow, gl_PointCoord).a * opacity;
+        if (alpha < 0.014) discard;
+        gl_FragColor = vec4(mix(soot, haze, life), alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }
+    `,
+  });
+  material.uniforms.billow.value = texture;
+  const plume = new THREE.Points(geometry, material);
+  plume.name = 'Walker 17 smoke plume';
+  const viewport = new THREE.Vector4();
+  const conditions = { time: 0, storm: 0, motion: 1 };
+  smokeByWreck.set(wreck, conditions);
+  plume.onBeforeRender = renderer => {
+    material.uniforms.plumeViewport.value = renderer.getCurrentViewport(viewport).w;
+    material.uniforms.plumeSeconds.value = conditions.time % 10_000;
+    material.uniforms.plumeStorm.value = conditions.storm;
+    material.uniforms.plumeMotion.value = conditions.motion;
+  };
+  wreck.add(plume);
+}
+
+export function updateWreckSmoke(wreck: THREE.Group, time: number, storm: number, reduced: boolean) {
+  const smoke = smokeByWreck.get(wreck);
+  if (!smoke) return;
+  smoke.time = time;
+  smoke.storm = storm;
+  smoke.motion = reduced ? 0 : 1;
+}
+
 export function createWreck(model: THREE.Object3D): THREE.Group {
   const wreck = new THREE.Group();
   wreck.name = 'Buried survey walker';
@@ -465,5 +556,6 @@ export function createWreck(model: THREE.Object3D): THREE.Group {
   pilot(shell);
   fieldPage(shell);
   collapsedGround(wreck);
+  addWreckSmoke(wreck);
   return wreck;
 }

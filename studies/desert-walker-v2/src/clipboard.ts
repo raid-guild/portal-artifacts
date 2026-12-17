@@ -1,8 +1,9 @@
 import {
   surveyGuidance, bearingTo, contactName, contactPoint, isWaypoint, trackedPin, pinTarget,
-  MAX_FIELD_NOTES, MAX_WAYPOINT_NAME, MAX_WAYPOINT_NOTES, MAX_WAYPOINTS, type WaypointPin,
+  WHITE_RIDGE, MAX_FIELD_NOTES, MAX_WAYPOINT_NAME, MAX_WAYPOINT_NOTES, MAX_WAYPOINTS, type WaypointPin,
 } from './discovery';
 import { dialTime, type Voyage } from './voyage';
+import { openPhotoAlbum } from './photos';
 import './clipboard.css';
 
 type Project = (value: number) => number;
@@ -83,7 +84,9 @@ export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => v
     }
   };
   const mark = fieldButton('mark-waypoint', 'Mark here');
-  track.append(trackLabel, select, mark);
+  const photos = fieldButton('photo-journal', 'Photos');
+  photos.onclick = () => openPhotoAlbum(ctx, open, addPin);
+  track.append(trackLabel, select, mark, photos);
   const record = element('section', 'field-record');
   record.id = 'clipboard-record';
   record.setAttribute('aria-labelledby', 'clipboard-contact');
@@ -149,6 +152,7 @@ export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => v
 
   function refreshOptions() {
     while (select.options.length > 3) select.remove(3);
+    if (ctx.fieldLog?.recovered) select.add(new Option('White ridge', 'ridge'));
     const pins = ctx.fieldLog?.pins ?? [];
     for (const pin of pins) select.add(new Option(pinOptionLabel(pin), pinTarget(pin.id)));
     mark.disabled = pins.length >= MAX_WAYPOINTS;
@@ -174,18 +178,23 @@ export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => v
     ctx.render();
   }
 
-  mark.onclick = () => {
+  function addPin(point: { x: number; z: number; name?: string; notes?: string }) {
     const state = ctx.fieldLog;
-    if (!state) return;
+    if (!state) return false;
     const pins = state.pins ??= [];
-    if (pins.length >= MAX_WAYPOINTS) return;
+    if (pins.length >= MAX_WAYPOINTS) return false;
     let id = 1;
     while (pins.some(pin => pin.id === id)) id++;
-    const point = ctx.waypointPosition?.() ?? { ...ctx.pose, name: undefined };
-    pins.push({ id, x: point.x, z: point.z, name: point.name ?? `Waypoint ${id}`, notes: '' });
+    pins.push({ id, x: point.x, z: point.z, name: point.name ?? `Waypoint ${id}`,
+      notes: (point.notes ?? '').slice(0, MAX_WAYPOINT_NOTES) });
     state.waypoint = pinTarget(id);
     refreshOptions();
     updateSelection();
+    return true;
+  }
+
+  mark.onclick = () => {
+    if (!addPin(ctx.waypointPosition?.() ?? ctx.pose)) return;
     name.focus();
     name.select();
   };
@@ -231,25 +240,29 @@ export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => v
       const reading = range === 0 ? 'At this waypoint' : `BRG ${bearing}°  ·  ${range} m`;
       if (pinBearing.textContent !== reading) pinBearing.textContent = reading;
     }
-    const point = contactPoint(state.seen);
+    const ridge = waypoint === 'ridge' && state.recovered;
+    const point = ridge ? WHITE_RIDGE : contactPoint(state.seen);
     const range = Math.hypot(point.x - pose.x, point.z - pose.z) * 1.5;
-    const meters = state.seen ? Math.round(range) : Math.round(range / 10) * 10;
+    const approximate = !ridge && !state.seen;
+    const meters = approximate ? Math.round(range / 10) * 10 : Math.round(range);
     const bearing = String(bearingTo(pose, point)).padStart(3, '0');
-    const positionText = `BRG ${bearing}°  ·  ${state.seen ? '' : '~'}${meters} m`;
+    const positionText = `BRG ${bearing}°  ·  ${approximate ? '~' : ''}${meters} m`;
     if (position.textContent !== positionText) position.textContent = positionText;
     const phase = state.recovered ? 'recovered' : state.approachShown ? 'surveyed' : state.seen ? 'seen' : 'signal';
-    if (record.dataset.state !== phase) {
+    const recordSite = ridge ? 'ridge' : 'wreck';
+    if (record.dataset.state !== phase || record.dataset.site !== recordSite) {
       record.dataset.state = phase;
+      record.dataset.site = recordSite;
       contactOption.text = contactName(state.seen);
-      contact.textContent = state.seen ? 'Buried Walker' : 'Possible contact';
-      status.textContent = state.recovered
+      contact.textContent = ridge ? 'White ridge' : state.seen ? 'Buried Walker' : 'Possible contact';
+      status.textContent = ridge ? 'From the pilot’s log' : state.recovered
         ? 'Recorded' + (state.recoveredHour === undefined ? '' : ' · ' + dialTime(state.recoveredHour))
         : state.approachShown ? 'Survey complete'
         : state.seen
           ? 'Sighted' + (state.seenHour === undefined ? '' : ' · ' + dialTime(state.seenHour))
           : 'Unconfirmed';
-      note.textContent = state.recovered
-        ? 'Survey Walker 17. The pilot’s last page is clipped here.'
+      note.textContent = ridge ? 'The pilot drew three red flowers growing in the lee of the ridge.'
+        : state.recovered ? 'Survey Walker 17. The pilot’s last page is clipped here.'
         : state.approachShown ? 'Stabilize near the wreck. Leave by the side hatch and look for the pilot’s page in the exposed cab.'
         : state.seen ? surveyGuidance
           : 'An angular shape off the crossing route. An old survey mark ends nearby.';
@@ -335,6 +348,21 @@ export function showRecoveredPage(ctx: Voyage, back?: () => void) {
   const body = element('div', 'field-report-body');
   body.append(entry, specimen());
   page.append(header, body);
+  if (ctx.fieldLog?.recovered) {
+    const track = fieldButton('track-white-ridge', 'Track white ridge');
+    const bearing = String(bearingTo(ctx.pose, WHITE_RIDGE)).padStart(3, '0');
+    const route = element('div', 'field-track');
+    route.append(element('span', 'field-position', `White ridge · BRG ${bearing}°`), track);
+    track.onclick = () => {
+      ctx.fieldLog!.waypoint = 'ridge';
+      track.textContent = 'Tracking white ridge';
+      track.setAttribute('aria-pressed', 'true');
+      ctx.render();
+    };
+    track.setAttribute('aria-pressed', String(ctx.fieldLog.waypoint === 'ridge'));
+    if (ctx.fieldLog.waypoint === 'ridge') track.textContent = 'Tracking white ridge';
+    page.append(route);
+  }
   if (back) {
     const button = element('button', 'field-button', 'Back to clipboard');
     button.type = 'button';

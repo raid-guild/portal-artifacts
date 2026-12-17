@@ -1,0 +1,401 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import type { Action, Voyage } from './voyage';
+
+type Sample = 'glass' | 'flower';
+type Site = 'wreck' | 'flowers';
+
+const fieldSamples = {
+  glass: {
+    name: 'Windshield glass',
+    siteName: 'Walker 17',
+    description: 'Blue glass from the exposed cab. The fractured edge splits the light.',
+  },
+  flower: {
+    name: 'Blood blossom',
+    siteName: 'White ridge',
+    description: 'A blossom from the hollow. Red pigment is already seeping from the petals.',
+  },
+} satisfies Record<Sample, { name: string; siteName: string; description: string }>;
+
+const slots: readonly (Sample | undefined)[] = [
+  'flower', 'glass', undefined, undefined,
+  undefined, undefined, undefined, undefined,
+];
+const mount = new THREE.Vector3(-1.10, 3.338, 1.085);
+const width = .82;
+const height = .484;
+const depth = .16;
+const jarScale = .60;
+function slotPosition(slot: number) {
+  // The face looks down -Z, so the model's +X is the pilot's left.
+  return { x: (1.5 - slot % 4) * .179, shelf: slot < 4 ? -.009 : -.205 };
+}
+
+function metalwork(parent: THREE.Object3D, name: string) {
+  type Shape = THREE.BufferGeometry;
+  const parts: Shape[] = [];
+  const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .79, metalness: .32 });
+
+  function piece(geometry: Shape, x: number, y: number, z: number, color: string) {
+    geometry.translate(x, y, z);
+    const flat = geometry.index ? geometry.toNonIndexed() : geometry;
+    if (flat !== geometry) geometry.dispose();
+    // The hammered frame has exposed highlights at the edges of its fittings.
+    const pos = flat.getAttribute('position');
+    const tint = new THREE.Color(color);
+    const vertexColors = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const wear = .80 + .20 * Math.sin(pos.getX(i) * 319 + pos.getY(i) * 247 + pos.getZ(i) * 149) ** 2;
+      vertexColors.set([tint.r * wear, tint.g * wear, tint.b * wear], i * 3);
+    }
+    flat.setAttribute('color', new THREE.BufferAttribute(vertexColors, 3));
+    parts.push(flat);
+  }
+
+  function box(x: number, y: number, z: number, w: number, h: number, d: number, color: string, bevel = .004) {
+    piece(new RoundedBoxGeometry(w, h, d, 1, bevel), x, y, z, color);
+  }
+
+  function finish() {
+    const frame = new THREE.Mesh(mergeGeometries(parts)!, metal);
+    for (const geometry of parts) geometry.dispose();
+    frame.name = name;
+    frame.receiveShadow = true;
+    parent.add(frame);
+  }
+
+  return { box, piece, finish };
+}
+
+function stamp(parent: THREE.Object3D) {
+  const surface = document.createElement('canvas');
+  surface.width = 512;
+  surface.height = 72;
+  const pen = surface.getContext('2d')!;
+  pen.fillStyle = '#716047';
+  pen.fillRect(0, 0, 512, 72);
+  const plate = pen.createLinearGradient(0, 0, 0, 72);
+  plate.addColorStop(0, '#b3915b');
+  plate.addColorStop(.46, '#d5ae73');
+  plate.addColorStop(1, '#847052');
+  pen.fillStyle = plate;
+  pen.fillRect(3, 3, 506, 66);
+  for (let i = 0; i < 280; i++) {
+    const x = (i * 131) % 512;
+    const y = (i * 137) % 72;
+    pen.fillStyle = i % 3 ? '#4e3c294a' : '#fdf1ce56';
+    pen.fillRect(x, y, i % 8 + 1, 1);
+  }
+  pen.font = 'bold 32px Georgia, serif';
+  pen.fillStyle = '#35271d';
+  pen.textAlign = 'center';
+  pen.fillText('FIELD SPECIMENS', 256, 47);
+  const texture = new THREE.CanvasTexture(surface);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(.366, .048),
+    new THREE.MeshStandardMaterial({ map: texture, roughness: .86 }));
+  face.position.set(0, .212, -.103);
+  face.rotateY(Math.PI);
+  parent.add(face);
+}
+
+function makeCabinet(model: THREE.Object3D) {
+  const cabinet = new THREE.Group();
+  cabinet.name = 'Field specimen cabinet';
+  cabinet.position.copy(mount);
+  model.add(cabinet);
+  const frame = metalwork(cabinet, 'Specimen case · oxidized brass and lacquered steel');
+  frame.box(0, 0, .064, width, height, .042, '#573b2b');
+  frame.box(0, -.019, .053, .755, .403, .024, '#242727');
+  const warm = '#b5895c';
+  for (const y of [-.226, .226]) {
+    frame.box(0, y, -.006, width, .032, depth, warm, .007);
+    frame.box(0, y, -.095, width, .021, .016, '#d0a374');
+  }
+  for (const x of [-.387, .387]) {
+    frame.box(x, 0, 0, .044, height - .059, depth, warm);
+    frame.box(x, -.010, -.095, .022, height - .079, .021, '#d5a87d');
+    for (const y of [-.184, .168]) {
+      frame.piece(new THREE.CylinderGeometry(.010, .010, .006, 7).rotateX(Math.PI / 2),
+        x, y, -.108, '#655247');
+      frame.box(x, y, -.113, .010, .0025, .004, '#a37752', .001);
+    }
+  }
+  for (const y of [-.219, -.023, .180]) {
+    frame.box(0, y, -.007, .754, .016, .159, '#57443b');
+    frame.box(0, y, -.095, .755, .012, .017, '#9a744c');
+  }
+  frame.box(0, -.020, -.098, .012, .389, .014, '#936f44');
+  frame.box(.366, -.014, -.112, .038, .042, .020, '#bc8e5d');
+  frame.box(.366, -.016, -.125, .018, .008, .007, '#37271f');
+  for (const x of [-.411, .411]) {
+    frame.box(x, -.155, .070, .028, .080, .064, '#754f37');
+    frame.box(x, .151, .070, .028, .080, .064, '#754f37');
+  }
+  for (let slot = 0; slot < slots.length; slot++) {
+    const { x, shelf } = slotPosition(slot);
+    frame.piece(new THREE.CylinderGeometry(.058, .061, .009, 16),
+      x, shelf - .007, -.026, '#605249');
+    frame.piece(new THREE.TorusGeometry(.047, .006, 5, 16).rotateX(Math.PI / 2),
+      x, shelf + .002, -.026, warm);
+    for (const d of [-1, 1]) {
+      frame.box(x + d * .050, shelf + .006, -.023, .017, .022, .057, '#85664d');
+      frame.piece(new THREE.CylinderGeometry(.006, .006, .006, 6),
+        x + d * .055, shelf + .018, -.037, '#b0a18c');
+    }
+  }
+  frame.finish();
+  stamp(cabinet);
+
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(.750, .397),
+    new THREE.MeshBasicMaterial({ color: '#a5bdb4', transparent: true, opacity: .085, depthWrite: false }));
+  pane.name = 'Specimen cabinet face';
+  pane.position.set(0, -.017, -.101);
+  pane.rotateY(Math.PI);
+  pane.renderOrder = 4;
+  cabinet.add(pane);
+  const glints = new THREE.MeshBasicMaterial({ color: '#edd9ab', transparent: true, opacity: .13, depthWrite: false });
+  const light = new THREE.MeshBasicMaterial({ color: '#f2bb79' });
+  for (const x of [-.326, .332]) {
+    const sheen = new THREE.Mesh(new THREE.PlaneGeometry(.009, .381), glints);
+    sheen.position.set(x, -.017, -.102);
+    sheen.rotateY(Math.PI);
+    sheen.renderOrder = 5;
+    cabinet.add(sheen);
+  }
+  const lampGeometry = new THREE.BoxGeometry(.713, .007, .011);
+  for (const y of [-.037, .166]) {
+    const lamp = new THREE.Mesh(lampGeometry, light);
+    lamp.position.set(0, y, -.063);
+    cabinet.add(lamp);
+  }
+
+  const lids = new THREE.MeshStandardMaterial({ color: '#b79660', roughness: .55, metalness: .48 });
+  const glass = new THREE.MeshStandardMaterial({
+    color: '#b5d4d5', transparent: true, opacity: .21, depthWrite: false,
+    roughness: .22, metalness: .17, side: THREE.DoubleSide,
+  });
+  const thickGlass = glass.clone();
+  thickGlass.opacity = .40;
+
+  function makeJar(sample: Sample) {
+    const { x, shelf } = slotPosition(slots.indexOf(sample));
+    const jar = new THREE.Group();
+    jar.name = fieldSamples[sample].name + ' specimen jar';
+    jar.position.set(x, shelf + .005, -.026);
+    jar.scale.setScalar(jarScale);
+    jar.visible = false;
+    cabinet.add(jar);
+
+    function cylinder(radius: number, height: number, material: THREE.Material, y: number, open = false) {
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 20, 1, open), material);
+      mesh.position.y = y;
+      jar.add(mesh);
+      return mesh;
+    }
+
+    cylinder(.074, .217, glass, .11, true).renderOrder = 3;
+    cylinder(.077, .017, thickGlass, .012).renderOrder = 3;
+    cylinder(.078, .024, lids, .222);
+    const top = new THREE.Mesh(new THREE.TorusGeometry(.071, .006, 5, 24).rotateX(Math.PI / 2), lids);
+    top.position.y = .235;
+    jar.add(top);
+
+    // Interior cut glass and preserving liquid stay visible through the cabinet pane.
+    const fluid = new THREE.MeshBasicMaterial({
+      color: sample === 'flower' ? '#901e27' : '#4d8d91', transparent: true,
+      opacity: sample === 'flower' ? .45 : .22, depthWrite: false,
+    });
+    const liquid = cylinder(.068, .144, fluid, .090);
+    liquid.renderOrder = 1;
+    if (sample === 'glass') {
+      const edge = new THREE.Shape().moveTo(-.049, .034).lineTo(-.025, .150)
+        .lineTo(.036, .191).lineTo(.048, .110).lineTo(.016, .041).closePath();
+      const shard = new THREE.Mesh(new THREE.ExtrudeGeometry(edge, {
+        depth: .008, bevelEnabled: true, bevelSize: .003, bevelThickness: .002, bevelSegments: 1, steps: 1,
+      }), [
+        new THREE.MeshStandardMaterial({ color: '#407b9d', roughness: .19, metalness: .4, emissive: '#142b39' }),
+        new THREE.MeshStandardMaterial({ color: '#a5daeb', roughness: .22, metalness: .35 }),
+      ]);
+      shard.rotation.y = -.37;
+      jar.add(shard);
+      const crack = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(-.029, .061, -.004),
+        new THREE.Vector3(.01, .111, -.004),
+        new THREE.Vector3(-.004, .148, -.004),
+        new THREE.Vector3(.028, .179, -.004),
+      ]);
+      const trace = new THREE.Line(crack, new THREE.LineBasicMaterial({ color: '#abdae7' }));
+      trace.rotation.y = shard.rotation.y;
+      jar.add(trace);
+      return { jar };
+    }
+    const stem = new THREE.MeshStandardMaterial({ color: '#5e7449', roughness: .8, emissive: '#10160c' });
+    const leaf = cylinder(.005, .125, stem, .091);
+    leaf.rotation.z = .16;
+    const petals = new THREE.MeshStandardMaterial({ color: '#cc302a', roughness: .64, emissive: '#3e0806' });
+    const petal = new THREE.SphereGeometry(1, 8, 5).scale(.023, .007, .015);
+    for (let i = 0; i < 5; i++) {
+      const angle = i * Math.PI * .4;
+      const segment = new THREE.Mesh(petal, petals);
+      segment.position.set(-.011 + Math.cos(angle) * .019, .166, Math.sin(angle) * .019);
+      segment.rotation.y = -angle;
+      segment.rotation.z = .19;
+      jar.add(segment);
+    }
+    const heart = new THREE.Mesh(new THREE.SphereGeometry(.012, 8, 6),
+      new THREE.MeshStandardMaterial({ color: '#632119', roughness: .8, emissive: '#5b1913' }));
+    heart.position.set(-.011, .17, 0);
+    jar.add(heart);
+    const seep = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-.001, .164, -.019),
+      new THREE.Vector3(-.012, .129, -.019),
+      new THREE.Vector3(.005, .075, -.004),
+      new THREE.Vector3(-.016, .024, .010),
+    ]);
+    const pigment = new THREE.Mesh(new THREE.TubeGeometry(seep, 11, .004, 5, false),
+      new THREE.MeshBasicMaterial({ color: '#b82635', transparent: true, opacity: .74, depthWrite: false }));
+    pigment.renderOrder = 2;
+    jar.add(pigment);
+    return { jar, pigment };
+  }
+  return { pane, glass: makeJar('glass').jar, flower: makeJar('flower') };
+}
+
+function node<K extends keyof HTMLElementTagNameMap>(kind: K, className?: string, title?: string) {
+  const el = document.createElement(kind);
+  if (className) el.className = className;
+  if (title) el.textContent = title;
+  return el;
+}
+
+function jarPlate(sample: Sample | undefined, filled: boolean) {
+  const figure = node('figure', 'sample-plate');
+  if (sample && filled) figure.dataset.sample = sample;
+  figure.dataset.filled = String(filled);
+  const stage = node('div', 'sample-stage');
+  stage.setAttribute('aria-hidden', 'true');
+  const stand = node('div', 'sample-clamp');
+  if (filled) {
+    const jar = node('div', 'sample-jar');
+    const contents = node('i', 'sample-material');
+    jar.append(contents);
+    stage.append(jar);
+  }
+  stage.append(stand);
+  const label = node('figcaption', 'sample-card');
+  if (sample && filled) {
+    const { name, siteName } = fieldSamples[sample];
+    label.append(node('strong', undefined, name), node('small', undefined, siteName));
+  } else {
+    label.append(node('strong', undefined, 'Empty clamp'));
+  }
+  figure.append(stage, label);
+  return figure;
+}
+
+function button(id: string, label: string) {
+  const control = node('button', undefined, label);
+  control.type = 'button';
+  control.id = id;
+  control.hidden = true;
+  return control;
+}
+
+export function createSpecimens(ctx: Voyage, near: () => Site | undefined) {
+  const cabinet = makeCabinet(ctx.model);
+  const position = new THREE.Vector3();
+  const outside = button('inspect-sample', 'Inspect sample');
+  const drone = button('drone-sample', 'Inspect sample');
+  const feedback = node('output', 'sample-feedback');
+  feedback.id = 'sample-feedback';
+  feedback.setAttribute('role', 'status');
+  document.querySelector('#deck-actions')!.append(outside);
+  document.querySelector('.drone-command')!.append(drone);
+  ctx.canvas.parentElement!.append(feedback);
+  let feedbackTimeout: number | undefined;
+
+  function collected(sample: Sample) {
+    return ctx.fieldLog?.samples?.includes(sample) ?? false;
+  }
+
+  function nearby() {
+    const { camera } = ctx.canvas.dataset;
+    if (ctx.drive !== 'parked' || ctx.canvas.inert || (camera !== 'outside' && camera !== 'monitor')) return;
+    const site = near();
+    if (!site) return;
+    const sample = site === 'wreck' ? 'glass' : 'flower';
+    if (!collected(sample)) return sample;
+  }
+
+  function canInspectCase() {
+    if (ctx.canvas.dataset.camera !== 'deck') return false;
+    position.copy(ctx.camera.position);
+    ctx.model.worldToLocal(position);
+    return position.distanceToSquared(mount) <= 2.0;
+  }
+
+  function update() {
+    cabinet.glass.visible = collected('glass');
+    cabinet.flower.jar.visible = collected('flower');
+    if (cabinet.flower.jar.visible && cabinet.flower.pigment) {
+      cabinet.flower.pigment.rotation.y = ctx.reduced ? 0
+        : .25 * Math.sin(ctx.time * .7) + .20 * Math.sin(ctx.phase * Math.PI * 2);
+    }
+    const available = nearby();
+    const onFoot = !!available && ctx.canvas.dataset.camera === 'outside';
+    const onMonitor = !!available && ctx.canvas.dataset.camera === 'monitor';
+    if (outside.hidden === onFoot) outside.hidden = !onFoot;
+    if (drone.hidden === onMonitor) drone.hidden = !onMonitor;
+  }
+
+  function inspectSample() {
+    const sample = nearby();
+    if (!sample) return;
+    const { name, description } = fieldSamples[sample];
+    const view = node('div', 'sample-inspection');
+    view.append(jarPlate(sample, true));
+    const field = node('div', 'sample-observation');
+    const take = button('take-sample', 'Take sample');
+    take.hidden = false;
+    take.onclick = () => {
+      const log = ctx.fieldLog;
+      if (!log || nearby() !== sample) return;
+      (log.samples ??= []).push(sample);
+      feedback.textContent = name + ' secured in the specimen cabinet.';
+      feedback.classList.add('sample-feedback-visible');
+      if (feedbackTimeout !== undefined) window.clearTimeout(feedbackTimeout);
+      feedbackTimeout = window.setTimeout(() => feedback.classList.remove('sample-feedback-visible'), 3600);
+      update();
+      ctx.close();
+    };
+    field.append(node('p', undefined, description), take);
+    view.append(field);
+    ctx.panel(name, view);
+  }
+
+  function inspectCase() {
+    if (!canInspectCase()) return;
+    const view = node('div', 'sample-cabinet-inspection');
+    view.id = 'specimen-case';
+    for (const sample of slots) view.append(jarPlate(sample, sample !== undefined && collected(sample)));
+    ctx.panel('Specimen cabinet', view);
+  }
+
+  const caseAction: Action = { label: 'Inspect specimen cabinet', run: inspectCase };
+  const sampleAction: Action = { label: 'Inspect sample', run: inspectSample };
+  outside.onclick = drone.onclick = inspectSample;
+
+  return {
+    update,
+    hit(ray: THREE.Raycaster): Action | undefined {
+      if (canInspectCase() && ray.intersectObject(cabinet.pane, false).length) return caseAction;
+    },
+    actions(): Action[] {
+      if (canInspectCase()) return [caseAction];
+      return nearby() ? [sampleAction] : [];
+    },
+  };
+}

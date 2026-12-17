@@ -5,7 +5,7 @@ import './arrival.css';
 
 let skipScene: (() => void) | undefined;
 
-export type SurveySite = 'wreck' | 'flowers';
+export type SurveySite = 'wreck' | 'flowers' | 'oasis';
 
 // Install before the game's pause shortcut so Escape can skip the reveal.
 if (__GAME__) window.addEventListener('keydown', event => {
@@ -36,6 +36,7 @@ export function createArrivalScene(
   const up = new Vector3(0, 1, 0);
   const hull = wreck.getObjectByName('Dune-buried pressure hull')!;
   const log = wreck.getObjectByName('Wreck log target')!;
+  const oasis = wreck.parent?.getObjectByName('Sirocco oasis and moored survey airship');
   const overlay = document.createElement('section');
   overlay.id = 'wreck-scene';
   overlay.hidden = true;
@@ -60,11 +61,12 @@ export function createArrivalScene(
   let motor = false;
   let showWalker = false;
   let site: SurveySite = 'wreck';
+  let flowerBed: Object3D | undefined;
   let lifted = false;
   let returnFocus: HTMLElement | undefined;
 
   function flowerHeight(x: number, z: number) {
-    return heightAt(flowers!.position.x + x, flowers!.position.z + z);
+    return heightAt(flowerBed!.position.x + x, flowerBed!.position.z + z);
   }
 
   function finish() {
@@ -110,11 +112,14 @@ export function createArrivalScene(
   return {
     get active() { return !overlay.hidden; },
     get showWalker() { return showWalker; },
-    begin(nextSite: SurveySite = 'wreck', focus?: HTMLElement) {
-      if (!overlay.hidden || (nextSite === 'flowers' && !flowers)) return;
+    begin(nextSite: SurveySite = 'wreck', focus?: HTMLElement, flowerTarget?: Object3D) {
+      const nextFlowerBed = flowerTarget ?? flowers?.children[0];
+      if (!overlay.hidden || (nextSite === 'flowers' && !nextFlowerBed) || (nextSite === 'oasis' && !oasis)) return;
+      flowerBed = nextFlowerBed;
       site = nextSite;
       returnFocus = focus;
-      title.textContent = site === 'flowers' ? 'Blood blossoms' : 'Survey Walker 17';
+      title.textContent = site === 'flowers' ? 'Blood blossoms'
+        : site === 'oasis' ? 'Sirocco Oasis' : 'Survey Walker 17';
       overlay.dataset.site = site;
       lifted = false;
       startTime = time();
@@ -137,8 +142,9 @@ export function createArrivalScene(
       const seconds = still ? 18 : (time() - startTime) / 1000;
       const portrait = 1 - MathUtils.clamp(aspect, .48, 1);
       const overFlowers = site === 'flowers';
+      const overOasis = site === 'oasis';
       const shot = seconds < 4 ? 'launch' : seconds < 8 ? 'chase' : seconds < 13 ? 'flyby'
-        : overFlowers ? 'flowers' : 'pilot';
+        : overFlowers ? 'flowers' : overOasis ? 'oasis' : 'pilot';
       if (overlay.dataset.shot !== shot) overlay.dataset.shot = shot;
       showWalker = seconds < 8;
       const powered = seconds >= .63 && seconds < 13;
@@ -150,8 +156,10 @@ export function createArrivalScene(
       if (showWalker && stagedDrone) {
         // The live flight controller stays suspended while the reveal poses its craft.
         if (overFlowers) {
-          flowers!.localToWorld(endpoint.set(.5, flowerHeight(.5, 2.8) + 4.8, 2.8));
+          flowerBed!.localToWorld(endpoint.set(.5, flowerHeight(.5, 2.8) + 4.8, 2.8));
           endpoint.y = Math.max(endpoint.y, origin.y + 2.1);
+        } else if (overOasis) {
+          oasis!.localToWorld(endpoint.set(16.5, 12.1, 12.5));
         } else {
           wreck.localToWorld(endpoint.set(-4.8, 3.7, 7.4));
         }
@@ -187,9 +195,9 @@ export function createArrivalScene(
           camera.position.copy(dronePosition).addScaledVector(direction, -4.5 - 1.8 * pullback)
             .addScaledVector(side, 1.65 - .45 * pullback);
           camera.position.y += 3.55 + .8 * pullback;
-          const landmark = overFlowers ? flowers! : wreck;
+          const landmark = overFlowers ? flowerBed! : overOasis ? oasis! : wreck;
           landmark.getWorldPosition(target);
-          target.y += overFlowers ? flowerHeight(0, 0) : 1.1;
+          target.y += overFlowers ? flowerHeight(0, 0) : overOasis ? 9.5 : 1.1;
           target.lerp(dronePosition, .55 + .28 * pullback);
           camera.fov = 58 + 35 * portrait;
         }
@@ -201,9 +209,20 @@ export function createArrivalScene(
         const z = MathUtils.lerp(8.7, -2.3, progress);
         const aimX = MathUtils.lerp(.4, .1, progress);
         const aimZ = MathUtils.lerp(1.7, -4.65, progress);
-        flowers!.localToWorld(camera.position.set(x, flowerHeight(x, z) + MathUtils.lerp(3.5, .91, progress), z));
-        flowers!.localToWorld(target.set(aimX, flowerHeight(aimX, aimZ) + .15, aimZ));
+        flowerBed!.localToWorld(camera.position.set(x, flowerHeight(x, z) + MathUtils.lerp(3.5, .91, progress), z));
+        flowerBed!.localToWorld(target.set(aimX, flowerHeight(aimX, aimZ) + .15, aimZ));
         camera.fov = MathUtils.lerp(54, 40, progress) + portrait * 37;
+      } else if (overOasis) {
+        // Cross the near waterline, then bank out to hold the lake and
+        // the moored balloon in the same composition.
+        const cross = MathUtils.smoothstep(seconds, 8, 11);
+        const reveal = MathUtils.smoothstep(seconds, 10, 15.8);
+        const x = 16.5 - 15 * cross - 8 * reveal;
+        const z = 12.5 - 5 * cross + 63 * reveal;
+        const y = 12.1 - 4 * cross + 15 * reveal;
+        oasis!.localToWorld(camera.position.set(x, y, z));
+        oasis!.localToWorld(target.set(-8 * reveal, MathUtils.lerp(2.5, 24, reveal), -1 - 3 * reveal));
+        camera.fov = MathUtils.lerp(55, 49, reveal) + 36 * portrait;
       } else {
         // Follow the exposed side, then settle on the pilot and journal.
         const flyby = MathUtils.smoothstep(seconds, 8, 13.4);

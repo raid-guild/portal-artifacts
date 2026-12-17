@@ -69,8 +69,11 @@ function compactShaderWhitespace(): Plugin {
 function enforceOutputBudgets(game: boolean): Plugin {
   // The optional title, slot management and game-only simulation hooks have a
   // separate allowance. Reserve another 30 KB for the survey, wreck, tracking, arrival and flowers beyond
-  // the shell allowance. The study retains its original 760 KB limit.
-  const limits = { ...outputBudgets, javascript: outputBudgets.javascript + (game ? 36_000 + 30_000 : 0) };
+  // the shell allowance, plus 16 KB for pilot optics and adjustable rendering.
+  // The journal, cabinet and bundled Resonance renderer have a separate game allowance.
+  // Equipment, atmospheric hazards and the repair controls share 30 KB.
+  // The study retains its original 760 KB limit.
+  const limits = { ...outputBudgets, javascript: outputBudgets.javascript + (game ? 36_000 + 30_000 + 16_000 + 56_000 + 30_000 : 0) };
   return {
     name: 'walker-build-budgets',
     apply: 'build',
@@ -108,14 +111,19 @@ function voyageEntry(game: boolean): Plugin {
         .replace('<body>', '<body class="game"><style>body.game:not(:has(#game-title)):not(.voyage) main{visibility:hidden}</style>');
     },
     transform(code, id) {
-      if (game && id.endsWith('/src/game-menu.ts')) return "import './game-type.css';\n" + code;
+      if (game && id.endsWith('/src/game-menu.ts')) return "import './game-type.css'; import './periscope.css'; import './photos.css'; import './specimens.css'; import './resonance.css'; import './cruise.css'; import './goggles.css'; import './advisory.css';\n" + code;
     },
     load(id) {
       // Never load the game-only illustrated field journal or derelict in the study.
+      if (!game && id.endsWith('/src/goggles.ts')) return 'export function createGoggles() {}';
+      if (!game && id.endsWith('/src/worms.ts')) return 'export const WORM_BED = {}; export function createWormBed() {} export function onWormBed() {}';
+      if (!game && id.endsWith('/src/photos.ts')) return 'export function createPhotos() {} export function deleteAlbum() {}';
+      if (!game && id.endsWith('/src/specimens.ts')) return 'export function createSpecimens() {}';
+      if (!game && id.endsWith('/src/resonance.ts')) return 'export function createResonance() {}';
       if (!game && id.endsWith('/src/clipboard.ts')) return 'export function createClipboard() {} export function markWreck() {} export function showRecoveredPage() {}';
-      if (!game && id.endsWith('/src/blossoms.ts')) return 'export function createBlossoms() {}';
+      if (!game && id.endsWith('/src/blossoms.ts')) return 'export function createBlossoms() {} export function nearestBlossoms() {}';
       if (!game && id.endsWith('/src/arrival.ts')) return 'export function createArrivalScene() {}';
-      if (!game && id.endsWith('/src/wreck.ts')) return 'export function createWreck() {}';
+      if (!game && id.endsWith('/src/wreck.ts')) return 'export function createWreck() {} export function updateWreckSmoke() {}';
       if (!game && id.endsWith('/src/game-menu.ts')) {
         return 'export function bootGame() {}';
       }

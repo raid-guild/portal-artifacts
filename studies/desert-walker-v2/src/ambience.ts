@@ -589,7 +589,7 @@ function dustEffects(scene: THREE.Scene, weatherEnabled: boolean) {
   const grains = Array.from({ length: grit.length / 6 }, () => ({
     x: random(), y: random(), z: random(), spin: random(),
   }));
-  return (camera: THREE.Camera, time: number, density: number, outdoor: boolean, storm: number) => {
+  return (camera: THREE.Camera, time: number, density: number, outdoor: boolean, storm: number, quality = 1) => {
     if (baselineFog && !weatherEnabled) {
       baselineFog.near = lerp(baseNear, 2.8, density);
       baselineFog.far = lerp(baseFar, 21, density);
@@ -600,12 +600,13 @@ function dustEffects(scene: THREE.Scene, weatherEnabled: boolean) {
     veilMaterial.uniforms.clock.value = time;
     streaks.visible = outdoor || storm > .13;
     if (!streaks.visible) return;
-    drift.setDrawRange(0, Math.min(grains.length, Math.floor(
-      (outdoor ? 104 : 8) + storm * (outdoor ? 182 : 152)
-    )) * 2);
+    const visibleGrains = Math.min(grains.length, Math.floor(
+      ((outdoor ? 104 : 8) + storm * (outdoor ? 182 : 152)) * quality
+    ));
+    drift.setDrawRange(0, visibleGrains * 2);
     streaks.material.opacity = (outdoor ? .18 : .065) + density * .29 + storm * (outdoor ? .15 : .12);
     const span = 17;
-    for (let i = 0; i < grains.length; i++) {
+    for (let i = 0; i < (__GAME__ ? visibleGrains : grains.length); i++) {
       const grain = grains[i];
       const offset = i * 6;
       const x = camera.position.x + ((grain.x + time * (.14 + grain.spin * .07 + storm * .29)) % 1 - .5) * span;
@@ -698,20 +699,23 @@ function footDust(scene: THREE.Scene, camera: THREE.PerspectiveCamera, canvas: H
     group.visible = Boolean(state?.moving && state.contacts.length);
     if (!state?.moving || !group.visible) return;
     material.uniforms.focal.value = canvas.height * .5 * camera.projectionMatrix.elements[5];
-    geometry.setDrawRange(0, Math.min(maxPuffs, state.contacts.length) * slots);
-    for (let puff = 0; puff < Math.min(maxPuffs, state.contacts.length); puff++) {
+    const density = __GAME__ ? Number(canvas.dataset.graphicsDust) || 1 : 1;
+    const visibleSlots = Math.ceil(slots * density);
+    const puffCount = Math.min(maxPuffs, state.contacts.length);
+    geometry.setDrawRange(0, puffCount * visibleSlots);
+    for (let puff = 0; puff < puffCount; puff++) {
       const contact = state.contacts[puff];
       const turn = (contact.id % 7) * 1.91;
       const c = Math.cos(turn);
       const s = Math.sin(turn);
-      for (let i = 0; i < slots; i++) {
-        const particle = particles[i];
+      for (let i = 0; i < visibleSlots; i++) {
+        const particle = particles[Math.floor(i / density)];
         const t = clamp(contact.age - particle.start, 0, 1);
         const spread = .2 + (1 - Math.exp(-2.3 * t)) * (particle.grain ? 1.46 : .62);
         const dx = particle.along * c - particle.across * s;
         const dz = particle.along * s + particle.across * c;
-        const offset = (puff * slots + i) * 3;
-        const attr = (puff * slots + i) * 4;
+        const offset = (puff * visibleSlots + i) * 3;
+        const attr = (puff * visibleSlots + i) * 4;
         position[offset] = contact.x + spread * dx + t * .28;
         position[offset + 1] = contact.y + .035 + (particle.grain
           ? Math.max(0, t * particle.lift * 3.6 - 6.3 * t * t)
@@ -946,7 +950,9 @@ export function createAmbience(
       ? (Math.sin(t * 32) + .36 * Math.sin(t * 45.7)) * (stable ? .0012 : .0044) : 0;
     const outdoor = outside || stairs && exposure > .72;
     const weatherVeil = weather * (inside ? (open ? .22 : .045) : .62);
-    updateDust(camera, reduceMotion.matches ? 0 : t, Math.max(dust, weatherVeil), outdoor || !inside && weather > .13, weather);
+    const grit = __GAME__ ? Number(canvas.dataset.graphicsDust) || 1 : 1;
+    updateDust(camera, reduceMotion.matches ? 0 : t, Math.max(dust, weatherVeil),
+      outdoor || !inside && weather > .13, weather, grit);
 
     if (audio && sound && audio.context.state === 'running' && !document.hidden) {
       if (hatchState !== hatch && (hatchState === 'opening' || hatchState === 'closing')) {
