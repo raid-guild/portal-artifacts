@@ -1,6 +1,7 @@
 import { MathUtils } from 'three';
 import { standingHeight } from './deck-nav';
-import { WRECK, wreckWalkingBounds } from './discovery';
+import { landmarkWalkingBounds, WRECK, wreckWalkingBounds } from './discovery';
+import { landmarkIds, sites, wellIds } from './chapter';
 import { oasisX, oasisZ, shoreDistance, shorePoint, shoreWalkable } from './shore';
 
 type Position = { x: number; z: number };
@@ -39,6 +40,14 @@ function shelterDistance(x: number, z: number, shore?: ShoreFrame, wreck?: Shore
   if (wreck) {
     const point = wreck.toBasin(x, z);
     distance = Math.min(distance, Math.hypot(point.x - WRECK.x, point.z - WRECK.z));
+    if (typeof __GAME__ !== 'undefined' && __GAME__) {
+      for (const id of landmarkIds) {
+        distance = Math.min(distance, Math.max(0, Math.hypot(point.x - sites[id].x, point.z - sites[id].z) - 7));
+      }
+      for (const id of wellIds) {
+        distance = Math.min(distance, Math.max(0, Math.hypot(point.x - sites[id].x, point.z - sites[id].z) - 4));
+      }
+    }
   }
   return distance;
 }
@@ -131,6 +140,22 @@ export function aimForStairs(x: number, z: number, landing: Position, obstacles:
     for (const point of wreckWalkingBounds.flatMap(obstacleCorners)) {
       const corner = wreck.fromBasin(WRECK.x + point.x, WRECK.z + point.z);
       if (!walkable || walkable(corner.x, corner.z)) corners.push(corner);
+    }
+    if (typeof __GAME__ !== 'undefined' && __GAME__) {
+      const basin = wreck.toBasin(x, z);
+      for (const id of landmarkIds) {
+        const { x: centerX, z: centerZ } = sites[id];
+        if (Math.hypot(basin.x - centerX, basin.z - centerZ) > 35) continue;
+        const bounds = landmarkWalkingBounds[id];
+        const shoulder = .27;
+        for (const point of obstacleCorners({
+          minX: bounds.minX - shoulder, maxX: bounds.maxX + shoulder,
+          minZ: bounds.minZ - shoulder, maxZ: bounds.maxZ + shoulder,
+        })) {
+          const corner = wreck.fromBasin(centerX + point.x, centerZ + point.z);
+          if (!walkable || walkable(corner.x, corner.z)) corners.push(corner);
+        }
+      }
     }
   }
   const ring = shore ? Array.from({ length: 48 }, (_, i) => {

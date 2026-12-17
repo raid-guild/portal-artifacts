@@ -38,12 +38,12 @@ export async function clock(page: Page) {
   }, [seconds, iterations]);
 }
 
-export async function load(page: Page, name:string) {
+export async function load(page: Page, name:string, slot?:unknown) {
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(url);
   await page.click('#saved-journeys');
-  await page.locator('#import-journey').setInputFiles(resolve('game-tests/fixtures/Walker-'+name+'.json'));
+  await page.locator('#import-journey').setInputFiles(slot ? { name:name+".json", mimeType:"application/json", buffer:Buffer.from(JSON.stringify(slot)) } : resolve('game-tests/fixtures/Walker-'+name+'.json'));
   await page.click('[data-save-action=load]');
   const canvas=page.locator('#walker');
   await expect(canvas).toHaveAttribute('data-ready','true',{timeout:60000});

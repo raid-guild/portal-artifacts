@@ -14,6 +14,8 @@ import { openPortholes } from './portholes';
 import { addInterior } from './interior';
 import { addHatch, hatchPushbutton } from './hatch';
 import { addRearCamera } from './rear-camera';
+import { createRearConsole } from './rear-console';
+import type { Action } from './voyage';
 import { addDrone, type DroneController } from './drone';
 import { createDronePanel } from './drone-panel';
 import { createPhotos } from './photos';
@@ -24,9 +26,13 @@ import { createAmbience } from './ambience';
 import { inspection } from './inspection';
 import { bootGame, type Session } from './game-menu';
 import type { Journey } from './saves';
-import { WRECK, canWalkPastWreck, copyFieldLog, wreckVehicleClearance, type FieldLog } from './discovery';
+import { WRECK, canWalkPastLandmarks, canWalkPastWreck, landmarkClearance, copyFieldLog, wreckVehicleClearance, type FieldLog } from './discovery';
 import { createWreck } from './wreck';
-import { createWormBed, onWormBed, WORM_BED } from './worms';
+import { onWormBed } from './worms';
+import { chapterFor, sites, nearestWell, type SiteId } from './chapter';
+import { createLandmarks } from './landmarks';
+import { growth } from './harvest';
+import { nextSurvey, surveyKind, visit, withinSite } from './expedition';
 import { fault } from './condition';
 import { nearestBlossoms } from './blossoms';
 import { createArrivalScene, type SurveySite } from './arrival';
@@ -52,11 +58,10 @@ const wreckParkRange = 16.5;
 const wreckAccessRange = 18;
 const wreckSteeringRange = 15.5;
 const wreckSurveyWeatherLimit = .32;
-const flowerParkRange = 14;
 const flowerSightline = 5;
 const flowerSurveyRange = 18;
 const wormParkRange = 10;
-type PendingSurvey = { site: SurveySite; flowers?: THREE.Object3D };
+type PendingSurvey = { site: SurveySite; id?: SiteId; flowers?: THREE.Object3D };
 const status = document.querySelector<HTMLParagraphElement>('#status')!;
 const hint = document.querySelector<HTMLParagraphElement>('#camera-hint')!;
 const presetButtons = [...document.querySelectorAll<HTMLButtonElement>('button[data-view]')];
@@ -115,7 +120,7 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
   renderer.shadowMap.autoUpdate = params.has('measure');
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(34, 1, 0.035, dunes ? 650 : 240);
+  const camera = new THREE.PerspectiveCamera(34, 1, 0.035, dunes ? (__GAME__ ? 780 : 650) : 240);
   const controls = new OrbitControls(camera, canvas);
   controls.enablePan = false;
   controls.maxPolarAngle = Math.PI * 0.485;
@@ -155,8 +160,9 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
   const wreckSite = __GAME__ ? createWreck(model) : undefined;
   const wreck = wreckSite?.wreck;
   if (__GAME__ && wreckSite) scene.getObjectByName('Basin coordinates')!.add(wreckSite.wreck, wreckSite.plume);
-  let worms: ReturnType<typeof createWormBed> | undefined;
+  const landmarks = __GAME__ ? createLandmarks(scene.getObjectByName('Basin coordinates')!) : undefined;
   const flowers = __GAME__ ? scene.getObjectByName('Blood blossoms') : undefined;
+  const samplePoint = __GAME__ ? new THREE.Vector3() : undefined!;
   const wreckTarget = __GAME__ ? wreck?.getObjectByName('Wreck log target') : undefined;
   const pilotGoggles = __GAME__ ? wreck?.getObjectByName('Pilot survey goggles') : undefined;
   const gogglesTarget = pilotGoggles?.getObjectByName('Wreck goggles target');
@@ -208,6 +214,8 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
   let instruments: ReturnType<typeof inspection> | undefined;
   let drone: DroneController | undefined;
   let dronePanel: ReturnType<typeof createDronePanel> | undefined;
+  let rearConsole: ReturnType<typeof createRearConsole> | undefined;
+  let monitorTap: { id: number; x: number; y: number; distance: number; action: Action } | undefined;
   let scope: ReturnType<typeof createPeriscope> | undefined;
   let droneFrame: number | null = null;
   let lastDroneRender = -Infinity;
@@ -270,6 +278,7 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
     if (instruments) {
       if (instruments.update(drive, dunePose, reducedMotion.matches)) renderer.shadowMap.needsUpdate = true;
       const {hour, storm, headlights, time} = instruments.ctx;
+      if (__GAME__) rearConsole?.update(time, reducedMotion.matches);
       const localStorm = view === 'outside' ? Number(canvas.dataset.dust) * .92 : 0;
       const effectiveStorm = Math.max(storm, localStorm);
       environment.setAtmosphere(hour, effectiveStorm, headlights, time);
@@ -278,7 +287,12 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
       const sky = Math.floor(hour * 60) + '/' + storm;
       const droneState = drone?.snapshot;
       const useDrone = view === 'monitor' && !!dronePanel?.active && droneState?.phase !== 'docked';
-      if (useDrone && drone && droneState) {
+      if (__GAME__ && rearConsole?.active) {
+        if (measure || params.has('export')) canvas.dataset.monitorFeed = 'status';
+        // Force a fresh frame when the console switches back to either camera.
+        lastRearSky = '';
+        droneFeed = false;
+      } else if (useDrone && drone && droneState) {
         if (!drone.expanded && (!droneFeed || now - lastRearFrame >= 95)) {
           const label = droneState.phase === 'returning' ? (droneState.lowBattery ? 'LOW BAT · HOME' : 'RETURNING')
             : droneState.phase === 'launching' ? 'IN TRANSIT' : String(droneState.heading).padStart(3, '0') + '°';
@@ -372,7 +386,7 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
   }
   let wreckSurveyFrame: number | null = null;
   let pendingSurvey: PendingSurvey | undefined;
-  let wreckAvoidanceSteer = 0;
+  let avoidanceSteer = 0;
   canvas.dataset.hatch = 'closed';
   canvas.dataset.rearMode = 'color';
   canvas.dataset.stable = 'false';
@@ -489,6 +503,8 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
           fieldLog.seenHour = instruments?.ctx.hour ?? 15.5;
           instruments?.notifyWreck();
         }
+        const here = withinSite(dunePose.x, dunePose.z);
+        if (here) visit(fieldLog, here);
         const discovery = fieldLog.recovered ? 'recovered' : fieldLog.seen ? 'seen' : 'signal';
         if (canvas.dataset.discovery !== discovery) canvas.dataset.discovery = discovery;
       }
@@ -554,12 +570,8 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
       const target = cadenceAt(throttle);
       let travelSeconds = frameSeconds;
       if (__GAME__ && cruise && fieldLog?.cruiseSeconds) {
-        const bed = flowers && !fieldLog.flowersShown && fieldLog.flowerSurveyPending === undefined
-          ? nearestBlossoms(flowers, dunePose.x, dunePose.z) : undefined;
         const gap = Math.min(approachGap(dunePose.x, dunePose.z),
-          forwardGap(dunePose, WRECK, wreckParkRange),
-          bed ? forwardGap(dunePose, bed.position, flowerParkRange) : Infinity,
-          fieldLog.wormsShown || fieldLog.wormSurveyPending ? Infinity : forwardGap(dunePose, WORM_BED, wormParkRange));
+          forwardGap(dunePose, WRECK, wreckParkRange), nextSurvey(fieldLog,dunePose,true).gap);
         travelSeconds = cruise.advance(frameSeconds, gap, pace * cadenceAt(1),
           !!steer || !!wheelDrag || (instruments?.ctx.storm ?? 0) > .76);
         const extra = travelSeconds - frameSeconds;
@@ -573,39 +585,43 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
         const shoreGap = approachGap(dunePose.x, dunePose.z);
         const firstWreck = __GAME__ && fieldLog && !fieldLog.approachShown &&
           !fieldLog.wreckSurveyPending && !fieldLog.recovered;
-        const flowerBed = __GAME__ && flowers && !fieldLog?.flowersShown && fieldLog?.flowerSurveyPending === undefined
-          ? nearestBlossoms(flowers, dunePose.x, dunePose.z) : undefined;
+        const approach = __GAME__ && fieldLog ? nextSurvey(fieldLog, dunePose) : undefined;
         const wreckGap = __GAME__
           ? surveyDistance(WRECK) - (firstWreck ? wreckParkRange : wreckSteeringRange) : Infinity;
-        const flowerRange = flowerBed ? surveyDistance(flowerBed.position) : Infinity;
-        const firstWorms = __GAME__ && fieldLog && !fieldLog.wormsShown && !fieldLog.wormSurveyPending;
-        const wormGap = firstWorms ? surveyDistance(WORM_BED) - wormParkRange : Infinity;
-        // Recheck the nearest bed and the wreck at every integration step, including
-        // during turns and dropped frames. Reaching the steering range never parks.
-        const stopGap = __GAME__ ? Math.min(shoreGap, wreckGap, flowerRange - flowerParkRange, wormGap) : shoreGap;
-        const turn = __GAME__ && !firstWreck ? steerPastWreck(steer) : steer;
+        // A parked machine can start again facing a solid building. Allow a full
+        // turn before reaching its collision radius, even on an uncharted route.
+        const yard = __GAME__ ? (surveyDistance(sites.pump) < surveyDistance(sites.archive) ? sites.pump : sites.archive) : undefined;
+        const yardGap = yard ? surveyDistance(yard) - 20 : Infinity;
+        const stopGap = __GAME__ ? Math.min(shoreGap, wreckGap, yardGap, approach?.gap ?? Infinity) : shoreGap;
+        const turn = __GAME__ && yard && yardGap <= 0 ? steerAround(steer, yard, landmarkClearance + .5)
+          : __GAME__ && !firstWreck && wreckGap <= 0 ? steerAround(steer, WRECK, wreckVehicleClearance + .5) : steer;
+        if (__GAME__ && yardGap > 0 && wreckGap > 0) avoidanceSteer = 0;
         const step = Math.max(.45, stopGap / (pace * 1.6));
-        const limit = __GAME__ && wreckAvoidanceSteer ? 1.5 : Infinity;
+        const limit = __GAME__ && avoidanceSteer ? 1.5 : Infinity;
         elapsed = Math.min(next, elapsed + Math.min(step, limit));
         state = sampleGait(elapsed, elapsed === next, stopAt, turn, throttle, elapsed === next ? frameSeconds : 0);
         const shoreReached = approachGap(state.pose.x, state.pose.z) <= 0;
         if (shoreReached) {
           arrived = true;
           canvas.dataset.arrived = 'true';
-          if (__GAME__) pendingSurvey = { site: 'oasis' };
+          if (__GAME__ && fieldLog && !fieldLog.chapter?.surveyed.includes('oasis')) {
+            visit(fieldLog, 'oasis');
+            chapterFor(fieldLog).pending = 'oasis';
+            pendingSurvey = { site: 'oasis', id: 'oasis' };
+          }
         } else if (__GAME__ && firstWreck && surveyDistance(WRECK) <= wreckParkRange &&
             onApproach(state.pose, WRECK)) {
           fieldLog.wreckSurveyPending = true;
           pendingSurvey = { site: 'wreck' };
-        } else if (__GAME__ && flowerBed &&
-            surveyDistance(flowerBed.position) < Math.min(flowerRange, flowerParkRange) &&
-            onApproach(state.pose, flowerBed.position, flowerSightline)) {
-          fieldLog!.flowerSurveyPending = flowers!.children.indexOf(flowerBed);
-          pendingSurvey = { site: 'flowers', flowers: flowerBed };
-        } else if (firstWorms && surveyDistance(WORM_BED) <= wormParkRange &&
-            onApproach(state.pose, WORM_BED, 4)) {
-          fieldLog.wormSurveyPending = true;
-          pendingSurvey = { site: 'worms' };
+        } else if (__GAME__ && approach?.target && fieldLog) {
+          const id = approach.target, point = sites[id];
+          const d = surveyDistance(point) - point.radius;
+          if (d <= 0 && d < approach.gap && onApproach(state.pose, point,
+              point.kind === 'flower' ? flowerSightline : point.kind === 'worm' ? 4 : point.radius - 1)) {
+            visit(fieldLog,id);
+            chapterFor(fieldLog).pending = id;
+            pendingSurvey = { site: surveyKind(id), id };
+          }
         }
         if (shoreReached || (__GAME__ && pendingSurvey)) {
           if (__GAME__ && pendingSurvey) canvas.dataset.wreckScene = 'parking';
@@ -646,7 +662,11 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
       clearSteering();
     } else if (drive === 'parked' && canWalk()) {
       delete canvas.dataset.gaitSampling;
-      if (__GAME__) wreckAvoidanceSteer = 0;
+      if (__GAME__) {
+        avoidanceSteer = 0;
+        // Leaving during a weather hold should allow a fresh approach later.
+        if (fieldLog?.chapter?.pending) delete fieldLog.chapter.pending;
+      }
       drive = 'walking';
       if (__GAME__) cruise?.setMoving(true);
       elapsed = 0;
@@ -810,11 +830,11 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
         const rect = canvas.getBoundingClientRect();
         showSwitchWarning(message, rect.left + (point.x + 1) * rect.width / 2, rect.top + (1 - point.y) * rect.height / 2);
       },
-      nearbyWreck: () => drive === 'parked' && surveyDistance(WRECK) <= wreckAccessRange
+      nearbyWreck: () => drive === 'parked' && (surveyDistance(WRECK) <= wreckAccessRange || !!withinSite(dunePose.x,dunePose.z,6))
         ? shoreFrame : undefined,
       outsideClear(x: number, z: number) {
         const point = shoreFrame.toBasin(x, z);
-        return canWalkPastWreck(point.x, point.z);
+        return canWalkPastWreck(point.x, point.z) && canWalkPastLandmarks(point.x,point.z);
       },
       equipmentPickup(x: number, z: number, ray?: THREE.Raycaster) {
         if (!pilotGoggles?.visible || !gogglesTarget || !canReachWreckItem(gogglesTarget, x, z, ray)) return;
@@ -997,27 +1017,25 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
     return -dx * cos + dz * sin > 0 && Math.abs(dx * sin + dz * cos) <= maxOffset;
   }
 
-  function steerPastWreck(steer: number) {
-    const radius = wreckVehicleClearance + .5;
+  function steerAround(steer: number, obstacle: {x:number;z:number}, radius: number) {
     if (steer !== 0 || steeringKeys.size > 0 || heldTurns.size > 0 || wheelDrag ||
-        surveyDistance(WRECK) > wreckSteeringRange || !onApproach(dunePose, WRECK, radius)) {
-      wreckAvoidanceSteer = 0;
+        !onApproach(dunePose, obstacle, radius)) {
+      avoidanceSteer = 0;
       return steer;
     }
-    if (!wreckAvoidanceSteer) {
-      const offset = (WRECK.x - dunePose.x) * Math.sin(dunePose.yaw) +
-        (WRECK.z - dunePose.z) * Math.cos(dunePose.yaw);
-      wreckAvoidanceSteer = offset > 0 ? -.72 : .72;
+    if (!avoidanceSteer) {
+      const offset = (obstacle.x - dunePose.x) * Math.sin(dunePose.yaw) +
+        (obstacle.z - dunePose.z) * Math.cos(dunePose.yaw);
+      avoidanceSteer = offset > 0 ? -.72 : .72;
     }
-    return wreckAvoidanceSteer;
+    return avoidanceSteer;
   }
 
   function nearbySurvey(): SurveySite | undefined {
+    if (arrived) return 'oasis';
     if (wreck && fieldLog?.seen && surveyDistance(WRECK) <= wreckAccessRange) return 'wreck';
-    if (surveyDistance(WORM_BED) <= wormParkRange + 2) return 'worms';
-    if (flowers && surveyDistance(nearestBlossoms(flowers, dunePose.x, dunePose.z).position) <= flowerSurveyRange) {
-      return 'flowers';
-    }
+    const id = withinSite(dunePose.x, dunePose.z, 4);
+    if (id) return surveyKind(id);
   }
 
   function surveyWait(manual = false) {
@@ -1033,7 +1051,9 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
   function waitingSurvey(): PendingSurvey | undefined {
     if (drive !== 'parked' || !fieldLog) return;
     if (fieldLog.wreckSurveyPending && surveyDistance(WRECK) <= wreckAccessRange) return { site: 'wreck' };
-    if (fieldLog.wormSurveyPending && surveyDistance(WORM_BED) <= wormParkRange + 2) return { site: 'worms' };
+    const pending = fieldLog.chapter?.pending;
+    if (pending && (pending === 'oasis' && arrived || surveyDistance(sites[pending]) <= sites[pending].radius + 5)) return { site: surveyKind(pending), id: pending };
+    if (fieldLog.wormSurveyPending && surveyDistance(sites.worm1) <= wormParkRange + 2) return { site: 'worms', id: 'worm1' };
     const bed = flowers?.children[fieldLog.flowerSurveyPending ?? -1];
     if (bed && surveyDistance(bed.position) <= flowerSurveyRange) return { site: 'flowers', flowers: bed };
   }
@@ -1049,7 +1069,7 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
     wreckSurveyHint.hidden = !survey;
     if (!survey) return;
     if (canvas.dataset.wreckScene !== 'waiting') canvas.dataset.wreckScene = 'waiting';
-    const name = survey.site === 'wreck' ? 'Walker 17' : survey.site === 'worms' ? 'Worm bed' : 'Blood blossoms';
+    const name = survey.id === 'ridge' ? 'Blood blossoms at White ridge' : survey.id ? sites[survey.id].name : survey.site === 'wreck' ? 'Walker 17' : survey.site === 'worms' ? 'Worm bed' : 'Blood blossoms';
     const message = name + ' · ' + (surveyWait() || 'Drone flyby ready. Stay aboard.');
     if (wreckSurveyHint.textContent !== message) wreckSurveyHint.textContent = message;
     // Start outside the render pass. The cutscene requests its own render.
@@ -1063,7 +1083,7 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
 
   function startSurvey(survey: PendingSurvey, focus?: HTMLElement) {
     if (!arrivalScene || arrivalScene.active || pausedAt !== null) return;
-    if (survey.site !== 'oasis' && !focus && !automaticSurveyReady()) {
+    if (!focus && !automaticSurveyReady()) {
       canvas.dataset.wreckScene = 'waiting';
       updateWaitingSurvey();
       return;
@@ -1073,13 +1093,19 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
       return;
     }
     if (fieldLog) {
+      if (survey.id) {
+        const chapter = chapterFor(fieldLog);
+        visit(fieldLog,survey.id);
+        if (!chapter.surveyed.includes(survey.id)) chapter.surveyed.push(survey.id);
+        if (chapter.pending === survey.id) delete chapter.pending;
+      }
       if (survey.site === 'wreck') {
         fieldLog.approachShown = true;
         delete fieldLog.wreckSurveyPending;
       } else if (survey.site === 'flowers') {
         fieldLog.flowersShown = true;
         delete fieldLog.flowerSurveyPending;
-      } else if (survey.site === 'worms') {
+      } else if (survey.site === 'worms' || survey.site === 'hollow') {
         fieldLog.wormsShown = true;
         delete fieldLog.wormSurveyPending;
       }
@@ -1090,12 +1116,15 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
     instruments?.stopResonance();
     deck.stopInput();
     stopDialDrag();
-    const pointer = dragStart?.id ?? throttleDrag?.id;
+    const pointer = dragStart?.id ?? throttleDrag?.id ?? monitorTap?.id;
     dragStart = throttleDrag = null;
+    monitorTap = undefined;
     if (pointer !== undefined && canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer);
     if (document.querySelector('#instrument[open]')) instruments?.ctx.close();
     scope?.stow();
-    arrivalScene.begin(survey.site, focus, survey.site === 'worms' ? worms?.mesh : survey.flowers);
+    const target = survey.id ? landmarks?.target(survey.id) : undefined;
+    arrivalScene.begin(survey.site, focus, survey.site === 'flowers' && flowers
+      ? nearestBlossoms(flowers,dunePose.x,dunePose.z) : target ?? survey.flowers);
   }
 
   if (dunes) {
@@ -1105,11 +1134,13 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
       blocked: () => surveyWait(true),
       start(site, focus) {
         if (surveyWait(true)) return;
-        startSurvey({ site, flowers: site === 'flowers' && flowers
+        startSurvey({ site, id: site === 'wreck' ? undefined : site === 'oasis' ? 'oasis' : withinSite(dunePose.x,dunePose.z,4), flowers: site === 'flowers' && flowers
           ? nearestBlossoms(flowers, dunePose.x, dunePose.z) : undefined }, focus);
       },
     } : undefined);
     if (__GAME__) {
+      rearConsole = createRearConsole(canvas, camera, rearCamera, dronePanel,
+        target => instruments?.repairAtMonitor(target), render);
       scope = createPeriscope({
         model, canvas, groundHeight, render,
         sound(open) {
@@ -1129,7 +1160,10 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
           const { x, z } = deck.isOutside() ? toBasin(camera.position.x, camera.position.z) : dunePose;
           const bed = flowers && nearestBlossoms(flowers, x, z);
           const nearFlowers = bed && Math.hypot(x - bed.position.x, z - bed.position.z) <= flowerSurveyRange;
-          return { x, z, name: nearFlowers ? 'Blood blossoms' : undefined };
+          const wellId = nearestWell(x,z);
+          const near = Math.hypot(x-sites[wellId].x,z-sites[wellId].z) <= sites[wellId].radius + 4;
+          return { x, z, name: nearFlowers ? 'Blood blossoms' : near ? sites[wellId].name : undefined,
+            ...(near ? {wellId} : {}) };
         },
       } : {}),
     }, deck, () => {
@@ -1162,24 +1196,24 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
             (instruments?.ctx.storm ?? 0) < .76) cruise?.charge();
       },
       toggleDrone() { clearSteering(); deck.stopInput(); dronePanel?.toggleRemote(); },
+      monitorHit: event => rearConsole?.hit(event),
       onWorms() {
         if (canvas.dataset.camera !== 'outside') return false;
         const p = toBasin(camera.position.x,camera.position.z);
-        return onWormBed(p.x,p.z);
+        return onWormBed(p.x,p.z) && growth(fieldLog!,nearestWell(p.x,p.z,'worm')) >= 1;
+      },
+      tapFieldwork: ambience.fieldTap,
+      harvestTarget() {
+        if (drive !== 'parked' || !dronePanel?.active || drone?.snapshot.phase !== 'survey' ||
+            arrivalScene?.active || canvas.dataset.droneLock) return;
+        const id = nearestWell(dunePose.x,dunePose.z);
+        if (surveyDistance(sites[id]) <= sites[id].radius + 4) return id;
       },
       refreshEquipment() {
         if (!instruments) return;
         const {time,storm,reduced} = instruments.ctx;
         wreckSite!.update(time,storm,reduced);
-        const nearBed = surveyDistance(WORM_BED) < 55;
-        if (!worms && nearBed) {
-          worms = createWormBed();
-          wreck!.parent!.add(worms.mesh);
-        }
-        if (worms) {
-          worms.mesh.visible = nearBed;
-          if (nearBed) worms.update(time,reduced);
-        }
+        landmarks?.update(dunePose,time,storm,fieldLog!,reduced);
         const locked = storm >= .76;
         const slow = fault(fieldLog,'throttle');
         if (locked || slow) cruise?.cancel();
@@ -1202,20 +1236,26 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
         if (drive !== 'parked' || arrivalScene?.active) return;
         if (deck.isOutside()) {
           const { x, z } = toBasin(camera.position.x, camera.position.z);
-          if (canvas.dataset.camera === 'outside' && onWormBed(x, z)) return 'worms';
+          if (canvas.dataset.camera === 'outside' && onWormBed(x, z) &&
+              growth(fieldLog!,nearestWell(x,z,'worm')) >= 1) return 'worms';
+          for (const id of ['pump','archive','oasis'] as const) {
+            if (surveyDistance(sites[id]) > sites[id].radius + 8) continue;
+            const anchor = landmarks?.target(id)?.getObjectByName('Field sample ' + id);
+            if (anchor && anchor.getWorldPosition(samplePoint).distanceTo(camera.position) <= 3.5) return id;
+          }
           if (Math.hypot(x-WRECK.x, z-WRECK.z) <= 6) return 'wreck';
           const bed = flowers && nearestBlossoms(flowers,x,z);
-          if (bed && Math.hypot(x-bed.position.x,z-bed.position.z) <= 8) return 'flowers';
+          if (bed && Math.hypot(x-bed.position.x,z-bed.position.z) <= 8 && growth(fieldLog!, nearestWell(x,z,'flower')) >= 1) return 'flowers';
         } else if (!canvas.dataset.droneLock && dronePanel?.active && canvas.dataset.camera === 'monitor') {
           const site = nearbySurvey();
-          if (site === 'wreck' || site === 'flowers') return site;
+          if (site === 'wreck' || (site === 'flowers' && growth(fieldLog!, nearestWell(dunePose.x,dunePose.z,'flower')) >= 1)) return site;
         }
       },
     } : undefined);
     if (__GAME__) createPhotos(instruments.ctx, slotId, mode => {
-      if (pausedAt !== null || arrivalScene?.active) return;
+      if (pausedAt !== null || (mode === 'survey') !== !!arrivalScene?.active) return;
       const aerial = mode === 'drone';
-      const eye = mode === 'goggles' ?
+      const eye = mode === 'survey' ? arrivalScene?.shot(camera.aspect) : mode === 'goggles' ?
         (fieldLog?.condition?.goggles === 'worn' && !dronePanel?.remote &&
           ['deck','outside'].includes(canvas.dataset.camera ?? '') ? camera : undefined)
         : aerial ? (dronePanel?.active && drone?.snapshot.phase !== 'docked' ? drone?.camera : undefined)
@@ -1230,11 +1270,19 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
       if (image.height > 1920) { image.height = 1920; image.width = Math.round(image.height * eye.aspect); }
       const craft = aerial ? drone?.craft : undefined;
       const visible = craft?.visible;
+      const walkerVisible = model.visible;
       try {
+        if (mode === 'survey') {
+          model.visible = walkerVisible && arrivalScene!.showWalker;
+          const direction = eye.getWorldDirection(new THREE.Vector3());
+          const heading = Math.atan2(-direction.z, -direction.x) - dunePose.yaw;
+          image.dataset.bearing = String((Math.round(THREE.MathUtils.radToDeg(heading)) + 360) % 360);
+        }
         if (craft) craft.visible = false;
         renderer.render(scene,eye);
         image.getContext('2d')!.drawImage(canvas,0,0,image.width,image.height);
       } finally {
+        model.visible = walkerVisible;
         if (craft) craft.visible = visible!;
         render();
       }
@@ -1326,8 +1374,23 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
     tag.style.top = Math.max(4, event.clientY - rect.top - 40) + 'px';
   }
   throttleInput.addEventListener('input', () => setThrottle(throttleInput.valueAsNumber / 100));
+  // The console changes layout on pointerup. Prevent the compatibility click
+  // from landing on a newly exposed camera button under the same finger.
+  if (__GAME__) canvas.addEventListener('touchstart', event => {
+    if (monitorTap && event.cancelable) event.preventDefault();
+  }, { passive: false });
   canvas.addEventListener('pointerdown', (event) => {
-    if (throttleDrag || dialDrag || dragStart || (__GAME__ && wheelDrag) || event.button !== 0) return;
+    if (throttleDrag || dialDrag || dragStart || (__GAME__ && (wheelDrag || monitorTap)) || event.button !== 0) return;
+    if (__GAME__ && event.isPrimary) {
+      const action = rearConsole?.hit(event);
+      if (action) {
+        event.preventDefault();
+        canvas.focus({ preventScroll: true });
+        canvas.setPointerCapture(event.pointerId);
+        monitorTap = { id: event.pointerId, x: event.clientX, y: event.clientY, distance: 0, action };
+        return;
+      }
+    }
     if (overThrottle(event)) {
       canvas.focus({ preventScroll: true });
       canvas.setPointerCapture(event.pointerId);
@@ -1376,6 +1439,10 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
     setThrottle(drag.value + dy / pixels);
   }
   canvas.addEventListener('pointermove', (event) => {
+    if (__GAME__ && monitorTap?.id === event.pointerId) {
+      monitorTap.distance = Math.max(monitorTap.distance, Math.hypot(event.clientX - monitorTap.x, event.clientY - monitorTap.y));
+      return;
+    }
     if (__GAME__ && wheelDrag) {
       if (wheelDrag.id === event.pointerId) {
         const dx = wheelDrag.x - event.clientX;
@@ -1413,6 +1480,18 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
     dragStart.y = event.clientY;
   });
   canvas.addEventListener('pointerup', (event) => {
+    if (__GAME__ && monitorTap?.id === event.pointerId) {
+      const tap = monitorTap;
+      monitorTap = undefined;
+      const displacement = Math.hypot(event.clientX - tap.x, event.clientY - tap.y);
+      const tolerance = event.pointerType === 'touch' ? 14 : 7;
+      if (!canvas.inert && canvas.dataset.camera === 'monitor' && !document.querySelector('dialog[open]') &&
+          Math.max(tap.distance, displacement) <= tolerance) {
+        tap.action.run();
+        render();
+      }
+      return;
+    }
     if (__GAME__ && wheelDrag?.id === event.pointerId) {
       stopWheelDrag();
       return;
@@ -1433,7 +1512,7 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
     }
     if (drone?.expanded || event.pointerId !== dragStart?.id || dragStart.distance > 6) return;
     if (instruments) {
-      const action = instruments.hit(event);
+      const action = instruments.hit(event, false);
       if (action) { action.run(); render(); }
       return;
     }
@@ -1444,6 +1523,7 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
   });
   for (const type of ['pointercancel', 'lostpointercapture'] as const) {
     canvas.addEventListener(type, (event) => {
+      if (__GAME__ && monitorTap?.id === event.pointerId) monitorTap = undefined;
       if (dragStart?.id === event.pointerId) dragStart = null;
       if (throttleDrag?.id === event.pointerId) throttleDrag = null;
       if (dialDrag?.id === event.pointerId) stopDialDrag();
@@ -1473,8 +1553,9 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
       showSwitchWarning('Periscope jammed · Repair with Resonance',rect.left+rect.width*.35,rect.top+rect.height*.4);
       return;
     }
-    const pointer = dragStart?.id ?? throttleDrag?.id;
+    const pointer = dragStart?.id ?? throttleDrag?.id ?? monitorTap?.id;
     dragStart = throttleDrag = null;
+    monitorTap = undefined;
     if (pointer !== undefined && canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer);
     stopDialDrag();
     stopWheelDrag();
@@ -1707,6 +1788,7 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
       capture() {
         const { hour, flow, storm, headlights } = instruments!.ctx;
         return {
+          basinVersion: 2,
           pose: { ...dunePose, yaw: THREE.MathUtils.euclideanModulo(dunePose.yaw + Math.PI, Math.PI * 2) - Math.PI },
           distance: Number(canvas.dataset.travel) || 0,
           throttle, arrived, stable: stabilized, cabinLights,
@@ -1728,8 +1810,9 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
           clearSteering();
           stopDialDrag();
           deck.stopInput();
-          const pointer = dragStart?.id ?? throttleDrag?.id;
+          const pointer = dragStart?.id ?? throttleDrag?.id ?? monitorTap?.id;
           dragStart = throttleDrag = null;
+          monitorTap = undefined;
           if (pointer !== undefined && canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer);
           if (driveFrame !== null) cancelAnimationFrame(driveFrame);
           if (droneFrame !== null) cancelAnimationFrame(droneFrame);

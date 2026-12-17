@@ -1,18 +1,26 @@
 import { MathUtils, Object3D, PerspectiveCamera, Vector3 } from 'three';
 import type { DroneController } from './drone';
 import { heightAt } from './terrain';
+import { sites } from './chapter';
 import './arrival.css';
 
 let skipScene: (() => void) | undefined;
 
-export type SurveySite = 'wreck' | 'flowers' | 'worms' | 'oasis';
+export type SurveySite = 'wreck' | 'flowers' | 'worms' | 'oasis' | 'pump' | 'hollow' | 'archive';
+
+export function surveyName(site: SurveySite) {
+  if (site === 'wreck') return 'Survey Walker 17';
+  if (site === 'flowers') return 'Blood blossoms';
+  if (site === 'worms') return 'Worm bed';
+  return sites[site].name;
+}
 
 // Install before the game's pause shortcut so Escape can skip the reveal.
 if (__GAME__) window.addEventListener('keydown', event => {
   if (!skipScene || document.querySelector('#game-dialog[open]')) return;
   const target = event.target;
   if (event.key === 'Tab' || ((event.key === ' ' || event.key === 'Enter') &&
-      target instanceof HTMLElement && ['skip-wreck-scene', 'game-menu'].includes(target.id))) return;
+      target instanceof HTMLElement && ['skip-wreck-scene', 'game-menu', 'survey-shutter'].includes(target.id))) return;
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.key === 'Escape' && !event.repeat) skipScene();
   event.preventDefault();
@@ -114,13 +122,11 @@ export function createArrivalScene(
     get showWalker() { return showWalker; },
     begin(nextSite: SurveySite = 'wreck', focus?: HTMLElement, wildlifeTarget?: Object3D) {
       wildlifeTarget ??= nextSite === 'flowers' ? flowers?.children[0] : undefined;
-      if (!overlay.hidden || ((nextSite === 'flowers' || nextSite === 'worms') && !wildlifeTarget) ||
-          (nextSite === 'oasis' && !oasis)) return;
+      if (!overlay.hidden || (nextSite === 'oasis' ? !oasis : nextSite !== 'wreck' && !wildlifeTarget)) return;
       wildlife = wildlifeTarget;
       site = nextSite;
       returnFocus = focus;
-      title.textContent = site === 'flowers' ? 'Blood blossoms' : site === 'worms' ? 'Worm bed'
-        : site === 'oasis' ? 'Sirocco Oasis' : 'Survey Walker 17';
+      title.textContent = surveyName(site);
       overlay.dataset.site = site;
       lifted = false;
       startTime = time();
@@ -142,8 +148,9 @@ export function createArrivalScene(
       if (frame === null && !document.hidden && !paused()) frame = requestAnimationFrame(tick);
       const seconds = still ? 18 : (time() - startTime) / 1000;
       const portrait = 1 - MathUtils.clamp(aspect, .48, 1);
-      const overWorms = site === 'worms';
+      const overWorms = site === 'worms' || site === 'hollow';
       const overWildlife = overWorms || site === 'flowers';
+      const overStructure = site === 'pump' || site === 'archive';
       const overOasis = site === 'oasis';
       const shot = seconds < 4 ? 'launch' : seconds < 8 ? 'chase' : seconds < 13 ? 'flyby'
         : site === 'wreck' ? 'pilot' : site;
@@ -162,6 +169,8 @@ export function createArrivalScene(
           endpoint.y = Math.max(endpoint.y, origin.y + 2.1);
         } else if (overOasis) {
           oasis!.localToWorld(endpoint.set(16.5, 12.1, 12.5));
+        } else if (overStructure) {
+          wildlife!.localToWorld(endpoint.set(13.7, 8.7, 20.2));
         } else {
           wreck.localToWorld(endpoint.set(-4.8, 3.7, 7.4));
         }
@@ -197,9 +206,9 @@ export function createArrivalScene(
           camera.position.copy(dronePosition).addScaledVector(direction, -4.5 - 1.8 * pullback)
             .addScaledVector(side, 1.65 - .45 * pullback);
           camera.position.y += 3.55 + .8 * pullback;
-          const landmark = overWildlife ? wildlife! : overOasis ? oasis! : wreck;
+          const landmark = overWildlife || overStructure ? wildlife! : overOasis ? oasis! : wreck;
           landmark.getWorldPosition(target);
-          target.y += overWildlife ? wildlifeHeight(0, 0) : overOasis ? 9.5 : 1.1;
+          target.y += overWildlife ? wildlifeHeight(0, 0) : overOasis ? 9.5 : overStructure ? 5.8 : 1.1;
           target.lerp(dronePosition, .55 + .28 * pullback);
           camera.fov = 58 + 35 * portrait;
         }
@@ -226,6 +235,16 @@ export function createArrivalScene(
         oasis!.localToWorld(camera.position.set(x, y, z));
         oasis!.localToWorld(target.set(-8 * reveal, MathUtils.lerp(2.5, 24, reveal), -1 - 3 * reveal));
         camera.fov = MathUtils.lerp(55, 49, reveal) + 36 * portrait;
+      } else if (overStructure) {
+        // Hold the entire silhouette against the basin before approaching the yard.
+        const pass = MathUtils.smoothstep(seconds, 9.35, 15.5);
+        const x = MathUtils.lerp(13.7, 1.8, pass);
+        const z = MathUtils.lerp(20.2, 9.3 + 16 * portrait, pass);
+        const y = Math.max(wildlifeHeight(x, z) + 2.35, MathUtils.lerp(8.7, 3.04, pass));
+        const tower = site === 'pump' ? 7.75 : 5.41;
+        wildlife!.localToWorld(camera.position.set(x, y, z));
+        wildlife!.localToWorld(target.set(MathUtils.lerp(-.36, .32, pass), MathUtils.lerp(tower, 1.44, pass), -1.2 + 2.75 * pass));
+        camera.fov = MathUtils.lerp(54, 56, pass) + 22 * portrait;
       } else {
         // Follow the exposed side, then settle on the pilot and journal.
         const flyby = MathUtils.smoothstep(seconds, 8, 13.4);

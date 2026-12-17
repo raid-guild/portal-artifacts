@@ -2,6 +2,14 @@
 
 [Play The Long Crossing](https://artifacts.raidguild.org/the-long-crossing/) in a standalone browser tab. Journey saves belong to the current browser and origin. Use Saved Journeys to export or import a crossing between the offline and hosted editions.
 
+### 7.6–7.10 · The long basin
+
+[Chapter playtest and approach saves](docs/chapter-playtest.md) · [Development plan](docs/development-plan.md)
+
+The chapter build extends the survey to Pump House Six, Black Hollow, the archive and Sirocco’s intake. A direct crossing is possible. Field papers unlock bearings, while physical tools and specimens can be recovered independently. The clipboard retains evidence and the contract status. The ending remains open.
+
+The expanded chart uses basin revision 2 inside the existing journey format. Importing an older journey translates positions around relocated sites along with tracks and linked pins. Keep a backup before importing. The browser photo album stays local.
+
 ### 7.5.4 · Field surveys and repairs
 
 At departure, look along the contact bearing through the periscope for a thin column of smoke. On the first direct approach to a worm colony or a flower bed, the Walker parks for a drone survey. Use the rear monitor to repeat a pass.
@@ -26,7 +34,7 @@ The campaign clock always runs while playing. Use T for time, wind and lights. A
 
 Click an exposed fault or use **R** in the cockpit. Choose the damaged circuit and strike when the sweep crosses the cyan mark. A complete charge repairs one system. Cancel to leave its state unchanged. Press **G** to wear or store calibrated goggles. Their repair shortcuts select individual faults. The goggles also link to the drone and take photos while standing or outside. Look in the forward red crate for stored goggles.
 
-Full throttle causes a fault after three real minutes of continuous use. Above 90% the drive also wears at a slower rate. Cruise below full throttle cools it. Running at 100% in cruise counts as full throttle. Exposure builds in about ten seconds outside in a peak storm or three seconds on the black worm bed. The eight clamps currently accept glass, a blossom and a live worm. Harvesting is planned for a later phase.
+Full throttle causes a fault after three real minutes of continuous use. Above 90% the drive also wears at a slower rate. Cruise below full throttle cools it. Running at 100% in cruise counts as full throttle. Exposure builds in about ten seconds outside in a peak storm or three seconds on the black worm bed. The eight clamps accept glass, a blossom, a live worm, a mineral, foil and water. Harvesting fills separate vats and leaves the specimens intact.
 
 From Saved Journeys import one of the short playtest files. Walker-752-Repairs has all three mechanical faults, Walker-752-Storm starts close to the first peak, Walker-752-Wear approaches overload and Walker-752-Worms opens beside the black sand. The existing Walker-17-Approach save starts at the wreck before the log and glasses are recovered.
 

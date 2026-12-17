@@ -122,3 +122,13 @@ body:has(#walker[data-drone-phase="docked"]) #drone-photo {
     text-align: start;
   }
 }
+
+#survey-shutter { min-height: 44px; margin-left: auto; }
+#survey-photo-status {
+  position: absolute;
+  bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  right: 1rem;
+  padding: .4rem;
+  background: #251d16e8;
+}
+#survey-photo-status:empty { display: none; }

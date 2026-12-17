@@ -2,14 +2,14 @@
   "version": 1,
   "id": "trial-752-worms",
   "savedAt": 1797446400000,
-  "name": "Black sand \u00b7 Beside the stairs",
+  "name": "Black sand · Beside the stairs",
   "journey": {
     "pose": {
-      "x": -154,
-      "z": -34,
+      "x": -305,
+      "z": -216,
       "yaw": 0
     },
-    "distance": 186,
+    "distance": 336.01,
     "throttle": 0.66,
     "arrived": false,
     "stable": true,
@@ -38,8 +38,8 @@
         "z": -46
       },
       {
-        "x": -154,
-        "z": -34
+        "x": -305,
+        "z": -216
       }
     ],
     "prints": [],
@@ -61,6 +61,7 @@
         "stormRisk": 0,
         "lastStrike": -1
       }
-    }
+    },
+    "basinVersion": 2
   }
 }

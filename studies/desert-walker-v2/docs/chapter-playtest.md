@@ -1,0 +1,37 @@
+# The Long Crossing · Chapter One playtest
+
+You’ve been hired to update the survey chart for a failed settlement. Verify surface water at Sirocco and keep a copy of anything you find along the way.
+
+Open **Walker-Game.html** in a desktop browser with WebGL enabled. Choose **New Journey** for the full crossing. For a shorter session, choose **Saved Journeys → Import save** and load one of the JSON files below. Each is a separate journey. Export any saves you want to keep before moving the game to another browser or location. Photos stay in this browser. Download favorites from the clipboard.
+
+## First trip
+
+1. Open the clipboard with **J**. Check **Contract** and select a bearing. Bring the marker to the top of the gyro with **A / D**. The Walk switch or **W** starts the engine. At departure throttle, allow about 45 minutes for a direct crossing to Sirocco. The sky and weather keep moving.
+2. Use **P** to check the horizon. **R** opens Resonance. Charge the drive for a burst of 4× cruise. Steer to drop back to ordinary speed. Keep an eye on weather and faults.
+3. On a first approach, let the Walker park. You can take a photo during the flyby or skip it with **Esc**. A storm or a damaged drone can delay launch. Check Status, repair the drone if needed and wait aboard with the hatch closed.
+4. Stand up, stabilize beside the hatch, open it and take the stairs. Use **W A S D** to walk and drag to look. Approach objects on foot. Filing a paper, taking a tool and bringing back a sample are separate choices. Check the clipboard and the cabinet when you return.
+5. At Sirocco, look for the small intake pump on the shore. File its log and check **Contract**. The review ends with the report ready. You can still explore on foot. There’s no transmission or ending choice yet.
+
+## Rear monitor
+
+Walk to the back of the cabin and inspect the screen. **Drone** and **Status** are the two brass keys on the lower left of the bezel. Tap Status to see the fault list on the monitor itself. Select a fault on the glass to begin its Resonance repair. Press Status again or use Esc to return to the previous feed. The goggles have their own shortcut.
+
+## Short approaches
+
+| Import | Try this |
+| --- | --- |
+| Walker-752-Repairs | Walk to the rear monitor with three faults. Try switching between Drone and Status, then repair a system. |
+| Walker-17-Approach | Follow the smoke. Look for the pilot’s equipment and the reverse of the recovered page. |
+| Walker-7-Six | Start walking toward the twin stacks. Look around the working side of the pump house. Find a paper, a tool and a mineral sample. |
+| Walker-7-Hollow | Look for circling birds and a survey stake. A live worm has to be collected on foot. Get back inside to recover with Resonance or rest on the bunk for 35 seconds. |
+| Walker-7-Archive | Look for reflected light. Compare the boundary sheet with what you’ve already filed. |
+| Walker-7-Uncharted | Visit the same archive without earlier discoveries or goggles. |
+| Walker-7-Landfall | Start walking to reach the lake without taking the detour. |
+| Walker-7-Wells | At the red stain, open the drone controls, launch and harvest. Mark the well and check the collection vats aboard. |
+| Walker-7-Regrowth | Two wells were harvested five minutes apart. Each returns after 20 minutes of active journey time. Cruise counts. Pausing and changing the clock do not. |
+
+For the longer investigation, plan on roughly 29 minutes from Walker 17 to Pump House Six and 14 more to Black Hollow at departure throttle, before allowing for parking position, storms, repairs and detours.
+
+## Feedback
+
+What first caught your eye through the glass? What made you change course? Where did you feel lost, and what did you bring back? If something gets in the way, a screenshot with your browser, device and the name of the save helps.

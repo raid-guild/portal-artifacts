@@ -69,8 +69,9 @@ ${shader.fragmentShader}`.replace('#include <opaque_fragment>', `
   };
   balloon.material.customProgramCacheKey = () => 'walker-oasis-dust';
   function updateVisibility() {
-    clarity.value = 1 - MathUtils.smoothstep(storm * distance, 14, 125);
-    balloon.visible = distance < 565 && clarity.value > .04;
+    const dust = 1 - MathUtils.smoothstep(storm * distance, 14, 125);
+    clarity.value = __GAME__ ? dust * (1 - .33 * MathUtils.smoothstep(distance, 440, 690)) : dust;
+    balloon.visible = distance < (__GAME__ ? 696 : 565) && clarity.value > .04;
   }
 
   return {

@@ -48,7 +48,7 @@ Sirocco is on the departure chart. Its balloon hangs above the haze like a tiny 
 | Survey archive | A vertical stripe of light in the dust at dusk | An older chart. A red boundary crosses the settlement site. The current chart carries the same seal. | Flakes of reflective foil that tumble with each footfall |
 | Sirocco | The balloon’s shadow crosses the lake | An intake log, its last two readings in different hands | A vial of lake water with tiny points of light after dark |
 
-The samples and notes above are art and writing proposals. All use the same interactions. Walker 17 might hold battered survey glasses. Pump House Six supplies the harvester and collection vats. Basic surveys and display samples are available from departure.
+These are the visual and writing targets. The pilot at Walker 17 wears battered survey glasses. Pump House Six supplies the harvester and collection vats. Basic surveys and display samples are available from departure.
 
 The Black Hollow comes **after Pump House Six** on the chart route. Smaller worm colonies can occur elsewhere. If the pilot finds one early, preserve that observation. Let it acquire meaning later without sending them back to repeat it.
 

@@ -107,7 +107,7 @@ export function createResonance(ctx: Voyage, earn: () => void) {
 
   function available(remote = false) {
     const { camera, drive, wreckScene, periscope } = ctx.canvas.dataset;
-    const covered = camera === 'cockpit' || remote && ['deck', 'monitor', 'service'].includes(camera ?? '');
+    const covered = camera === 'cockpit' || remote && ['deck', 'monitor', 'service', 'bunk'].includes(camera ?? '');
     return covered && drive !== 'parking' && wreckScene !== 'playing' &&
       !['active', 'deploying', 'stowing'].includes(periscope ?? '');
   }

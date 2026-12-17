@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import type { Journey } from './saves';
 import { clockMount, oilGauge, radioKnobs, radioKnobX, radioKnobY, radioMount } from './cockpit';
 import { cabRandom } from './cab-textures';
-import { createClipboard, markWreck } from './clipboard';
-import { bearingTo, contactName, contactPoint, WHITE_RIDGE, trackedPin } from './discovery';
+import { createClipboard, markWreck, type PointToMark } from './clipboard';
+import { availableSites, bearingTo, targetFor, trackedPin } from './discovery';
+import { sites } from './chapter';
 import { approachGap, oasisX, oasisZ, shorePoint } from './shore';
 import { createSpotSchedule } from './radio-spots';
 import { makeRadioMix } from './radio-mix';
@@ -487,12 +488,9 @@ function createGyro(ctx: Voyage) {
     update(atlas: CanvasRenderingContext2D, texture: THREE.Texture) {
       const { pose, fieldLog, canvas } = ctx;
       const heading = headingDegrees(pose.yaw);
-      const waypoint = fieldLog?.waypoint ?? 'contact';
-      const seen = fieldLog?.seen ?? false;
-      const pin = trackedPin(fieldLog);
-      const point = pin ?? (waypoint === 'ridge' ? WHITE_RIDGE : waypoint === 'oasis' ? oasis : contactPoint(seen));
-      const bearing = waypoint === 'off' ? -1 : bearingTo(pose, point);
-      const name = pin?.name ?? (waypoint === 'ridge' ? 'White ridge' : waypoint === 'oasis' ? 'Sirocco Oasis' : contactName(seen));
+      const point = targetFor(fieldLog);
+      const bearing = point ? bearingTo(pose, point) : -1;
+      const name = point?.name ?? '';
       if (heading === lastHeading && bearing === lastBearing && name === lastName) return;
       lastHeading = heading;
       lastBearing = bearing;
@@ -546,8 +544,6 @@ function createGyro(ctx: Voyage) {
   };
 }
 
-const oasis = { x: oasisX, z: oasisZ };
-
 function createChart(ctx: Voyage) {
   const sheet = element('canvas', 'cab-chart');
   sheet.width = 512;
@@ -581,11 +577,13 @@ function createChart(ctx: Voyage) {
   const chart = element('div', 'chart-paper');
   chart.append(sheet, metrics);
   const clipboard = __GAME__ && ctx.fieldLog ? createClipboard(ctx, chart, () => draw(ctx.pose)) : null;
-  let drawnContact = '';
+  let drawnContact = 0;
+  let drawnWaypoint = 'contact';
 
   function draw(pose: Point & { yaw: number }) {
     const pins = __GAME__ ? ctx.fieldLog?.pins ?? [] : [];
-    const extent = pins.length ? [...points, ...pins] : points;
+    const visibleSites = __GAME__ ? availableSites(ctx.fieldLog) : [];
+    const extent = __GAME__ ? [...points, ...pins, ...visibleSites.map(id => sites[id])] : points;
     const minX = Math.min(oasisX - 26, ...extent.map(p => p.x), pose.x) - 10;
     const maxX = Math.max(30, ...extent.map(p => p.x), pose.x) + 10;
     const minZ = Math.min(-85, ...extent.map(p => p.z), pose.z) - 12;
@@ -618,16 +616,19 @@ function createChart(ctx: Voyage) {
       ink.lineTo(px, 215);
       ink.stroke();
     }
-    for (const z of [-75, -50, -25, 0, 25, 50, 75]) {
+    const acrossStep = __GAME__ ? 25 * Math.max(1, Math.ceil((maxZ - minZ) / 500)) : 25;
+    for (let z = Math.floor(minZ / acrossStep) * acrossStep; z <= maxZ; z += acrossStep) {
       const py = projectY(z);
-      if (py < 65 || py > 214) continue;
+      if (py < 65 || py > 214 || (!__GAME__ && Math.abs(z) > 75)) continue;
       ink.beginPath();
       ink.moveTo(25, py);
       ink.lineTo(487, py);
       ink.stroke();
     }
     ink.strokeStyle = '#a87a4668';
-    for (const [crease, width] of [[-12, 8], [-34, 10], [-61, 19], [-110, 18], [-149, 16], [-194, 24], [-248, 23], [-305, 22], [-353, 25]]) {
+    const duneLines = [[-12, 8], [-34, 10], [-61, 19], [-110, 18], [-149, 16], [-194, 24], [-248, 23], [-305, 22], [-353, 25]];
+    if (__GAME__) duneLines.push([-401, 26], [-456, 25], [-514, 23], [-563, 27], [-654, 22], [-709, 23], [-765, 25]);
+    for (const [crease, width] of duneLines) {
       for (let band = 1; band <= 4; band++) {
         ink.beginPath();
         for (let i = 0; i <= 64; i++) {
@@ -659,8 +660,11 @@ function createChart(ctx: Voyage) {
     ink.setLineDash([3, 3]);
     ink.beginPath();
     ink.moveTo(pathX, pathY);
-    ink.lineTo(destX, destY);
-    ink.stroke();
+    const currentTarget = __GAME__ ? targetFor(ctx.fieldLog) : undefined;
+    if (__GAME__ ? currentTarget : true) {
+      ink.lineTo(currentTarget ? projectX(currentTarget.x) : destX, currentTarget ? projectY(currentTarget.z) : destY);
+      ink.stroke();
+    }
     ink.setLineDash([]);
     ink.strokeStyle = '#994730';
     ink.lineWidth = 2;
@@ -725,19 +729,23 @@ function createChart(ctx: Voyage) {
     if (__GAME__ && ctx.fieldLog) {
       const { seen, recovered } = ctx.fieldLog;
       markWreck(ink, projectX, projectY, seen, recovered);
-      if (recovered) {
-        const x = projectX(WHITE_RIDGE.x), y = projectY(WHITE_RIDGE.z);
-        ink.save();
-        ink.fillStyle = '#962e29';
+      ink.save();
+      ink.font = 'bold 9px monospace';
+      for (const id of visibleSites) {
+        if (id === 'oasis') continue;
+        const site = sites[id];
+        const x = projectX(site.x);
+        const y = projectY(site.z);
+        ink.fillStyle = site.kind === 'flower' ? '#962e29' : '#3e3b30';
         ink.beginPath();
-        ink.arc(x, y, 3, 0, Math.PI * 2);
+        ink.arc(x, y, ctx.fieldLog.waypoint === id ? 4 : 3, 0, Math.PI * 2);
         ink.fill();
-        ink.font = 'bold 9px monospace';
-        ink.textAlign = 'left';
-        ink.fillText('WHITE RIDGE', x + 6, y - 5);
-        ink.restore();
+        ink.textAlign = x > 400 ? 'right' : 'left';
+        ink.fillText(site.name.toUpperCase(), x + (x > 400 ? -6 : 6), y - 5);
       }
-      drawnContact = recovered ? 'recovered' : seen ? 'seen' : 'signal';
+      ink.restore();
+      drawnContact = chartRevision();
+      drawnWaypoint = ctx.fieldLog.waypoint ?? 'contact';
       if (chart.isConnected) clipboard?.refresh();
     }
     const scaleBar = 50 / 1.5 * scale;
@@ -764,10 +772,18 @@ function createChart(ctx: Voyage) {
   let lastDraw = -Infinity;
   let lastBearing = 0;
   let drawnPose: Point = points[0];
+  function chartRevision() {
+    const log = ctx.fieldLog;
+    if (!log) return 0;
+    // Reserve one digit group per count so adding a paper always redraws the chart.
+    return Number(log.seen) + 2 * Number(log.recovered) + 4 * Number(!!log.chapter?.pumpLead)
+      + 8 * (log.chapter?.visited.length ?? 0) + 128 * (log.chapter?.papers.length ?? 0);
+  }
   return {
     chart, sheet, texture, draw,
     ...(__GAME__ ? {
       openClipboard: clipboard?.open,
+      markWaypoint: clipboard?.markWaypoint,
       captureRoute: () => points.map(point => ({ ...point })),
       restoreRoute(route: Point[], pose: Point & { yaw: number }) {
         points.splice(0, points.length, ...route.map(point => ({ ...point })));
@@ -789,10 +805,8 @@ function createChart(ctx: Voyage) {
           interval *= 2;
         }
       }
-      const contact = __GAME__ && ctx.fieldLog
-        ? ctx.fieldLog.recovered ? 'recovered' : ctx.fieldLog.seen ? 'seen' : 'signal'
-        : '';
-      const needsUpdate = dirty || (__GAME__ && drawnContact !== contact) || Math.abs(pose.yaw - lastBearing) > .07
+      const chartChanged = __GAME__ && (drawnContact !== chartRevision() || drawnWaypoint !== (ctx.fieldLog?.waypoint ?? 'contact'));
+      const needsUpdate = dirty || chartChanged || Math.abs(pose.yaw - lastBearing) > .07
         || chart.isConnected && Math.hypot(pose.x - drawnPose.x, pose.z - drawnPose.z) > .05;
       if (needsUpdate && now - lastDraw > .22) {
         lastDraw = now;
@@ -809,6 +823,7 @@ type Cab = Module & {
   captureInstruments(): JourneyInstruments;
   restoreInstruments(save: JourneyInstruments): void;
   refreshReceiver(): void;
+  markWaypoint?(point: PointToMark): boolean;
 };
 
 export function makeCab(ctx: Voyage) {
@@ -1264,6 +1279,7 @@ export function makeCab(ctx: Voyage) {
         radioState = '';
         syncRadio();
       },
+      markWaypoint: map.markWaypoint,
     } : {}),
     actions: () => actions,
     hit(pointerRay) {

@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "id": "chapter-wells",
+  "savedAt": 1797446400000,
+  "name": "05 · Harvester at White ridge",
+  "journey": {
+    "pose": {
+      "x": -231,
+      "z": -102,
+      "yaw": 0
+    },
+    "distance": 252.52,
+    "throttle": 0.29,
+    "arrived": false,
+    "stable": false,
+    "cabinLights": true,
+    "hour": 16.1,
+    "flow": true,
+    "storm": 0,
+    "headlights": 0,
+    "battery": 1,
+    "radio": {
+      "live": false,
+      "tune": 1,
+      "volume": 50
+    },
+    "route": [
+      {
+        "x": 0,
+        "z": 0
+      },
+      {
+        "x": -231,
+        "z": -102
+      }
+    ],
+    "prints": [],
+    "fieldLog": {
+      "seen": true,
+      "recovered": true,
+      "approachShown": true,
+      "waypoint": "ridge",
+      "notes": "",
+      "journeySeconds": 15,
+      "samples": [
+        "glass",
+        "mineral",
+        "flower"
+      ],
+      "condition": {
+        "faults": [],
+        "goggles": "worn",
+        "wear": 0,
+        "exposure": 0,
+        "stormRisk": 0,
+        "lastStrike": -1
+      },
+      "chapter": {
+        "visited": [
+          "pump",
+          "ridge"
+        ],
+        "surveyed": [
+          "pump",
+          "ridge"
+        ],
+        "papers": [
+          "pump"
+        ],
+        "harvester": true,
+        "pumpLead": true
+      }
+    },
+    "basinVersion": 2
+  }
+}

@@ -1,5 +1,5 @@
 import { MathUtils } from 'three';
-import { avoidWreck } from './discovery';
+import { avoidLandmarks, avoidWreck } from './discovery';
 
 export type DrivePose = { x: number; z: number; yaw: number };
 
@@ -15,7 +15,7 @@ function advance(pose: DrivePose, distance: number, steer: number): DrivePose {
     z: pose.z + distance * Math.sin(heading),
     yaw,
   };
-  return typeof __GAME__ !== 'undefined' && __GAME__ ? avoidWreck(pose, next) : next;
+  return typeof __GAME__ !== 'undefined' && __GAME__ ? avoidLandmarks(pose, avoidWreck(pose, next)) : next;
 }
 
 export function toBasin(x: number, z: number, pose: DrivePose): DrivePose {

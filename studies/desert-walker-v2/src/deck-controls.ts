@@ -205,7 +205,7 @@ export function setupDeck(
 
   function updateCamera(draw = true) {
     if (mode === 'monitor') {
-      camera.fov = Math.min(83, Math.max(43, MathUtils.radToDeg(2 * Math.atan(.42 / camera.aspect))));
+      camera.fov = Math.min(__GAME__ ? 103 : 83, Math.max(43, MathUtils.radToDeg(2 * Math.atan((__GAME__ ? .47 : .42) / camera.aspect))));
     } else if (__GAME__ && mode === 'hatch') {
       // Keep the button and the far jamb in the portrait hatch view.
       camera.fov = Math.min(102, Math.max(63, MathUtils.radToDeg(2 * Math.atan(.43 / camera.aspect))));
@@ -388,7 +388,8 @@ export function setupDeck(
     canvas.dataset.camera = station;
     if (station === 'monitor') {
       hint.textContent = life
-        ? 'Turn the zoom knob · Lower left key for Drone · Green for Color, amber for Night'
+        ? (__GAME__ ? 'Lower left keys for Drone and Status · Escape to step back'
+          : 'Turn the zoom knob · Lower left key for Drone · Green for Color, amber for Night')
         : 'Choose Color or Night · Escape to step back';
       access.refreshRear();
     } else if (station === 'bunk') {
@@ -506,7 +507,8 @@ export function setupDeck(
         } }, point: [2.00, 3.501, .232], size: [.10, .12, .13] },
         { action: { label: 'Rear camera color', run: () => rearColor.click() }, point: [2.025, 3.504, .323], size: [.09, .093, .056] },
         { action: { label: 'Rear camera night vision', run: () => rearNight.click() }, point: [2.025, 3.504, .386], size: [.09, .093, .056] },
-        { action: { label: 'Drone controls', run: () => droneTab.click() }, point: [2.038, 3.505, -.27], size: [.09, .083, .057] },
+        ...(!__GAME__ ? [{ action: { label: 'Drone controls', run: () => droneTab.click() },
+          point: [2.038, 3.505, -.27], size: [.09, .083, .057] } as Target] : []),
         { action: droneActive()
           ? { label: 'Expand drone feed', run: () => document.querySelector<HTMLButtonElement>('#drone-expand')?.click() }
           : { label: 'Step back', run: stepBack }, point: [2.013, 3.77, .04], size: [.10, .402, .725] },

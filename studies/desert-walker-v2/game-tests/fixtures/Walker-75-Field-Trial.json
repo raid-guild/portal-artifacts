@@ -2,14 +2,14 @@
   "version": 1,
   "id": "white-ridge-75",
   "savedAt": 1797446400000,
-  "name": "7.5 \u00b7 From glass to bloom",
+  "name": "7.5 · From glass to bloom",
   "journey": {
     "pose": {
-      "x": -143,
-      "z": -55,
+      "x": -219,
+      "z": -102,
       "yaw": 0
     },
-    "distance": 162,
+    "distance": 242.06,
     "throttle": 0.75,
     "arrived": false,
     "stable": false,
@@ -34,8 +34,8 @@
         "z": -60
       },
       {
-        "x": -143,
-        "z": -55
+        "x": -219,
+        "z": -102
       }
     ],
     "prints": [],
@@ -49,6 +49,7 @@
         "glass"
       ],
       "journeySeconds": 425
-    }
+    },
+    "basinVersion": 2
   }
 }

@@ -1,13 +1,12 @@
 import * as THREE from 'three';
 import { heightAt } from './terrain';
+import { flowerIds, sites } from './chapter';
 
-// Fixed offsets keep saved routes and pins valid. The beds sit in separate
-// lee hollows and share a planting pattern with different proportions and angles.
-const bedSites = [
-  { x: -169, z: -55, xScale: 1, zScale: 1, yaw: 0 },
-  { x: -128, z: 76, xScale: .68, zScale: .81, yaw: -.52 },
-  { x: -274, z: 78, xScale: .86, zScale: .58, yaw: .62 },
-  { x: -327, z: -78, xScale: .73, zScale: .77, yaw: -.22 },
+const bedShapes = [
+  { xScale: 1, zScale: 1, yaw: 0 },
+  { xScale: .68, zScale: .81, yaw: -.52 },
+  { xScale: .86, zScale: .58, yaw: .62 },
+  { xScale: .73, zScale: .77, yaw: -.22 },
 ];
 const visibleRangeSquared = 45 ** 2;
 const halfWidth = 6;
@@ -218,6 +217,13 @@ function scatterSprigs() {
         yaw: random() * tau, tilt: (random() - .29) * .53, tint: random() });
     }
   }
+  // A random prefix of these instances regrows across the whole bed.
+  for (const group of sprigs) {
+    for (let i = group.length - 1; i > 0; i--) {
+      const pick = Math.floor(random() * (i + 1));
+      [group[i], group[pick]] = [group[pick], group[i]];
+    }
+  }
   return sprigs;
 }
 
@@ -233,7 +239,8 @@ export function createBlossoms() {
   const dark = new THREE.Color('#ae7f86');
   const sprigs = scatterSprigs();
 
-  const beds = bedSites.map((site, bedIndex) => {
+  const beds = flowerIds.map((id, bedIndex) => {
+    const site = { ...sites[id], ...bedShapes[bedIndex] };
     const bed = new THREE.Group();
     bed.name = 'Blood blossom bed ' + (bedIndex + 1);
     bed.position.set(site.x, 0, site.z);

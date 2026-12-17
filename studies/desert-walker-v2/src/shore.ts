@@ -1,5 +1,8 @@
-export const oasisX = -443;
-export const oasisZ = -12;
+import { sites } from './chapter';
+
+const extendedBasin = typeof __GAME__ !== 'undefined' && __GAME__;
+export const oasisX = extendedBasin ? sites.oasis.x : -443;
+export const oasisZ = extendedBasin ? sites.oasis.z : -12;
 export const parkClearance = 14;
 export const waterClearance = .26;
 

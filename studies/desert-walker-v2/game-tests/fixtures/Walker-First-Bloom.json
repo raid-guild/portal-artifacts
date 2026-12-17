@@ -5,11 +5,11 @@
   "name": "Blood blossoms · Approach",
   "journey": {
     "pose": {
-      "x": -145,
-      "z": -55,
+      "x": -221,
+      "z": -102,
       "yaw": 0
     },
-    "distance": 155,
+    "distance": 243.4,
     "throttle": 1,
     "arrived": false,
     "stable": false,
@@ -30,8 +30,8 @@
         "z": 0
       },
       {
-        "x": -145,
-        "z": -55
+        "x": -221,
+        "z": -102
       }
     ],
     "prints": [],
@@ -41,6 +41,7 @@
       "approachShown": true,
       "waypoint": "oasis",
       "notes": ""
-    }
+    },
+    "basinVersion": 2
   }
 }

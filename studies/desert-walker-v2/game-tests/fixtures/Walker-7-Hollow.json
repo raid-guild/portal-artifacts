@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "id": "chapter-hollow",
+  "savedAt": 1797446400000,
+  "name": "02 · Black Hollow",
+  "journey": {
+    "pose": {
+      "x": -599,
+      "z": -385,
+      "yaw": 0
+    },
+    "distance": 712.06,
+    "throttle": 0.29,
+    "arrived": false,
+    "stable": false,
+    "cabinLights": true,
+    "hour": 16.1,
+    "flow": true,
+    "storm": 0,
+    "headlights": 0,
+    "battery": 1,
+    "radio": {
+      "live": false,
+      "tune": 1,
+      "volume": 50
+    },
+    "route": [
+      {
+        "x": 0,
+        "z": 0
+      },
+      {
+        "x": -599,
+        "z": -385
+      }
+    ],
+    "prints": [],
+    "fieldLog": {
+      "seen": true,
+      "recovered": true,
+      "approachShown": true,
+      "waypoint": "hollow",
+      "notes": "",
+      "journeySeconds": 15,
+      "samples": [
+        "glass",
+        "mineral"
+      ],
+      "condition": {
+        "faults": [],
+        "goggles": "worn",
+        "wear": 0,
+        "exposure": 0,
+        "stormRisk": 0,
+        "lastStrike": -1
+      },
+      "chapter": {
+        "visited": [
+          "pump"
+        ],
+        "surveyed": [
+          "pump"
+        ],
+        "papers": [
+          "pump"
+        ],
+        "harvester": true,
+        "pumpLead": true
+      }
+    },
+    "basinVersion": 2
+  }
+}

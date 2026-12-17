@@ -5,11 +5,11 @@
   "name": "In the lee · Field trial",
   "journey": {
     "pose": {
-      "x": -169,
-      "z": -46,
+      "x": -245,
+      "z": -93,
       "yaw": 0
     },
-    "distance": 186,
+    "distance": 270.25,
     "throttle": 0.29,
     "arrived": false,
     "stable": true,
@@ -38,8 +38,8 @@
         "z": -46
       },
       {
-        "x": -169,
-        "z": -46
+        "x": -245,
+        "z": -93
       }
     ],
     "prints": [],
@@ -49,6 +49,7 @@
       "approachShown": true,
       "waypoint": "oasis",
       "notes": ""
-    }
+    },
+    "basinVersion": 2
   }
 }

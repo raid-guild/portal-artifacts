@@ -1,12 +1,14 @@
 import {
-  surveyGuidance, bearingTo, contactName, contactPoint, isWaypoint, trackedPin, pinTarget,
+  availableSites, surveyGuidance, bearingTo, contactName, contactPoint, isWaypoint, targetFor, trackedPin, pinTarget,
   WHITE_RIDGE, MAX_FIELD_NOTES, MAX_WAYPOINT_NAME, MAX_WAYPOINT_NOTES, MAX_WAYPOINTS, type WaypointPin,
 } from './discovery';
+import { chapterFor, nearestWell, sites, type SiteId, type WellId } from './chapter';
 import { dialTime, type Voyage } from './voyage';
 import { openPhotoAlbum } from './photos';
 import './clipboard.css';
 
 type Project = (value: number) => number;
+export type PointToMark = { x: number; z: number; name?: string; notes?: string; wellId?: WellId };
 
 const ink = '#82432c';
 
@@ -84,9 +86,13 @@ export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => v
     }
   };
   const mark = fieldButton('mark-waypoint', 'Mark here');
+  const contract = fieldButton('survey-contract', 'Contract');
+  const papers = fieldButton('field-papers', 'Filed papers');
+  contract.onclick = () => showContract(ctx, open);
+  papers.onclick = () => showFiledPapers(ctx, open);
   const photos = fieldButton('photo-journal', 'Photos');
   photos.onclick = () => openPhotoAlbum(ctx, open, addPin);
-  track.append(trackLabel, select, mark, photos);
+  track.append(trackLabel, select, mark, photos, papers, contract);
   const record = element('section', 'field-record');
   record.id = 'clipboard-record';
   record.setAttribute('aria-labelledby', 'clipboard-contact');
@@ -133,7 +139,10 @@ export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => v
   const removePrompt = element('div', 'field-delete');
   removePrompt.hidden = true;
   removePrompt.append(confirm, cancel);
-  pinDetails.append(nameLabel, name, pinBearing, remove, removePrompt);
+  const harvest = element('p', 'field-position');
+  harvest.id = 'waypoint-last-harvest';
+  harvest.hidden = true;
+  pinDetails.append(nameLabel, name, pinBearing, harvest, remove, removePrompt);
   const pinNotes = element('div', 'field-annotation');
   const pinNotesLabel = element('label', 'field-heading', 'Waypoint notes');
   pinNotesLabel.htmlFor = 'waypoint-notes';
@@ -152,7 +161,9 @@ export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => v
 
   function refreshOptions() {
     while (select.options.length > 3) select.remove(3);
-    if (ctx.fieldLog?.recovered) select.add(new Option('White ridge', 'ridge'));
+    for (const id of availableSites(ctx.fieldLog)) {
+      if (id !== 'oasis') select.add(new Option(sites[id].name, id));
+    }
     const pins = ctx.fieldLog?.pins ?? [];
     for (const pin of pins) select.add(new Option(pinOptionLabel(pin), pinTarget(pin.id)));
     mark.disabled = pins.length >= MAX_WAYPOINTS;
@@ -178,25 +189,30 @@ export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => v
     ctx.render();
   }
 
-  function addPin(point: { x: number; z: number; name?: string; notes?: string }) {
+  function addPin(point: PointToMark) {
     const state = ctx.fieldLog;
     if (!state) return false;
     const pins = state.pins ??= [];
     if (pins.length >= MAX_WAYPOINTS) return false;
     let id = 1;
     while (pins.some(pin => pin.id === id)) id++;
-    pins.push({ id, x: point.x, z: point.z, name: point.name ?? `Waypoint ${id}`,
-      notes: (point.notes ?? '').slice(0, MAX_WAYPOINT_NOTES) });
+    const nearest = nearestWell(point.x, point.z);
+    const well = sites[nearest];
+    const wellId = point.wellId ?? (Math.hypot(well.x - point.x, well.z - point.z) <= well.radius ? nearest : undefined);
+    pins.push({ id, x: point.x, z: point.z, name: (point.name ?? `Waypoint ${id}`).slice(0, MAX_WAYPOINT_NAME),
+      notes: (point.notes ?? '').slice(0, MAX_WAYPOINT_NOTES), ...(wellId ? { wellId } : {}) });
     state.waypoint = pinTarget(id);
     refreshOptions();
     updateSelection();
     return true;
   }
 
-  mark.onclick = () => {
-    if (!addPin(ctx.waypointPosition?.() ?? ctx.pose)) return;
+  function focusName() {
     name.focus();
     name.select();
+  }
+  mark.onclick = () => {
+    if (addPin(ctx.waypointPosition?.() ?? ctx.pose)) focusName();
   };
 
   name.oninput = () => {
@@ -239,30 +255,43 @@ export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => v
       const bearing = String(bearingTo(pose, pin)).padStart(3, '0');
       const reading = range === 0 ? 'At this waypoint' : `BRG ${bearing}°  ·  ${range} m`;
       if (pinBearing.textContent !== reading) pinBearing.textContent = reading;
+      const last = pin.wellId ? state.chapter?.harvests?.[pin.wellId] : undefined;
+      harvest.hidden = !last;
+      if (last) {
+        const minutes = Math.floor(Math.max(0, (state.journeySeconds ?? 0) - last.at) / 60);
+        const vat = sites[pin.wellId!].kind === 'worm' ? 'Black' : 'Red';
+        const text = `Last harvest ${minutes < 1 ? 'just now' : minutes + ' min ago'} · ${vat} vat · ${last.count} loads`;
+        if (harvest.textContent !== text) harvest.textContent = text;
+      }
     }
     const ridge = waypoint === 'ridge' && state.recovered;
-    const point = ridge ? WHITE_RIDGE : contactPoint(state.seen);
+    const site = Object.hasOwn(sites, waypoint) ? sites[waypoint as SiteId] : undefined;
+    const point = targetFor(state) ?? contactPoint(state.seen);
     const range = Math.hypot(point.x - pose.x, point.z - pose.z) * 1.5;
-    const approximate = !ridge && !state.seen;
+    const approximate = !site && !state.seen;
     const meters = approximate ? Math.round(range / 10) * 10 : Math.round(range);
     const bearing = String(bearingTo(pose, point)).padStart(3, '0');
     const positionText = `BRG ${bearing}°  ·  ${approximate ? '~' : ''}${meters} m`;
     if (position.textContent !== positionText) position.textContent = positionText;
     const phase = state.recovered ? 'recovered' : state.approachShown ? 'surveyed' : state.seen ? 'seen' : 'signal';
-    const recordSite = ridge ? 'ridge' : 'wreck';
+    const filed = site && state.chapter?.papers.includes(waypoint as SiteId);
+    const recordSite = site ? waypoint + (filed ? '-filed' : '') : 'wreck';
     if (record.dataset.state !== phase || record.dataset.site !== recordSite) {
       record.dataset.state = phase;
       record.dataset.site = recordSite;
       contactOption.text = contactName(state.seen);
-      contact.textContent = ridge ? 'White ridge' : state.seen ? 'Buried Walker' : 'Possible contact';
-      status.textContent = ridge ? 'From the pilot’s log' : state.recovered
+      contact.textContent = site?.name ?? (state.seen ? 'Buried Walker' : 'Possible contact');
+      status.textContent = filed ? 'Paper on file' : ridge ? 'From the pilot’s log' : site ? 'On survey chart' : state.recovered
         ? 'Recorded' + (state.recoveredHour === undefined ? '' : ' · ' + dialTime(state.recoveredHour))
         : state.approachShown ? 'Survey complete'
         : state.seen
           ? 'Sighted' + (state.seenHour === undefined ? '' : ' · ' + dialTime(state.seenHour))
           : 'Unconfirmed';
-      note.textContent = ridge ? 'The pilot drew three red flowers growing in the lee of the ridge.'
-        : state.recovered ? 'Survey Walker 17. The pilot’s last page is clipped here.'
+      note.textContent = filed ? 'Read the original in Filed papers.'
+        : site === sites.oasis ? 'The intake log is on the workbench by the little pump on the near shore.'
+        : ridge ? 'The pilot drew three red flowers growing in the lee of the ridge.'
+        : site?.lead ? 'Look for the field paper and add its lead to the chart.'
+        : site ? '' : state.recovered ? 'Survey Walker 17. The pilot’s last page is clipped here.'
         : state.approachShown ? 'Stabilize near the wreck. Leave by the side hatch and look for the pilot’s page in the exposed cab.'
         : state.seen ? surveyGuidance
           : 'An angular shape off the crossing route. An old survey mark ends nearby.';
@@ -276,7 +305,77 @@ export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => v
     ctx.panel('Survey clipboard', board);
     updateSelection();
   }
-  return { open, refresh };
+  return {
+    open, refresh,
+    markWaypoint(point: PointToMark) {
+      if (!addPin(point)) return false;
+      open();
+      focusName();
+      return true;
+    },
+  };
+}
+
+function showContract(ctx: Voyage, back: () => void) {
+  const { board, page } = fieldBoard('contract-page');
+  page.append(
+    element('h3', 'field-report-title', 'Basin survey contract'),
+    element('p', 'field-report-copy', 'Update the basin chart. Verify surface water at Sirocco. Advise on the next settlement window.'),
+  );
+  const log = ctx.fieldLog;
+  if (log?.chapter?.papers.includes('oasis')) {
+    const papers = log.chapter.papers.map(id => sites[id].name);
+    if (log.recovered) papers.unshift('Walker 17');
+    page.append(element('p', 'field-status', 'Sirocco intake verified · Field report ready'),
+      element('h4', 'field-heading', 'Papers enclosed'),
+      element('p', 'field-report-copy', papers.join(' · ')));
+    if (log.notes.trim()) page.append(element('h4', 'field-heading', 'Surveyor’s notes'),
+      element('p', 'field-report-copy', log.notes));
+    page.append(element('p', 'field-status', 'Settlement window · Recommendation pending'));
+  } else {
+    page.append(element('p', 'field-status', 'Open · Sirocco intake unverified'),
+      element('p', 'field-report-copy', 'File the intake log at the lakeside pump. Retain any original survey sheets you find along the way.'));
+  }
+  const button = fieldButton('back-from-contract', 'Back to clipboard');
+  button.onclick = back;
+  page.append(button);
+  ctx.panel('Survey contract', board);
+}
+
+function showFiledPapers(ctx: Voyage, back: () => void) {
+  const { board, page } = fieldBoard('filed-papers');
+  const log = ctx.fieldLog;
+  const papers = log?.chapter?.papers ?? [];
+  page.append(element('h3', 'field-report-title', 'Filed papers'));
+  if (log?.recovered) {
+    const pageButton = fieldButton('filed-pilot-page', 'Walker 17 · Pilot’s page');
+    pageButton.onclick = () => showRecoveredPage(ctx, () => showFiledPapers(ctx, back));
+    page.append(pageButton);
+  }
+  if (!log?.recovered && !papers.length) {
+    page.append(element('p', 'field-report-copy', 'File papers you find on the crossing to read them here.'));
+  }
+  for (const id of papers) {
+    const report = element('article', 'field-paper-record');
+    const site = sites[id];
+    const at = log?.chapter?.paperTimes?.[id];
+    report.append(
+      element('h4', 'field-heading', site.name),
+      element('p', 'field-status', at === undefined ? 'Filed' : `Filed · minute ${Math.floor(at / 60)}`),
+      element('p', 'field-report-copy', site.note),
+    );
+    if (site.lead) {
+      const lead = sites[site.lead];
+      const track = fieldButton('track-lead-' + id, 'Track ' + lead.name);
+      track.onclick = () => { if (ctx.fieldLog && site.lead) ctx.fieldLog.waypoint = site.lead; back(); };
+      report.append(track);
+    }
+    page.append(report);
+  }
+  const button = fieldButton('back-from-papers', 'Back to clipboard');
+  button.onclick = back;
+  page.append(button);
+  ctx.panel('Field papers', board);
 }
 
 // A pressed specimen reproduced in brown ink and the pilot’s faded red pencil.
@@ -361,6 +460,9 @@ export function showRecoveredPage(ctx: Voyage, back?: () => void) {
     };
     track.setAttribute('aria-pressed', String(ctx.fieldLog.waypoint === 'ridge'));
     if (ctx.fieldLog.waypoint === 'ridge') track.textContent = 'Tracking white ridge';
+    const reverse = fieldButton('turn-pilot-page', 'Read reverse');
+    reverse.onclick = () => showPilotReverse(ctx, back);
+    route.append(reverse);
     page.append(route);
   }
   if (back) {
@@ -368,6 +470,40 @@ export function showRecoveredPage(ctx: Voyage, back?: () => void) {
     button.type = 'button';
     button.onclick = back;
     page.append(button);
+  }
+  ctx.panel('Pilot’s last log', board);
+  ctx.render();
+}
+
+function showPilotReverse(ctx: Voyage, back?: () => void) {
+  if (!ctx.fieldLog?.recovered) return;
+  chapterFor(ctx.fieldLog).pumpLead = true;
+  const { board, page } = fieldBoard('pilot-page-reverse');
+  const pump = sites.pump;
+  const bearing = String(bearingTo(ctx.pose, pump)).padStart(3, '0');
+  page.append(
+    element('p', 'field-status', 'Reverse of the pilot’s page'),
+    element('h3', 'field-report-title', pump.name),
+    element('p', 'field-report-copy', 'Two stacks, one set behind the other. Look for the second when you turn off the crossing bearing. I left a pressure strip under the yard gauge.'),
+    element('p', 'field-position', `BRG ${bearing}° · ${Math.round(Math.hypot(ctx.pose.x - pump.x, ctx.pose.z - pump.z) * 1.5)} m`),
+  );
+  const track = fieldButton('track-pump-house', 'Track Pump House Six');
+  track.onclick = () => {
+    if (!ctx.fieldLog) return;
+    ctx.fieldLog.waypoint = 'pump';
+    track.textContent = 'Tracking Pump House Six';
+    track.setAttribute('aria-pressed', 'true');
+    ctx.render();
+  };
+  const front = fieldButton('pilot-page-front', 'Read front');
+  front.onclick = () => showRecoveredPage(ctx, back);
+  const actions = element('div', 'field-track');
+  actions.append(track, front);
+  page.append(actions);
+  if (back) {
+    const returnToClipboard = fieldButton('back-to-clipboard', 'Back to clipboard');
+    returnToClipboard.onclick = back;
+    actions.append(returnToClipboard);
   }
   ctx.panel('Pilot’s last log', board);
   ctx.render();

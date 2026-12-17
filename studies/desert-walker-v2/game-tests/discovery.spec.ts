@@ -240,7 +240,9 @@ test('old journeys, malformed logs and vehicle clearance',async()=>{
     pose:{x:0,z:0,yaw:0},distance:0,throttle:.29,arrived:false,stable:false,
     cabinLights:true,hour:15.5,flow:false,storm:0,headlights:0,battery:1,
     radio:{live:false,tune:1,volume:50},route:[{x:0,z:0}],prints:[]}};
-  expect(parseSave(JSON.stringify(old))).toEqual(old);
+  const upgraded = parseSave(JSON.stringify(old));
+  expect(upgraded).toEqual({...old,journey:{...old.journey,basinVersion:2}});
+  expect(parseSave(JSON.stringify(upgraded))).toEqual(upgraded);
   for (const fieldLog of [{seen:false,recovered:false,notes:'',flowersShown:'no'},{seen:true,recovered:false,notes:'',approachShown:'no'},{seen:false,recovered:false,notes:'',waypoint:'bogus'},{seen:false,recovered:true,notes:''},{seen:true,recovered:false,notes:'a'.repeat(1001)}]){
     expect(()=>parseSave(JSON.stringify({...old,journey:{...old.journey,fieldLog}}))).toThrow();
   }
@@ -438,7 +440,7 @@ test('tracked waypoint updates at rest, switches off and persists per journey',a
   await page.keyboard.press('j');
   await expect(selector).toHaveValue('off');
   await selector.selectOption('oasis');
-  await expect(canvas).toHaveAttribute('data-gyro-target','002');
+  await expect(canvas).toHaveAttribute('data-gyro-target','001');
   await page.screenshot({path:info.outputPath('tracking.jpg'),quality:95,timeout:60000});
   await page.keyboard.press('Escape');
   await page.click('#game-menu');
@@ -446,10 +448,10 @@ test('tracked waypoint updates at rest, switches off and persists per journey',a
   expect((await saved(page)).journey.fieldLog?.waypoint).toBe('oasis');
   await page.reload();
   await page.click('#continue-journey');
-  await expect(canvas).toHaveAttribute('data-gyro-target','002',{timeout:60000});
+  await expect(canvas).toHaveAttribute('data-gyro-target','001',{timeout:60000});
   const p=await pointAt(page,'Gyrocompass face');
   await page.mouse.click(p.x,p.y);
-  await expect(page.locator('#gyro-target')).toContainText(/Sirocco.*002°/);
+  await expect(page.locator('#gyro-target')).toContainText(/Sirocco.*001°/);
   await checkMarker(page);
   await page.screenshot({path:info.outputPath('aligned.jpg'),quality:95});
 });
@@ -652,7 +654,7 @@ test('blood blossoms in the lee are explorable on foot',async({page},info)=>{
 test('a glancing pass shows blossoms without interrupting drive',async({page},info)=>{
   await page.goto(url+'&measure');
   const slot:Slot=JSON.parse(await readFile('game-tests/fixtures/Walker-In-the-Lee.json','utf8'));
-  Object.assign(slot.journey,{pose:{x:-145,z:-47,yaw:0},stable:false,throttle:1});
+  Object.assign(slot.journey,{pose:{x:-221,z:-94,yaw:0},stable:false,throttle:1});
   await page.evaluate(({storage,slot})=>localStorage.setItem(storage,JSON.stringify([slot])),{storage,slot});
   await page.reload();
   await page.click('#continue-journey');
@@ -668,7 +670,7 @@ test('a glancing pass shows blossoms without interrupting drive',async({page},in
   await page.screenshot({path:info.outputPath('lee.jpg'),quality:95});
   await advance(49);
   await expect(canvas).toHaveAttribute('data-drive','walking');
-  expect(Number(await canvas.getAttribute('data-world-x'))).toBeLessThan(-255);
+  expect(Number(await canvas.getAttribute('data-world-x'))).toBeLessThan(-369);
 });
 
 
@@ -815,7 +817,9 @@ test('chart and physical paper follow right and left turns with north to the rig
     const worldZ=Number(await canvas.getAttribute('data-world-z'));
     expect(angle*side).toBeGreaterThan(.25);
     expect(angle*180/Math.PI).toBeCloseTo(-Number(await canvas.getAttribute('data-heading')),2);
-    expect(y).toBeCloseTo(137-worldZ/1.5*144/194,2);
+    // The 701-unit departure chart is now width-limited by the distant oasis.
+    const pixelsPerUnit = Math.min(440 / 701, 144 / 194);
+    expect(y).toBeCloseTo(137-worldZ/1.5*pixelsPerUnit,2);
     if(side===1) expect(y).toBeGreaterThan(141);
     const samePaper=await page.evaluate(()=>{
       const paper=window.walkerModel!.getObjectByName('Paper survey chart') as unknown as {material:{map:{image:HTMLCanvasElement}}};
@@ -878,7 +882,7 @@ test('personal waypoints reject malformed records and round-trip within save lim
   const {parseSave}=await import('../src/saves');
   const slot=JSON.parse(await readFile('game-tests/fixtures/Walker-In-the-Lee.json','utf8'));
   const field=slot.journey.fieldLog;
-  const pin={id:1,x:-169,z:-46,name:'Blood blossoms',notes:'Red sand'};
+  const pin={id:1,x:-245,z:-93,name:'Blood blossoms',notes:'Red sand'};
   field.waypoint='pin:1';
   for(const pins of [[],[pin,pin],[{...pin,z:1e9}],[{...pin,id:2}],[{...pin,name:'a'.repeat(33)}],[{...pin,notes:'x'.repeat(301)}]]){
     field.pins=pins;
@@ -932,7 +936,7 @@ test('personal waypoints at the flowers keep separate notes on foot and aboard',
   expect(log.notes).toBe('Long crossing');
   expect(log.waypoint).toBe('pin:2');
   const [first,second]=log.pins!;
-  expect(first).toMatchObject({x:-169,z:-46,notes:'Red dust under every petal.'});
+  expect(first).toMatchObject({x:-245,z:-93,notes:'Red dust under every petal.'});
   expect(second).toMatchObject({name:'Lower bank',notes:'Boot prints'});
   expect(Math.hypot(second.x-first.x,second.z-first.z)).toBeGreaterThan(2);
   await page.reload();
@@ -1035,7 +1039,7 @@ for(const site of ['flowers','oasis']) {
 test('another hollow can be discovered first and remains quiet after a previous survey',async({page},info)=>{
   const slot:Slot=JSON.parse(await readFile('game-tests/fixtures/Walker-First-Bloom.json','utf8'));
   for(const shown of [false,true]) {
-    slot.journey.pose={x:-250,z:78,yaw:0};
+    slot.journey.pose={x:-326,z:121,yaw:0};
     slot.journey.fieldLog!.flowersShown=shown;
     await page.goto(url+'&measure');
     await page.evaluate(({storage,slot})=>localStorage.setItem(storage,JSON.stringify([slot])),{storage,slot});

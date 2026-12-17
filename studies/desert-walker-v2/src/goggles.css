@@ -181,7 +181,7 @@
   color: #fff0cf;
 }
 
-body.game :is(#rear-status, #goggles-systems)[data-alert] {
+body.game #goggles-systems[data-alert] {
   color: #ffe2b5;
   background: #58311f;
   border-color: #ffb86e;
@@ -193,7 +193,7 @@ body.game :is(#rear-status, #goggles-systems)[data-alert] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  body.game :is(#rear-status, #goggles-systems)[data-alert] { animation: none; }
+  body.game #goggles-systems[data-alert] { animation: none; }
 }
 
 #system-status {

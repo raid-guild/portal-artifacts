@@ -1,5 +1,5 @@
 import type { DroneController, DronePreset } from './drone';
-import type { SurveySite } from './arrival';
+import { surveyName, type SurveySite } from './arrival';
 
 type SurveyAccess = {
   nearby: () => SurveySite | undefined;
@@ -79,7 +79,7 @@ export function createDronePanel(
     render();
   }
 
-  function close() {
+  function close(keepFlying = false) {
     if (!active) return;
     active = false;
     panel.hidden = true;
@@ -93,7 +93,7 @@ export function createDronePanel(
       for (const button of rear) button.setAttribute('aria-pressed', String(button === rearMode));
     }
     drone.setExpanded(false);
-    drone.recall();
+    if (!__GAME__ || !keepFlying) drone.recall();
     document.body.classList.remove('drone-expanded');
     showExpandedControls(false);
   }
@@ -190,7 +190,8 @@ export function createDronePanel(
       if (surveyButton && surveyHint) {
         surveyButton.hidden = !site;
         surveyButton.disabled = !!surveyBlock;
-        surveyButton.textContent = site === 'flowers' ? 'Survey blood blossoms' : site === 'worms' ? 'Survey worm bed' : 'Survey Walker 17';
+        surveyButton.textContent = site === 'flowers' ? 'Survey blood blossoms' : site === 'worms' ? 'Survey worm bed'
+          : !site || site === 'wreck' ? 'Survey Walker 17' : 'Survey ' + surveyName(site);
         surveyHint.hidden = !surveyBlock;
         surveyHint.textContent = surveyBlock;
       }
