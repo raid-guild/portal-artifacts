@@ -1,0 +1,53 @@
+[
+  {
+    "path": "assets/raidguild-symbol-black.svg",
+    "source": "https://raw.githubusercontent.com/raid-guild/brand/0297d22bacce901b8e77b4e68c6b02fdd79f8036/public/assets/logos/symbol-black.svg",
+    "sha256": "e9513a6b184d76374ec648b13ae3461edca57c82b732fdb60af97e16c0b9daff"
+  },
+  {
+    "path": "assets/VentureBeyond-Latin.woff2",
+    "source": "https://raw.githubusercontent.com/raid-guild/brand/0297d22bacce901b8e77b4e68c6b02fdd79f8036/public/fonts/venture-beyond/VentureBeyond-Latin.woff2",
+    "sha256": "9e3a32c28f2ba7c1a4d5fd226b23ebd9a77bbfb3fd1dbd5b8c81a7abc7fff076"
+  },
+  {
+    "path": "assets/VentureBeyond-Italic-Latin.woff2",
+    "source": "https://raw.githubusercontent.com/raid-guild/brand/0297d22bacce901b8e77b4e68c6b02fdd79f8036/public/fonts/venture-beyond/VentureBeyond-Italic-Latin.woff2",
+    "sha256": "e73b3bcb057a50ae23e6949ead450ad48af1bd0d21a1045270799e4ed54310b9"
+  },
+  {
+    "path": "assets/VentureBeyond-Retalic-Latin.woff2",
+    "source": "https://raw.githubusercontent.com/raid-guild/brand/0297d22bacce901b8e77b4e68c6b02fdd79f8036/public/fonts/venture-beyond/VentureBeyond-Retalic-Latin.woff2",
+    "sha256": "730d423e8bf0d4b5f4b4b78164416c7b7622b1c43c73cfe627bd12ecfb2d0802"
+  },
+  {
+    "path": "assets/VentureBeyond-OFL.txt",
+    "source": "https://raw.githubusercontent.com/raid-guild/brand/0297d22bacce901b8e77b4e68c6b02fdd79f8036/public/fonts/venture-beyond/OFL.txt",
+    "sha256": "0387d55af5850385277f7fe4f17a4d7cbc8fb52913903d7ccb9ec9c159061ecd"
+  },
+  {
+    "path": "assets/VentureBeyond-SHA256SUMS",
+    "source": "https://raw.githubusercontent.com/raid-guild/brand/0297d22bacce901b8e77b4e68c6b02fdd79f8036/public/fonts/venture-beyond/SHA256SUMS",
+    "sha256": "f4e774a3e211a92dd1b790b35b216764a09c270878d9b4fc894a2e06b05a0ca4"
+  },
+  {
+    "path": "assets/Ubuntu-Variable.ttf",
+    "source": "https://raw.githubusercontent.com/raid-guild/brand/0297d22bacce901b8e77b4e68c6b02fdd79f8036/public/fonts/Ubuntu-Variable.ttf",
+    "sha256": "28c4c189a44803b1986fd16074187034dc6d94ad35f5e87de13dd0e786b70b73"
+  },
+  {
+    "path": "assets/UbuntuMono-Regular.ttf",
+    "source": "https://raw.githubusercontent.com/raid-guild/brand/0297d22bacce901b8e77b4e68c6b02fdd79f8036/public/fonts/UbuntuMono-Regular.ttf",
+    "sha256": "b35dd9d2131d5d83a9b87fe9ad22c6288fa3d17688d43302c14da29812417d63"
+  },
+  {
+    "path": "assets/Ubuntu-UFL.txt",
+    "source": "https://raw.githubusercontent.com/raid-guild/brand/0297d22bacce901b8e77b4e68c6b02fdd79f8036/public/fonts/UbuntuMono-UFL.txt",
+    "sha256": "2f0015108d68627bd788d313f529c21ff4da2c2c42a5e1f3883acc83480f9002"
+  },
+  {
+    "path": "assets/logos-primary-black.svg",
+    "source": "https://logos.co/brand-kit/brand-marks.zip",
+    "entry": "Digital/SVG/Logos - Primary Logo - Black.svg",
+    "sha256": "0b609a4e12af8884fe4bc0927db132f35c82fd48a97bc3d0ad6bc5554d9bb8ea"
+  }
+]
