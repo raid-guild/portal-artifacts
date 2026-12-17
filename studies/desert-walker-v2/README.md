@@ -39,7 +39,7 @@ npm ci
 npm run build:game
 npm run verify:game
 mkdir -p ../../public/the-long-crossing
-cp -R dist-game/{index.html,assets,artifact-social-v1.jpg,THREE_LICENSE.txt} ../../public/the-long-crossing/
+cp -R dist-game/{index.html,assets,artifact-social-v2.jpg,THREE_LICENSE.txt} ../../public/the-long-crossing/
 ```
 
 Commit the web directory with the editable study. Omit the standalone file and remove obsolete hashed assets from the published directory when updating it. The share image is a 1200 × 630 browser capture of the title screen. The hosted route allows HTTPS audio streams for the Live receiver. Custom stations receive direct browser requests when played.
