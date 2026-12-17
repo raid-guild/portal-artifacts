@@ -137,3 +137,46 @@
   #goggles-controls {gap:.25rem}
   #goggles-controls button {font-size:.75rem;padding-inline:.46rem}
 }
+
+.equipment-recovery {
+  max-width: 28rem;
+  padding: clamp(.75rem, 4vw, 1.25rem);
+  margin: auto;
+  color: #ebd3af;
+  border: 1px solid #5e4935;
+  background: radial-gradient(ellipse at 50% 35%, #3b3127, #201c18 76%);
+}
+
+.equipment-recovery p {
+  margin: .28rem 0;
+}
+
+.equipment-recovery .equipment-origin {
+  color: #d1b087;
+  font: .75rem/1.4 ui-monospace, monospace;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.equipment-recovery canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: .5rem 0 .65rem;
+  border-block: 1px solid #695039;
+  background: repeating-linear-gradient(0deg, transparent 0 15px, #cbb18c0e 15px 16px),
+    repeating-linear-gradient(90deg, transparent 0 15px, #cbb18c0e 15px 16px);
+}
+
+.equipment-recovery .equipment-condition {
+  color: #ffd1a0;
+  font-weight: 600;
+}
+
+.equipment-recovery button {
+  min-height: 2.75rem;
+  margin-top: .85rem;
+  border-color: #ac8459;
+  background: #57432f;
+  color: #fff0cf;
+}

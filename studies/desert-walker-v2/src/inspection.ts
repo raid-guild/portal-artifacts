@@ -286,7 +286,7 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     ...controls,
     ...(__GAME__ ? {
       showThrottle,
-      recoverGoggles() { goggles?.recover(); },
+      recoverGoggles() { return goggles?.recover() ?? false; },
       stopResonance() { resonance?.stop(); },
       notifyWreck() {
         if (!sighting || ctx.fieldLog?.approachShown) return;
@@ -309,7 +309,7 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
   } as typeof controls & {
     stopResonance(): void;
     showThrottle(): void;
-    recoverGoggles(): void;
+    recoverGoggles(): boolean;
     notifyWreck(): void;
     refreshDrive(): void;
     captureInstruments(): Pick<Journey, 'radio' | 'route'>;

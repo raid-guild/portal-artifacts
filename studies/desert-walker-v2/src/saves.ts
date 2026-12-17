@@ -1,4 +1,4 @@
-import { faultIds, fullThrottleSeconds, stormDamageSeconds, type Condition, type Fault } from './condition';
+import { condition, faultIds, fullThrottleSeconds, stormDamageSeconds, type Condition, type Fault } from './condition';
 import { isWaypoint, MAX_FIELD_NOTES, MAX_WAYPOINT_NAME, MAX_WAYPOINT_NOTES, MAX_WAYPOINTS, type FieldLog } from './discovery';
 
 export type Journey = {
@@ -53,14 +53,14 @@ function flag(value: unknown) {
   return value;
 }
 
-function readCondition(value: unknown): Condition {
+function readCondition(value: unknown, recovered: boolean): Condition {
   const status = object(value);
   const faults = array(status.faults, faultIds.length).map(value => {
     if (!faultIds.includes(value as Fault)) throw new Error('Unknown system fault.');
     return value as Fault;
   });
   if (new Set(faults).size !== faults.length) throw new Error('Duplicate system fault.');
-  const goggles = status.goggles;
+  const goggles = status.goggles === undefined && recovered ? 'broken' : status.goggles;
   if (goggles !== 'missing' && goggles !== 'broken' && goggles !== 'stored' && goggles !== 'worn') {
     throw new Error('The goggles state is invalid.');
   }
@@ -83,6 +83,13 @@ function readFieldLog(value: unknown): FieldLog {
   const seen = flag(log.seen);
   const recovered = flag(log.recovered);
   if (recovered && !seen) throw new Error('The discovery record is invalid.');
+  const approachShown = log.approachShown === undefined ? undefined : flag(log.approachShown);
+  const wreckSurveyPending = log.wreckSurveyPending === undefined ? undefined : flag(log.wreckSurveyPending);
+  if (wreckSurveyPending && (!seen || approachShown)) throw new Error('The wreck survey record is invalid.');
+  const savedCondition = log.condition === undefined
+    // Versions before the goggles had no equipment record. Preserve their recovered gear.
+    ? recovered ? { ...condition({ seen, recovered, notes: '' }), goggles: 'broken' as const } : undefined
+    : readCondition(log.condition, recovered);
   const ids = new Set<number>();
   const pins = log.pins === undefined ? undefined : array(log.pins, MAX_WAYPOINTS).map(value => {
     const pin = object(value);
@@ -107,12 +114,13 @@ function readFieldLog(value: unknown): FieldLog {
   return {
     seen, recovered, notes: log.notes,
     ...(samples ? { samples } : {}),
-    ...(log.condition === undefined ? {} : { condition: readCondition(log.condition) }),
+    ...(savedCondition ? { condition: savedCondition } : {}),
     ...(log.cruiseSeconds === undefined ? {} : { cruiseSeconds: number(log.cruiseSeconds, 0, 60) }),
     ...(log.journeySeconds === undefined ? {} : { journeySeconds: number(log.journeySeconds, 0, Number.MAX_SAFE_INTEGER) }),
     ...(pins === undefined ? {} : { pins }),
     ...(waypoint === undefined ? {} : { waypoint }),
-    ...(log.approachShown === undefined ? {} : { approachShown: flag(log.approachShown) }),
+    ...(approachShown === undefined ? {} : { approachShown }),
+    ...(wreckSurveyPending === undefined ? {} : { wreckSurveyPending }),
     ...(log.flowersShown === undefined ? {} : { flowersShown: flag(log.flowersShown) }),
     ...(seen && log.seenHour !== undefined ? { seenHour: number(log.seenHour, 0, 24) } : {}),
     ...(recovered && log.recoveredHour !== undefined ? { recoveredHour: number(log.recoveredHour, 0, 24) } : {}),

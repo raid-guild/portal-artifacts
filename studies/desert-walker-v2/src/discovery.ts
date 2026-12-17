@@ -23,6 +23,7 @@ export type FieldLog = {
   waypoint?: Waypoint;
   pins?: WaypointPin[];
   approachShown?: boolean;
+  wreckSurveyPending?: boolean;
   samples?: ('glass' | 'flower')[];
   cruiseSeconds?: number;
   journeySeconds?: number;

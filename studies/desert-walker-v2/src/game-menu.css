@@ -73,15 +73,13 @@ body.game {
   min-width: 0;
 }
 #game-title-heading {
-  font: italic 500 clamp(3.5rem, 10.2vw, 10rem)/.78 Cormorant, Georgia, serif;
-  letter-spacing: -.048em;
-  max-width: 10ch;
+  font: 750 clamp(3.3rem, 7.8vw, 8rem)/.88 var(--game-heading);
+  font-stretch: 125%;
+  letter-spacing: -.053em;
 }
 #game-title[data-light="night"] #game-title-heading {
-  font-style: normal;
-  font-size: clamp(3.5rem, 8.35vw, 8.9rem);
-  line-height: .83;
-  max-width: none;
+  font-size: clamp(3rem, 6.65vw, 7rem);
+  line-height: .94;
 }
 #game-title[data-light="night"] #game-title-heading br { display: none; }
 #game-title[data-light="night"] #game-title-heading br::after { content: ' '; }
@@ -90,14 +88,14 @@ body.game {
   width: max-content;
   max-width: 100%;
   justify-items: start;
-  margin-top: clamp(1.6rem, 5vh, 4rem);
+  margin-top: clamp(1.35rem, 4.2vh, 3.2rem);
 }
 .game-title-actions button {
   position: relative;
   min-height: 2.4rem;
   padding: .13rem .6rem .2rem 1.42rem;
   color: var(--title-ink);
-  font: 500 clamp(1.35rem, 2.25vw, 2.1rem)/1.02 Cormorant, Georgia, serif;
+  font: 700 clamp(1.1rem, 1.6vw, 1.6rem)/1.18 var(--game-mono);
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -161,7 +159,7 @@ body.game {
 }
 .game-dialog-head h2 {
   margin: 0;
-  font: 500 clamp(1.65rem, 6vw, 2.6rem)/1 Cormorant, Georgia, serif;
+  font: 720 clamp(1.34rem, 5.3vw, 2rem)/1.08 var(--game-heading);
   letter-spacing: -.025em;
 }
 .game-dialog-body {
@@ -210,7 +208,7 @@ body.game {
   background: #25231c;
   overflow-wrap: anywhere;
 }
-.game-save-list strong { font: 600 1.45rem/1.1 Cormorant, Georgia, serif; }
+.game-save-list strong { font: 700 1.18rem/1.2 var(--game-heading); }
 .game-save-list p { margin: .2rem 0 .46rem; }
 .game-row-actions { display: flex; flex-wrap: wrap; }
 .game-settings-fields {
@@ -240,7 +238,7 @@ body.game {
   border: 1px solid #776450;
   border-radius: .22rem;
   color: #f2ddc1;
-  font: 600 .74rem/1.2 system-ui, sans-serif;
+  font: 700 .74rem/1.2 var(--game-mono);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
@@ -418,15 +416,15 @@ body.game.drone-expanded .view-controls { display: none; }
     background: #e7bd8f;
   }
   #game-title[data-light="night"] { background: #081e2b; }
-  #game-title-heading { font-size: clamp(4rem, 14vw, 7.3rem); }
+  #game-title-heading,
   #game-title[data-light="night"] #game-title-heading {
-    font-size: clamp(3.9rem, 13.6vw, 7.2rem);
-    max-width: 9ch;
+    font-size: clamp(2.25rem, 11.2vw, 6rem);
+    line-height: .92;
   }
   #game-title[data-light="night"] #game-title-heading br { display: revert; }
-  .game-title-copy { padding: clamp(1.5rem, 8vh, 5.2rem) 1.4rem 1.4rem; }
+  .game-title-copy { padding: clamp(1.5rem, 7vh, 5rem) clamp(.9rem, 5.5vw, 2rem) 1.4rem; }
   .game-title-actions { margin-top: clamp(1rem, 3vh, 2.75rem); }
-  .game-title-actions button { min-height: 2.6rem; font-size: clamp(1.35rem, 5vw, 2rem); }
+  .game-title-actions button { min-height: 2.65rem; font-size: clamp(1.1rem, 4vw, 1.65rem); }
   .game-title-art {
     /* Keep the vehicle and trail clear of the stack of live buttons. */
     top: max(13.5rem, 32%);
@@ -437,10 +435,10 @@ body.game.drone-expanded .view-controls { display: none; }
 }
 @media (max-height: 540px) and (orientation: landscape) {
   .game-title-copy { padding-top: 1.1rem; }
-  #game-title-heading { font-size: min(8.8vw, 25vh); }
-  #game-title[data-light="night"] #game-title-heading { font-size: min(8vw, 22vh); }
+  #game-title-heading { font-size: min(8vw, 20vh); }
+  #game-title[data-light="night"] #game-title-heading { font-size: min(7.2vw, 18vh); }
   .game-title-actions { margin-top: .6rem; }
-  .game-title-actions button { min-height: 1.8rem; font-size: 1.4rem; }
+  .game-title-actions button { min-height: 1.9rem; font-size: 1.15rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .game-dust { animation: none; }

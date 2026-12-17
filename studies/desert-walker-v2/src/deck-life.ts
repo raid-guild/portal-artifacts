@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { floorGrates, grateDeck } from './interior';
 import type { Voyage } from './voyage';
+import { surveyGogglesMesh } from './survey-gear';
 
 type Point = readonly [number, number, number];
 export const caseStations = [[-.98, .64], [.94, -.651], [1.55, -.646]] as const;
@@ -56,17 +57,11 @@ function fittings() {
 }
 
 export function makeSurveyGoggles(crate: THREE.Object3D) {
-  const frames = fittings();
-  for (const x of [-.062, .062]) {
-    frames.box([x, .211, -.014], [.109, .064, .083], '#655247', -.08, .015);
-    frames.box([x, .244, -.018], [.079, .011, .049], '#7caea6', -.08, .008);
-    frames.rod([x - .033, .252, -.037], [x + .022, .252, -.010], .003, '#d2daba', 5);
-  }
-  frames.box([0, .216, -.020], [.036, .032, .027], '#967b56', 0, .004);
-  frames.rod([-.103, .198, .013], [-.099, .179, .090], .009, '#413b32');
-  frames.rod([.103, .198, .013], [.099, .179, .090], .009, '#413b32');
-  frames.rod([-.099, .179, .090], [.099, .179, .090], .010, '#413b32');
-  const goggles = frames.finish('Survey goggles', crate);
+  const goggles = surveyGogglesMesh('Survey goggles');
+  goggles.position.set(0, .253, -.018);
+  goggles.rotation.x = -Math.PI / 2;
+  goggles.scale.z = .57;
+  crate.add(goggles);
   goggles.visible = false;
   return goggles;
 }

@@ -105,9 +105,11 @@ function voyageEntry(game: boolean): Plugin {
     enforce: 'pre',
     transformIndexHtml(html) {
       if (!game) return html;
-      const license = readFileSync(new URL('./src/assets/Cormorant-OFL.txt', import.meta.url), 'utf8');
+      const licenses = ['Venture-OFL.txt', 'Ubuntu-UFL.txt']
+        .map(file => readFileSync(new URL('./src/assets/' + file, import.meta.url), 'utf8'))
+        .join('\n\n');
       return html.replace('The Long Crossing · Walker study', 'The Long Crossing')
-        .replace('</head>', '<!-- ' + license + ' -->\n</head>')
+        .replace('</head>', '<!--\n' + licenses + '\n-->\n</head>')
         .replace('<body>', '<body class="game"><style>body.game:not(:has(#game-title)):not(.voyage) main{visibility:hidden}</style>');
     },
     transform(code, id) {

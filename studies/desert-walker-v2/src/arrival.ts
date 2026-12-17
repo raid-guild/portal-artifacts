@@ -34,7 +34,7 @@ export function createArrivalScene(
   const side = new Vector3();
   const page = new Vector3();
   const up = new Vector3(0, 1, 0);
-  const hull = wreck.getObjectByName('Dune-buried pressure hull')!;
+  const goggles = wreck.getObjectByName('Pilot survey goggles')!;
   const log = wreck.getObjectByName('Wreck log target')!;
   const oasis = wreck.parent?.getObjectByName('Sirocco oasis and moored survey airship');
   const overlay = document.createElement('section');
@@ -227,16 +227,16 @@ export function createArrivalScene(
         // Follow the exposed side, then settle on the pilot and journal.
         const flyby = MathUtils.smoothstep(seconds, 8, 13.4);
         const close = MathUtils.smoothstep(seconds, 12.9, 14.0);
-        const x = MathUtils.lerp(-4.8, 4.72, flyby) + .14 * close;
-        const z = MathUtils.lerp(7.4, 3.72, flyby) - .27 * close;
+        const x = MathUtils.lerp(-4.8, 4.72, flyby) + .26 * close;
+        const z = MathUtils.lerp(7.4, 3.72, flyby) - 1.38 * close;
         const ground = heightAt(wreck.position.x + x, wreck.position.z + z) - wreck.position.y;
-        const y = Math.max(MathUtils.lerp(3.7, 1.73, flyby), ground + .5);
+        const y = Math.max(MathUtils.lerp(3.7, 1.73, flyby) - .26 * close, ground + .5);
         wreck.localToWorld(camera.position.set(x, y, z));
         wreck.localToWorld(target.set(MathUtils.lerp(-1.9, 2.55, flyby) + portrait * 1.4, 1.18, .25));
-        hull.localToWorld(endpoint.set(-3.023, 3.999, -.760));
+        goggles.getWorldPosition(endpoint);
         log.getWorldPosition(page);
-        target.lerp(endpoint.lerp(page, portrait > .1 ? .5 : .42), close);
-        camera.fov = MathUtils.lerp(53, 30, close) + portrait * MathUtils.lerp(48, 38, close);
+        target.lerp(endpoint.lerp(page, .28 - portrait * .1), close);
+        camera.fov = MathUtils.lerp(53, 22, close) + portrait * MathUtils.lerp(48, 21, close);
       }
       camera.aspect = aspect;
       camera.updateProjectionMatrix();

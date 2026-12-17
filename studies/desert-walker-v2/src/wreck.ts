@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WRECK } from './discovery';
 import { heightAt } from './terrain';
+import { surveyGogglesMesh } from './survey-gear';
 
 type Point = [number, number, number];
 
@@ -236,6 +237,13 @@ function pilot(shell: THREE.Group) {
       [.009, .011, .009], agedBone, [i * .09 - .19, i * .04, -.32]);
   }
   skull.finish('Dust-bleached skull');
+
+  const goggles = new THREE.Group();
+  goggles.name = 'Pilot survey goggles';
+  goggles.position.set(-.143, -.003, 0);
+  goggles.rotation.y = -Math.PI / 2;
+  goggles.add(surveyGogglesMesh('Wreck goggles target'));
+  head.add(goggles);
 }
 
 function paintedCanvas(width: number, height: number, draw: (ink: CanvasRenderingContext2D) => void) {
