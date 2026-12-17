@@ -20,7 +20,7 @@
 
 ### 7.6 · The long leg
 
-Build a larger basin and Pump House Six off the direct bearing. The reverse of Walker 17’s page unlocks its chart lead. Survey from afar, line up the stacks through the scope, engage course hold and charge the drive. Explore a walkable pump yard, file its pressure strip, collect a mineral rosette and recover a harvester and two vats. The strip reveals the Black Hollow. Make the drive tool a reusable unit with a home in the cabin and sockets for future tasks.
+Build a larger basin and Pump House Six off the direct bearing. Move the nearby flower and worm beds farther from Walker 17 and from one another. Give each a separate leg of the journey and check the view through the periscope before choosing the final distances. Migrate existing saves, map pins and test routes together. The reverse of Walker 17’s page unlocks its chart lead. Survey from afar, line up the stacks through the scope, engage course hold and charge the drive. Explore a walkable pump yard, file its pressure strip, collect a mineral rosette and recover a harvester and two vats. The strip reveals the Black Hollow. Make the drive tool a reusable unit with a home in the cabin and sockets for future tasks.
 
 Test both routes. Target 40–50 minutes at regular throttle to Sirocco and 25–35 minutes for the detour to Six. Tune against actual drives. Extend the terrain, map bounds, sky visibility and balloon together. Check old arrival saves and preserve their safe landing. No line of flags leading from one landmark to the next.
 
@@ -28,7 +28,7 @@ Test both routes. Target 40–50 minutes at regular throttle to Sirocco and 25�
 
 Place the hollow another 12–18 ordinary minutes beyond Six. The first close approach offers a skippable flight over black-stained sand. Use the shared collection action for a live worm that wriggles and taps the jar. Repeat colonies remain quiet. Add reversible exposure, a readable return route, shelter and bunk recovery with Resonance or assisted rest.
 
-Test early discovery, a safe drone collection, a risky walk, a return under impaired visibility and a save with the worm aboard. Keep the center of the player’s view readable.
+Test early discovery, a safe drone survey, a live specimen collected on foot, a return under impaired visibility and a save with the worm aboard. Keep the center of the player’s view readable.
 
 ### 7.8 · Return to the wells
 

@@ -3,8 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { Action, Voyage } from './voyage';
 
-type Sample = 'glass' | 'flower';
-type Site = 'wreck' | 'flowers';
+type Sample = 'glass' | 'flower' | 'worm';
+type Site = 'wreck' | 'flowers' | 'worms';
 
 const fieldSamples = {
   glass: {
@@ -17,10 +17,15 @@ const fieldSamples = {
     siteName: 'White ridge',
     description: 'A blossom from the hollow. Red pigment is already seeping from the petals.',
   },
+  worm: {
+    name: 'Black dune worm',
+    siteName: 'Black sand',
+    description: 'A live worm from the black sand. Seal it quickly and return to the Walker if the exposure gets to you.',
+  },
 } satisfies Record<Sample, { name: string; siteName: string; description: string }>;
 
 const slots: readonly (Sample | undefined)[] = [
-  'flower', 'glass', undefined, undefined,
+  'flower', 'glass', 'worm', undefined,
   undefined, undefined, undefined, undefined,
 ];
 const mount = new THREE.Vector3(-1.10, 3.338, 1.085);
@@ -232,6 +237,18 @@ function makeCabinet(model: THREE.Object3D) {
       jar.add(trace);
       return { jar };
     }
+    if (sample === 'worm') {
+      const coil = new THREE.CatmullRomCurve3(Array.from({ length: 18 }, (_, index) => {
+        const t = index / 17;
+        const angle = t * Math.PI * 3.7;
+        const radius = .043 - t * .011;
+        return new THREE.Vector3(Math.sin(angle) * radius, .030 + t * t * .141, Math.cos(angle) * radius);
+      }));
+      const worm = new THREE.Mesh(new THREE.TubeGeometry(coil, 30, .009, 7, false),
+        new THREE.MeshStandardMaterial({ color: '#141918', roughness: .38, metalness: .07 }));
+      jar.add(worm);
+      return { jar, worm };
+    }
     const stem = new THREE.MeshStandardMaterial({ color: '#5e7449', roughness: .8, emissive: '#10160c' });
     const leaf = cylinder(.005, .125, stem, .091);
     leaf.rotation.z = .16;
@@ -261,7 +278,7 @@ function makeCabinet(model: THREE.Object3D) {
     jar.add(pigment);
     return { jar, pigment };
   }
-  return { pane, glass: makeJar('glass').jar, flower: makeJar('flower') };
+  return { pane, glass: makeJar('glass').jar, flower: makeJar('flower'), worm: makeJar('worm') };
 }
 
 function node<K extends keyof HTMLElementTagNameMap>(kind: K, className?: string, title?: string) {
@@ -312,9 +329,8 @@ export function createSpecimens(ctx: Voyage, near: () => Site | undefined) {
   const feedback = node('output', 'sample-feedback');
   feedback.id = 'sample-feedback';
   feedback.setAttribute('role', 'status');
-  document.querySelector('#deck-actions')!.append(outside);
   document.querySelector('.drone-command')!.append(drone);
-  ctx.canvas.parentElement!.append(feedback);
+  ctx.canvas.parentElement!.append(outside, feedback);
   let feedbackTimeout: number | undefined;
 
   function collected(sample: Sample) {
@@ -326,7 +342,8 @@ export function createSpecimens(ctx: Voyage, near: () => Site | undefined) {
     if (ctx.drive !== 'parked' || ctx.canvas.inert || (camera !== 'outside' && camera !== 'monitor')) return;
     const site = near();
     if (!site) return;
-    const sample = site === 'wreck' ? 'glass' : 'flower';
+    if (site === 'worms' && camera !== 'outside') return;
+    const sample = site === 'worms' ? 'worm' : site === 'wreck' ? 'glass' : 'flower';
     if (!collected(sample)) return sample;
   }
 
@@ -343,6 +360,12 @@ export function createSpecimens(ctx: Voyage, near: () => Site | undefined) {
     if (cabinet.flower.jar.visible && cabinet.flower.pigment) {
       cabinet.flower.pigment.rotation.y = ctx.reduced ? 0
         : .25 * Math.sin(ctx.time * .7) + .20 * Math.sin(ctx.phase * Math.PI * 2);
+    }
+    const { jar, worm } = cabinet.worm;
+    jar.visible = collected('worm');
+    if (jar.visible && worm && !ctx.reduced) {
+      worm.rotation.y = Math.sin(ctx.time * 1.5) * .8;
+      worm.scale.y = 1 + Math.sin(ctx.time * 2.1) * .12;
     }
     const available = nearby();
     const onFoot = !!available && ctx.canvas.dataset.camera === 'outside';

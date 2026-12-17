@@ -15,7 +15,7 @@ async function saved(page: Page): Promise<Slot> {
   return page.evaluate(key => JSON.parse(localStorage.getItem(key)!)[0], storage);
 }
 
-async function fixture(name: '17-Approach' | 'In-the-Lee'): Promise<Slot> {
+async function fixture(name: '17-Approach' | 'In-the-Lee' | '752-Worms'): Promise<Slot> {
   return JSON.parse(await readFile('game-tests/fixtures/Walker-' + name + '.json', 'utf8'));
 }
 
@@ -167,4 +167,61 @@ test('drone and on-foot samples fill the same physical cabinet and persist acros
     renderer.render(model.parent!, camera);
   });
   await page.screenshot({ path: info.outputPath('cabinet-on-deck.jpg'), quality: 94, timeout: 60000 });
+});
+
+
+test('worms can only be collected on foot and persist in the third cabinet clamp', async ({ page }, info) => {
+  await load(page, await fixture('752-Worms'));
+  const advance = await clock(page);
+  const walker = page.locator('#walker');
+  const sample = page.locator('#inspect-sample');
+
+  await expect(sample).toBeHidden();
+  await click(page, 'stand');
+  await advance(.4);
+  await walk(page, 11, advance);
+  await click(page, 'hatch-toggle');
+  await advance(5);
+  await click(page, 'descend');
+  await advance(4);
+  await expect(walker).toHaveAttribute('data-camera', 'outside');
+  await expect(sample).toBeHidden();
+  await page.mouse.move(900, 320);
+  await page.mouse.down();
+  await page.mouse.move(115, 190);
+  await page.mouse.up();
+  await advance(.1);
+  await page.keyboard.down('w');
+  await advance(.19, 10);
+  await page.keyboard.up('w');
+  await advance(.1);
+
+  await expect(walker).toHaveAttribute('data-on-worms', 'true');
+  await expect(sample).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(sample).toBeInViewport();
+  await page.screenshot({ path: info.outputPath('worm-hud.jpg'), quality: 94 });
+  await sample.click();
+  await expect(page.locator('#instrument-title')).toHaveText('Black dune worm');
+  await page.screenshot({ path: info.outputPath('worm-sample.jpg'), quality: 94 });
+  await page.click('#take-sample');
+  await expect(sample).toBeHidden();
+  await click(page, 'game-menu');
+  await click(page, 'save-journey');
+  expect((await saved(page)).journey.fieldLog?.samples).toEqual(['glass', 'worm']);
+
+  await page.reload();
+  await page.click('#continue-journey');
+  await expect(walker).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
+  expect(await page.evaluate(() => window.walkerModel!.getObjectByName('Black dune worm specimen jar')?.visible)).toBe(true);
+  const afterReload = await clock(page);
+  await click(page, 'stand');
+  await afterReload(.4);
+  await walk(page, 7, afterReload);
+  await page.keyboard.press('i');
+  await page.getByRole('button', { name: 'Inspect specimen cabinet' }).click();
+  const cabinet = page.locator('#specimen-case');
+  await expect(cabinet.locator('[data-sample=worm]')).toContainText('Black dune worm');
+  await expect(cabinet.locator('.sample-plate').nth(2)).toHaveAttribute('data-sample', 'worm');
+  await page.screenshot({ path: info.outputPath('worm-cabinet.jpg'), quality: 94 });
 });

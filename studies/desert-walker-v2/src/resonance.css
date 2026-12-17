@@ -172,7 +172,7 @@
   text-shadow: 0 1px 5px #0c0806;
 }
 
-#resonance-start, #resonance-strike {
+#resonance-strike {
   min-width: 8.5rem;
   background: #d9a56b;
   color: #24180f;
@@ -181,7 +181,7 @@
   letter-spacing: .04em;
 }
 
-#resonance-start:hover, #resonance-strike:hover {
+#resonance-strike:hover {
   background: #ffcb87;
 }
 

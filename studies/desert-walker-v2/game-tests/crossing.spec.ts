@@ -14,7 +14,11 @@ test('survey records validate independent finds, lead and remaining drive time',
   const log = { seen:true, recovered:true, notes:'paper', samples:['glass','flower'], waypoint:'ridge',
     journeySeconds:181.4, cruiseSeconds:42.3 };
   const read = (fields:object) => parseSave(JSON.stringify({...slot,journey:{...slot.journey,fieldLog:{...log,...fields}}}));
-  expect(read({}).journey.fieldLog).toEqual(log);
+  expect(read({}).journey.fieldLog).toEqual({
+    ...log,
+    // Recovered journals in legacy journeys also restore the uncalibrated goggles.
+    condition: { faults: [], wear: 0, exposure: 0, stormRisk: 0, lastStrike: -1, goggles: 'broken' },
+  });
   for(const bad of [{samples:['glass','glass']},{samples:['unknown']},{cruiseSeconds:61},{journeySeconds:-1},{recovered:false}]) {
     expect(()=>read(bad)).toThrow();
   }

@@ -827,7 +827,7 @@ test('chart and physical paper follow right and left turns with north to the rig
   }
 });
 
-test('cockpit attenuates machinery and restores deck levels under course hold',async({page})=>{
+test('cockpit and deck damp engine, servo and footfall levels under course hold',async({page})=>{
   await page.addInitScript(()=>{
     const record=(kind:string,level:number)=>{
       const view=document.querySelector<HTMLCanvasElement>('#walker')?.dataset.camera;
@@ -852,15 +852,18 @@ test('cockpit attenuates machinery and restores deck levels under course hold',a
   const canvas=page.locator('#walker');
   await expect(canvas).toHaveAttribute('data-audio-state','running',{timeout:30000});
   const advance=await clock(page);
+  await advance(.15,2);
+  const idle=await page.evaluate(()=>document.documentElement.dataset.cockpitEngine);
+  expect(idle?.split(',').map(Number)).toContain(Number(((1.14 + .11 * .025) * .68).toFixed(3)));
   await page.keyboard.press('w');
   await advance(.18,32);
   await page.locator('#stand').evaluate((b:HTMLButtonElement)=>b.click());
   await advance(.18,32);
   const levels=await page.evaluate(()=>({...document.documentElement.dataset}));
-  for(const [view,factor] of [['cockpit',.8],['deck',1]] as const){
+  for(const [view,factor] of [['cockpit',.68],['deck',.85]] as const){
     const values=(kind:string)=>(levels[view+kind]??'').split(',').filter(Boolean).map(Number);
     const legs=values('Leg');
-    const engine=values('Engine').filter(value=>value>.8);
+    const engine=values('Engine').filter(value=>value>.7);
     const hydraulic=values('Hydraulics').filter(value=>value>0 && value<.06);
     console.log(view,{legs,engine:Math.max(...engine),hydraulic:Math.max(...hydraulic)});
     expect(legs).toContain(Number((.94*factor).toFixed(3)));
@@ -883,7 +886,11 @@ test('personal waypoints reject malformed records and round-trip within save lim
   }
   field.pins=Array.from({length:12},(_,i)=>({...pin,id:i+1,notes:'花'.repeat(300)}));
   slot.journey.route=Array.from({length:1200},(_,i)=>({x:i*Math.PI,z:-i*Math.E}));
-  expect(parseSave(JSON.stringify(slot)).journey.fieldLog).toEqual(field);
+  expect(parseSave(JSON.stringify(slot)).journey.fieldLog).toEqual({
+    ...field,
+    // Recovered journals in legacy journeys also restore the uncalibrated goggles.
+    condition: { faults: [], wear: 0, exposure: 0, stormRisk: 0, lastStrike: -1, goggles: 'broken' },
+  });
 });
 
 test('personal waypoints at the flowers keep separate notes on foot and aboard',async({page},info)=>{

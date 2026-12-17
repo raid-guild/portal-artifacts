@@ -1,4 +1,4 @@
-import { Mesh, Texture, type Object3D, type WebGLRenderer } from 'three';
+import { Mesh, Points, Texture, type Object3D, type WebGLRenderer } from 'three';
 
 export interface FrameMetrics {
   drawCalls: number;
@@ -11,7 +11,7 @@ export interface FrameMetrics {
 function textureBytes(root: Object3D) {
   const textures = new Set<Texture>();
   root.traverse((object) => {
-    if (!(object instanceof Mesh)) return;
+    if (!(object instanceof Mesh || object instanceof Points)) return;
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     for (const material of materials) {
       if (material.isShaderMaterial) {

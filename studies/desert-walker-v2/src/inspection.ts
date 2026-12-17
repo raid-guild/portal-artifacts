@@ -1,4 +1,5 @@
 import { createGoggles } from './goggles';
+import { createSystemStatus } from './system-status';
 import { createAdvisory } from './advisory';
 import { createMaintenance } from './maintenance';
 import { tickCondition, devControls } from './condition';
@@ -13,7 +14,7 @@ import type { Journey } from './saves';
 type Deck = ReturnType<typeof import('./deck-controls').setupDeck>;
 type Base = Pick<Voyage, 'model'|'camera'|'scene'|'canvas'|'render'|'fieldLog'|'waypointPosition'|'pilotScope'>;
 type FieldSystems = {
-  near(): 'wreck' | 'flowers' | undefined;
+  near(): 'wreck' | 'flowers' | 'worms' | undefined;
   charge(): void;
   toggleDrone(): void;
   onWorms(): boolean;
@@ -50,9 +51,19 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
   const specimens = __GAME__ && field ? createSpecimens(ctx, field.near) : undefined;
   const resonance = __GAME__ && field ? createResonance(ctx, field.charge) : undefined;
   const openRepairs = () => resonance?.open(undefined, canvas.dataset.camera !== 'cockpit');
+  const systems = __GAME__ && resonance ? createSystemStatus(ctx, () => resonance.available(true), target => resonance.open(target, true)) : undefined;
+  if (__GAME__ && systems) {
+    const status = document.createElement('button');
+    status.id = 'rear-status';
+    status.type = 'button';
+    status.textContent = 'Status';
+    get('drone-tab').after(status);
+    systems.connect(status);
+  }
   const goggles = __GAME__ && field ? createGoggles(ctx, {
     toggleDrone: field.toggleDrone,
     openResonance: (target) => resonance?.open(target, canvas.dataset.camera !== 'cockpit'),
+    connectStatus: button => systems?.connect(button),
   }) : undefined;
   const advise = __GAME__ && field ? createAdvisory(ctx,openRepairs) : undefined;
   const maintenance = __GAME__ && field ? createMaintenance(ctx, target => resonance?.open(target, true)) : undefined;
@@ -276,7 +287,7 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     canvas.dataset.storm=String(ctx.storm);
     canvas.dataset.headlights=String(ctx.headlights);
     cab.update();deck.updateLife(ctx);
-    if (__GAME__) { maintenance?.update(); specimens?.update(); resonance?.update(); goggles?.update(); advise?.(canvas.dataset.maintenanceFaults ? maintenance?.actions()[0] : undefined); }
+    if (__GAME__) { systems?.update(); maintenance?.update(); specimens?.update(); resonance?.update(); goggles?.update(); advise?.(canvas.dataset.maintenanceFaults ? maintenance?.actions()[0] : undefined); }
     const changed=Math.abs(ctx.hour-shadowTime)>.01;
     if(changed)shadowTime=ctx.hour;
     return changed;

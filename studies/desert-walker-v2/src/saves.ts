@@ -86,6 +86,12 @@ function readFieldLog(value: unknown): FieldLog {
   const approachShown = log.approachShown === undefined ? undefined : flag(log.approachShown);
   const wreckSurveyPending = log.wreckSurveyPending === undefined ? undefined : flag(log.wreckSurveyPending);
   if (wreckSurveyPending && (!seen || approachShown)) throw new Error('The wreck survey record is invalid.');
+  const flowersShown = log.flowersShown === undefined ? undefined : flag(log.flowersShown);
+  const wormsShown = log.wormsShown === undefined ? undefined : flag(log.wormsShown);
+  const flowerSurveyPending = log.flowerSurveyPending === undefined ? undefined : number(log.flowerSurveyPending, 0, 3);
+  const wormSurveyPending = log.wormSurveyPending === undefined ? undefined : flag(log.wormSurveyPending);
+  if (flowerSurveyPending !== undefined && (!Number.isInteger(flowerSurveyPending) || flowersShown) ||
+      wormSurveyPending && wormsShown) throw new Error('The wildlife survey record is invalid.');
   const savedCondition = log.condition === undefined
     // Versions before the goggles had no equipment record. Preserve their recovered gear.
     ? recovered ? { ...condition({ seen, recovered, notes: '' }), goggles: 'broken' as const } : undefined
@@ -103,8 +109,8 @@ function readFieldLog(value: unknown): FieldLog {
     ids.add(id);
     return { ...point(pin), id, name: pin.name.trim(), notes: pin.notes };
   });
-  const samples = log.samples === undefined ? undefined : array(log.samples, 2).map((item): 'glass' | 'flower' => {
-    if (item !== 'glass' && item !== 'flower') throw new Error('Unknown specimen.');
+  const samples = log.samples === undefined ? undefined : array(log.samples, 3).map((item): NonNullable<FieldLog['samples']>[number] => {
+    if (item !== 'glass' && item !== 'flower' && item !== 'worm') throw new Error('Unknown specimen.');
     return item;
   });
   if (samples && new Set(samples).size !== samples.length) throw new Error('Duplicate specimen.');
@@ -121,7 +127,10 @@ function readFieldLog(value: unknown): FieldLog {
     ...(waypoint === undefined ? {} : { waypoint }),
     ...(approachShown === undefined ? {} : { approachShown }),
     ...(wreckSurveyPending === undefined ? {} : { wreckSurveyPending }),
-    ...(log.flowersShown === undefined ? {} : { flowersShown: flag(log.flowersShown) }),
+    ...(flowersShown === undefined ? {} : { flowersShown }),
+    ...(wormsShown === undefined ? {} : { wormsShown }),
+    ...(flowerSurveyPending === undefined ? {} : { flowerSurveyPending }),
+    ...(wormSurveyPending === undefined ? {} : { wormSurveyPending }),
     ...(seen && log.seenHour !== undefined ? { seenHour: number(log.seenHour, 0, 24) } : {}),
     ...(recovered && log.recoveredHour !== undefined ? { recoveredHour: number(log.recoveredHour, 0, 24) } : {}),
   };

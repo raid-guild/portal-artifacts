@@ -1,23 +1,9 @@
 import { showEquipmentRecovery } from './equipment';
+import { repairLocations } from './system-status';
 import * as THREE from 'three';
 import { condition, type Fault } from './condition';
 import { makeSurveyGoggles } from './deck-life';
 import type { Action, Voyage } from './voyage';
-
-const faultNames: Record<Fault, string> = {
-  throttle: 'Drive limited',
-  scope: 'Periscope offline',
-  drone: 'Drone offline',
-  health: 'Exposure injury',
-  goggles: 'Calibration needed',
-};
-
-const repairLocations: Record<Exclude<Fault, 'goggles'>, { label: string; location: string }> = {
-  throttle: { label: 'Repair throttle', location: 'Engine cover' },
-  scope: { label: 'Repair periscope', location: 'Forward grate' },
-  drone: { label: 'Repair drone', location: 'Aft grate' },
-  health: { label: 'Treat injury', location: 'Aboard' },
-};
 
 const digits = (heading: number) => String(heading).padStart(3, '0');
 
@@ -29,7 +15,7 @@ function button(id: string, label: string) {
   return element;
 }
 
-export function createGoggles(ctx: Voyage, access: { toggleDrone(): void; openResonance(target?: Fault): void }) {
+export function createGoggles(ctx: Voyage, access: { toggleDrone(): void; openResonance(target?: Fault): void; connectStatus(button: HTMLButtonElement): void }) {
   const { canvas, camera, model } = ctx;
   if (!ctx.fieldLog) return;
   const fieldLog = ctx.fieldLog;
@@ -49,9 +35,11 @@ export function createGoggles(ctx: Voyage, access: { toggleDrone(): void; openRe
   const controls = document.createElement('div');
   controls.id = 'goggles-controls';
   const drone = button('goggles-drone', 'Drone');
+  const status = button('goggles-systems', 'Status');
+  access.connectStatus(status);
   const calibrate = button('goggles-resonance', 'Resonance');
   const store = button('goggles-store', 'Remove goggles');
-  controls.append(drone, calibrate, store);
+  controls.append(drone, status, calibrate, store);
   const repairs = document.createElement('div');
   repairs.id = 'goggles-repairs';
   repairs.setAttribute('role', 'group');
@@ -104,7 +92,7 @@ export function createGoggles(ctx: Voyage, access: { toggleDrone(): void; openRe
   calibrate.onclick = () => {
     if (!canvas.inert && aboard()) access.openResonance();
   };
-  const repairButtons = (Object.keys(repairLocations) as (keyof typeof repairLocations)[]).map(fault => {
+  const repairButtons = (['throttle', 'scope', 'drone', 'health'] as const).map(fault => {
     const { label, location } = repairLocations[fault];
     const shortcut = button('goggles-repair-' + fault, label);
     const bay = document.createElement('span');
@@ -158,7 +146,7 @@ export function createGoggles(ctx: Voyage, access: { toggleDrone(): void; openRe
       hasShortcut ||= visible;
     }
     if (repairs.hidden === hasShortcut) repairs.hidden = !hasShortcut;
-    const warnings = canRepair ? [] : faults?.map(fault => faultNames[fault]) ?? [];
+    const warnings = canRepair ? [] : faults?.map(fault => repairLocations[fault].fault) ?? [];
     if (canvas.dataset.onWorms === 'true') warnings.unshift('Toxic ground · Step clear');
     if (ctx.storm > 0) {
       const shelter = aboard() ? (canvas.dataset.stable === 'true' ? 'Legs secured' : 'Park and stabilize') : 'Return aboard';

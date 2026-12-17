@@ -1,8 +1,8 @@
-import { Box3, Matrix4, MathUtils, Quaternion, Ray, Vector3, type Object3D, type PerspectiveCamera, type Raycaster } from 'three';
+import { type Mesh, type MeshStandardMaterial, Box3, Matrix4, MathUtils, Quaternion, Ray, Vector3, type Object3D, type PerspectiveCamera, type Raycaster } from 'three';
 import { seatLift } from './cockpit';
 import { entry, standingHeight, walk } from './deck-nav';
 import { caseStations, createDeckLife } from './deck-life';
-import { hatchBounds, hatchPushbutton, type addHatch } from './hatch';
+import { hatchBounds, hatchPushbutton, hatchStabilizer, type addHatch } from './hatch';
 import { portholes } from './portholes';
 import { advanceOnPath, aimForStairs, canBoard, dustAt, outsideObstacles, stairLanding, stairPath, stairTop, walkOutside, type ShoreFrame } from './outside';
 import type { Action, Voyage } from './voyage';
@@ -84,6 +84,8 @@ export function setupDeck(
     : 'WASD to walk · Drag or use arrow keys to turn';
   const names = ['Forward portholes', 'Midship portholes', 'Aft portholes'];
   const life = access.setRearZoom && createDeckLife(model, access.grateSound);
+  const stabilizerCap = __GAME__ ? model.getObjectByName('Hatch stabilizer pushbutton') as Mesh | undefined : undefined;
+  let stabilizerLamp = false;
   const grateLabels = ['forward floor grate', 'aft floor grate'];
   const grateStates = ['frontGrate', 'aftGrate'];
   if (life) for (const state of grateStates) canvas.dataset[state] = 'closed';
@@ -441,7 +443,29 @@ export function setupDeck(
   function hatchTargets(): Target[] {
     if (!access.toggleHatch) return [];
     const state = canvas.dataset.hatch;
-    if (state === 'opening' || state === 'closing') return [];
+    const nearby: Target[] = [];
+    const atWall = __GAME__ && (mode === 'hatch' || (mode === 'walking' && Math.abs(x - hatchPushbutton[0]) < 1.05));
+    if (atWall) {
+      const stable = canvas.dataset.stable === 'true';
+      const lock = canvas.dataset.drive !== 'parked' ? 'Park before using the stabilizers'
+        : stable && state !== 'closed' ? 'Close the side hatch to release stabilizers' : '';
+      nearby.push({
+        action: {
+          label: lock || (stable ? 'Release stabilizers' : 'Stabilize'),
+          run: () => {
+            if (lock) {
+              hint.textContent = lock;
+              access.showHatchLock?.(lock);
+            } else {
+              document.querySelector<HTMLButtonElement>('#stabilize')!.click();
+            }
+          },
+        },
+        point: [hatchStabilizer[0], hatchStabilizer[1] + .033, hatchStabilizer[2]],
+        size: [.18, .211, .106],
+      });
+    }
+    if (state === 'opening' || state === 'closing') return nearby;
     const open = state === 'open';
     const lock = open ? '' : canvas.dataset.drive !== 'parked' ? 'Park to unlock the hatch'
       : canvas.dataset.stable !== 'true' ? 'Stabilize to unlock the hatch' : '';
@@ -452,8 +476,7 @@ export function setupDeck(
         if (__GAME__) access.showHatchLock?.(lock);
       } : access.toggleHatch,
     };
-    const nearby: Target[] = [];
-    if (__GAME__ && (mode === 'hatch' || (mode === 'walking' && Math.abs(x - hatchPushbutton[0]) < 1.05))) {
+    if (atWall) {
       nearby.push({
         action: operation,
         point: [hatchPushbutton[0], hatchPushbutton[1] + .033, hatchPushbutton[2]],
@@ -699,6 +722,9 @@ export function setupDeck(
   }
   for (const button of portButtons) button.addEventListener('click', () => lookOut(Number(button.dataset.port)));
 
+  for (const controls of [pad, document.getElementById('steering')]) {
+    controls?.addEventListener('contextmenu', event => event.preventDefault());
+  }
   for (const button of pad.querySelectorAll<HTMLButtonElement>('[data-walk]')) {
     button.addEventListener('pointerdown', (event) => {
       if (!canWalk() || event.button !== 0) return;
@@ -753,6 +779,16 @@ export function setupDeck(
     updateLife(ctx: Voyage) {
       if (!life) return;
       life.update(ctx);
+      if (__GAME__ && stabilizerCap) {
+        const stable = canvas.dataset.stable === 'true';
+        if (stable !== stabilizerLamp) {
+          stabilizerLamp = stable;
+          const material = stabilizerCap.material as MeshStandardMaterial;
+          material.color.set(stable ? '#69ac84' : '#db9345');
+          material.emissive.set(stable ? '#64ba84' : '#e28138');
+          material.emissiveIntensity = stable ? .72 : .16;
+        }
+      }
       if (life.gratesMoving && ctx.drive === 'parked' && grateFrame === null) {
         grateFrame = requestAnimationFrame(() => {
           grateFrame = null;

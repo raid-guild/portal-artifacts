@@ -180,3 +180,40 @@
   background: #57432f;
   color: #fff0cf;
 }
+
+body.game :is(#rear-status, #goggles-systems)[data-alert] {
+  color: #ffe2b5;
+  background: #58311f;
+  border-color: #ffb86e;
+  animation: system-alert 1.7s ease-in-out infinite;
+}
+
+@keyframes system-alert {
+  50% { box-shadow: 0 0 .65rem #ffae69; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.game :is(#rear-status, #goggles-systems)[data-alert] { animation: none; }
+}
+
+#system-status {
+  display: grid;
+  gap: .45rem;
+}
+
+#system-status p {
+  margin: 0 0 .25rem;
+}
+
+#system-status button {
+  display: grid;
+  gap: .16rem;
+  min-height: 2.75rem;
+  padding: .38rem .65rem;
+  text-align: left;
+}
+
+#system-status button span {
+  color: #ddbf9f;
+  font-size: .82em;
+}

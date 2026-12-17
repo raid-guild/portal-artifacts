@@ -308,7 +308,8 @@ function fillLock(samples: Float32Array, rate: number, strikes = [0, .079, .187,
 
 function buildAudio(canvas: HTMLCanvasElement) {
   // Ease the drivetrain under the radio at the pilot seat.
-  const mechanicalLevel = () => canvas.dataset.camera === 'cockpit' ? .8 : 1;
+  // Soften the machinery throughout the hull, retaining the extra damping at the seat.
+  const mechanicalLevel = (inside: boolean) => !inside ? 1 : canvas.dataset.camera === 'cockpit' ? .68 : .85;
   const context = new AudioContext();
   const master = context.createGain();
   const engine = context.createGain();
@@ -490,12 +491,12 @@ function buildAudio(canvas: HTMLCanvasElement) {
     },
     footfall(contact: GaitState['contacts'][number], inside: boolean) {
       const gain = inside ? .94 : 1.2;
-      playLegSound(impactBuffer, contact, inside, inside ? 1360 : 4600, __GAME__ ? gain * mechanicalLevel() : gain, 1);
+      playLegSound(impactBuffer, contact, inside, inside ? 1360 : 4600, __GAME__ ? gain * mechanicalLevel(inside) : gain, 1);
     },
     servo(swing: NonNullable<GaitState['swing']>, inside: boolean) {
       const gain = inside ? .61 : .77;
       playLegSound(servoBuffer, swing, inside, inside ? 1050 : 2600,
-        __GAME__ ? gain * mechanicalLevel() : gain, swing.recovery ? 1.22 : 1, Math.min(swing.age, .43));
+        __GAME__ ? gain * mechanicalLevel(inside) : gain, swing.recovery ? 1.22 : 1, Math.min(swing.age, .43));
     },
     lock(on: boolean, inside: boolean) {
       groan(on ? .20 : .14, on ? 365 : 470);
@@ -523,7 +524,7 @@ function buildAudio(canvas: HTMLCanvasElement) {
       const starting = t - truckStartedAt < truckLoopStart / engineRate;
       // Keep the starter clear and let the bass build as the legs take the load.
       rumble.gain.setTargetAtTime(starting ? 0 : .6 + 7.5 * load, t, .19);
-      const mixLevel = __GAME__ ? mechanicalLevel() : 1;
+      const mixLevel = __GAME__ ? mechanicalLevel(inside) : 1;
       engine.gain.setTargetAtTime(mixLevel * (lerp(1.14, 1.25, exposure) + load * .17) / (1 + (range / 6) ** 2), t, .14);
       const cutoff = starting ? lerp(1650, 4800, exposure) : lerp(720, 2800, exposure) + load * 240;
       engineTone.frequency.setTargetAtTime(cutoff, t, .15);

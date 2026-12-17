@@ -11,7 +11,7 @@ That’s the contract. Leave the pilot’s reasons for accepting it open.
 1. **Sight.** Pick a bearing on the chart, line up the gyro and check the skyline through the scope. Sometimes something catches your eye on the way elsewhere. Mark it or keep going.
 2. **Survey.** On the first close approach, park and launch the drone. Let the player skip the flight. Offer a shutter through the survey controls. Let the player choose what to keep. A familiar colony of flowers or worms never stops the Walker again. Offer another pass from the rear monitor.
 3. **Explore.** Look through the glass, send the drone for a closer look or take the stairs. Every site has room to walk around. Read the ground before stepping out. A hazard can make staying aboard the wiser choice.
-4. **Collect.** Use the same **Inspect** and **Take** actions wherever something can be recovered. The object determines where it belongs. Record visits separately from photographs and collected objects.
+4. **Collect.** Use the same **Inspect** and **Take** actions wherever something can be recovered. Collect live worms on foot in the black sand. The drone can survey the colony from safety. The object determines where it belongs. Record visits separately from photographs and collected objects.
 5. **Move on.** Return to the pilot’s seat, decide where to go from the clipboard, steer onto the bearing and engage course hold. A round of Resonance at the drive socket charges accelerated cruise. A long stretch of weather, diesel and radio separates one decision from the next.
 
 Every major waypoint offers a physical note and one distinctive display sample. A tool is an occasional bonus. The player chooses what to photograph and what to take. Keep the contents a surprise. No empty reward slots on the site page, completion percentages or instructions to collect every object.
@@ -41,7 +41,7 @@ Sirocco is on the departure chart. Its balloon hangs above the haze like a tiny 
 
 | Site | Sight through the glass | Recovered note | Display sample |
 | --- | --- | --- | --- |
-| Walker 17 | A flash of glass between white ridges | Three flowers in the pilot’s journal. A grid reference on the reverse adds Pump House Six. | A sliver of blue windshield glass that splits the cabin light |
+| Walker 17 | A faint smoke plume above the ridge | Three flowers in the pilot’s journal. A grid reference on the reverse adds Pump House Six. | A sliver of blue windshield glass that splits the cabin light |
 | Blood blossoms | A deep red stain between dunes | A faded paper tag from a survey plot. The date is still legible. | A flower that bleeds a fine red trail into the jar |
 | Pump House Six | Twin stacks that look like one needle until you change bearing | A strip of pressure readings. Its distant return well adds the Black Hollow. | A mineral rosette from inside a pipe, bright green along its edges |
 | Black Hollow | Birds circle a moving patch of sand without landing | A field slip on a sampling stake, with a survey archive reference | A live black worm that coils, wriggles and taps the glass |

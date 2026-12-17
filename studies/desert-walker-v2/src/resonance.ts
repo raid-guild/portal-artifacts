@@ -187,11 +187,9 @@ export function createResonance(ctx: Voyage, earn: () => void) {
           <select id="resonance-target"></select>
         </label>
         <p class="resonance-help">Strike when the sweep reaches the cyan mark.</p>
-        <button type="button" id="resonance-start">Engage</button>
-        <button type="button" id="resonance-strike" aria-keyshortcuts="Space" hidden>Strike <kbd>Space</kbd></button>
+        <button type="button" id="resonance-strike" aria-keyshortcuts="Space">Strike <kbd>Space</kbd></button>
       </div>`;
     const glass = root.querySelector('canvas')!;
-    const start = root.querySelector<HTMLButtonElement>('#resonance-start')!;
     const selector = root.querySelector<HTMLSelectElement>('#resonance-target')!;
     const meterLabel = root.querySelector<HTMLLabelElement>('label[for="resonance-charge"]')!;
     const trigger = root.querySelector<HTMLButtonElement>('#resonance-strike')!;
@@ -227,19 +225,20 @@ export function createResonance(ctx: Voyage, earn: () => void) {
     function taskLabel() {
       root.dataset.target = task;
       meterLabel.textContent = task === 'cruise' ? 'Cruise charge' : 'Repair charge';
-      start.disabled = !canUse(task);
-      hint.textContent = start.disabled ? cruiseBlock() : 'Strike when the sweep reaches the cyan mark.';
+      trigger.disabled = !canUse(task);
+      hint.textContent = trigger.disabled ? cruiseBlock() : 'Strike when the sweep reaches the cyan mark.';
     }
 
     let lastOptions = '';
     function syncOptions() {
-      if (state !== 'idle') return;
+      if (state === 'charged') return;
       const goggles = condition(log).goggles;
-      const faults = systems.filter(canUse);
       const block = cruiseBlock();
-      const signature = [goggles, block, ...faults].join('/');
+      const signature = goggles + '/' + block + '/' + ctx.canvas.dataset.faults;
       if (signature === lastOptions) return;
       lastOptions = signature;
+      const faults = systems.filter(canUse);
+      const previousTask = task;
       if (!canUse(task)) task = faults[0] ?? 'cruise';
       const cruise = new Option(block ? 'Cruise charge · ' + block : 'Cruise charge', 'cruise');
       cruise.disabled = !!block;
@@ -252,7 +251,8 @@ export function createResonance(ctx: Voyage, earn: () => void) {
         selector.append(option);
       }
       selector.value = task;
-      taskLabel();
+      if (task !== previousTask || (state === 'charging') !== canUse(task)) resetSweep();
+      else taskLabel();
     }
 
     function syncAudio() {
@@ -296,6 +296,7 @@ export function createResonance(ctx: Voyage, earn: () => void) {
         verdict.dataset.kind = 'discharge';
         verdict.textContent = task === 'cruise' ? (canUse(task) ? '4× cruise charged' : 'Cruise unavailable') : repairTargets[task].success;
         trigger.disabled = true;
+        selector.disabled = true;
         hint.hidden = true;
         cue('discharge');
       } else {
@@ -366,23 +367,24 @@ export function createResonance(ctx: Voyage, earn: () => void) {
       frame = requestAnimationFrame(draw);
     }
 
-    function engage() {
-      if (state !== 'idle' || !canUse(task)) return;
-      selector.disabled = true;
-      syncAudio();
-      if (ctx.sound) audio.unlock();
-      cue('start');
-      state = 'charging';
-      root.dataset.state = state;
+    function resetSweep() {
+      state = canUse(task) ? 'charging' : 'idle';
       lastTime = performance.now();
-      time = cycleStart = 0;
-      start.hidden = true;
-      trigger.hidden = false;
-      trigger.focus({ preventScroll: true });
+      time = cycleStart = cycle = charge = chain = 0;
+      period = initialPeriod;
+      decided = false;
+      root.dataset.state = state;
+      root.dataset.charge = '0';
+      meter.value = 0;
+      amount.value = '0 / ' + maximumCharge;
+      verdict.textContent = '';
+      delete verdict.dataset.kind;
+      taskLabel();
     }
 
     function strike() {
       if (state !== 'charging') return;
+      if (ctx.sound) audio.unlock();
       advance(performance.now());
       if (decided) return;
       const offset = time - cycleStart - period / 2;
@@ -394,9 +396,9 @@ export function createResonance(ctx: Voyage, earn: () => void) {
 
     selector.onchange = () => {
       task = selector.value as Task;
-      taskLabel();
+      resetSweep();
+      if (!trigger.disabled) trigger.focus({ preventScroll: true });
     };
-    start.onclick = engage;
     trigger.onclick = strike;
     glass.addEventListener('pointerdown', event => {
       if (event.isPrimary && event.button === 0 && state === 'charging') {
@@ -430,13 +432,19 @@ export function createResonance(ctx: Voyage, earn: () => void) {
       lastTime = performance.now();
       audio.setPaused(document.hidden);
     }, { signal: signals.signal });
+    syncAudio();
+    resetSweep();
+    if (!trigger.disabled) {
+      if (ctx.sound) audio.unlock();
+      cue('start');
+      trigger.focus({ preventScroll: true });
+    }
     resize();
     frame = requestAnimationFrame(draw);
-    start.focus({ preventScroll: true });
   }
 
   return {
-    open, stop, update,
+    open, stop, update, available,
     actions: () => available() ? [action] : [],
     hit(ray: Raycaster) {
       if (!available()) return;
