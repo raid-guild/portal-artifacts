@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "id": "trial-754-worm-approach",
+  "savedAt": 1797446400000,
+  "name": "Worm bed · First approach",
+  "journey": {
+    "pose": {
+      "x": -118,
+      "z": -41,
+      "yaw": 0
+    },
+    "distance": 125,
+    "throttle": 1,
+    "arrived": false,
+    "stable": false,
+    "cabinLights": true,
+    "hour": 16.3,
+    "flow": true,
+    "storm": 0,
+    "headlights": 0,
+    "battery": 1,
+    "radio": {
+      "live": false,
+      "tune": 1,
+      "volume": 50
+    },
+    "route": [
+      {
+        "x": 0,
+        "z": 0
+      },
+      {
+        "x": -118,
+        "z": -41
+      }
+    ],
+    "prints": [],
+    "fieldLog": {
+      "seen": true,
+      "recovered": true,
+      "notes": "",
+      "approachShown": true,
+      "flowersShown": true,
+      "cruiseSeconds": 60,
+      "journeySeconds": 15
+    }
+  }
+}

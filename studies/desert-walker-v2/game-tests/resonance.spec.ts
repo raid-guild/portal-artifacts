@@ -90,7 +90,7 @@ test('the dash drive socket charges fourfold cruise and restores steering', asyn
   await page.keyboard.press('r');
   await expect(unit).toBeVisible();
   await page.locator('#resonance-assist').check();
-  await page.locator('#resonance-start').click();
+  await page.locator('#resonance-strike').focus();
   await tick(725);
   await page.keyboard.press('Space');
   await expect(unit).toHaveAttribute('data-charge', '2');
@@ -125,9 +125,9 @@ test.describe('touch and reduced motion', () => {
     const walker = page.locator('#walker');
     const unit = page.locator('#resonance-unit');
     await page.locator('#inspect').tap();
-    await page.getByRole('button', { name: 'Resonance drive unit' }).tap();
     const tick = await installClock(page);
-    await page.locator('#resonance-start').tap();
+    await page.getByRole('button', { name: 'Resonance drive unit' }).tap();
+    await expect(unit).toHaveAttribute('data-state', 'charging');
     await tick(725);
     await page.locator('#resonance-strike').tap();
     await expect(unit).toHaveAttribute('data-charge', '2');
@@ -169,7 +169,13 @@ test('failed circuits persist on cancellation and Resonance restores one selecte
   await expect(target.locator('option[value="goggles"]')).toHaveJSProperty('disabled',false);
   await target.selectOption('scope');
   await page.screenshot({ path: info.outputPath('resonance-repair.jpg'), quality: 94, timeout: 60000 });
-  await page.click('#resonance-start');
+  await page.locator('#resonance-strike').focus();
+  await tick(725);
+  await page.keyboard.press('Space');
+  await expect(unit).toHaveAttribute('data-charge', '2');
+  await target.selectOption('health');
+  await expect(unit).toHaveAttribute('data-charge', '0');
+  await expect(unit).toHaveAttribute('data-state', 'charging');
   await tick(725);
   await page.keyboard.press('Space');
   await expect(unit).toHaveAttribute('data-charge', '2');
@@ -181,8 +187,8 @@ test('failed circuits persist on cancellation and Resonance restores one selecte
     await page.keyboard.press('r');
     await target.selectOption(targetName);
     await page.locator('#resonance-assist').check();
-    await page.click('#resonance-start');
-    await expect(target).toBeDisabled();
+    await page.locator('#resonance-strike').focus();
+    await expect(target).toBeEnabled();
     for (let strike = 0; strike < 3; strike++) {
       if (strike > 0) await tick(725);
       await tick(725);

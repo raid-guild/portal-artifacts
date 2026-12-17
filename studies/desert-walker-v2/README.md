@@ -2,6 +2,14 @@
 
 [Play The Long Crossing](https://artifacts.raidguild.org/the-long-crossing/) in a standalone browser tab. Journey saves belong to the current browser and origin. Use Saved Journeys to export or import a crossing between the offline and hosted editions.
 
+### 7.5.4 · Field surveys and repairs
+
+At departure, look along the contact bearing through the periscope for a thin column of smoke. On the first direct approach to a worm colony or a flower bed, the Walker parks for a drone survey. Use the rear monitor to repeat a pass.
+
+Look for **Inspect sample** near a find. You can recover a sliver of glass or a blossom by drone. For a live worm, park, stabilize beside the hatch and take the stairs. Step onto the black sand and inspect the sample. Exposure builds quickly. Return aboard to restore pilot health with Resonance.
+
+Use **Status** on the rear monitor or in the goggles to see which systems need attention and open a repair. The Resonance sweep starts automatically. Choose a circuit and strike on the cyan mark.
+
 ### 7.5.1–7.5.2 · Weather and field repairs
 
 The first front begins seven journey minutes into a crossing. Wind builds for 30 seconds, peaks for 50 seconds, then fades for 30. Fronts repeat every eight to ten journey minutes. Cruise speeds up the approach. At the peak the drone comes home and accelerated travel ends. Park **and stabilize** to keep machinery safe. Once the pilot leaves the cabin, stabilization offers no protection from exposure. A storm can damage one working system per pass. Interference respects the receiver volume and mute.
@@ -16,9 +24,9 @@ The campaign clock always runs while playing. Use T for time, wind and lights. A
 | Red haze and reduced walking pace | Get aboard and select Pilot health in Resonance. |
 | Broken goggles | Take the goggles from the pilot at Walker 17, then calibrate them aboard. |
 
-Click an exposed fault or use **R** in the cockpit. Choose the damaged circuit, engage and strike when the sweep crosses the cyan mark. A complete charge repairs one system. Cancel to leave its state unchanged. Press **G** to wear or store calibrated goggles. Their repair shortcuts select individual faults. The goggles also link to the drone and take photos while standing or outside. Look in the forward red crate for stored goggles.
+Click an exposed fault or use **R** in the cockpit. Choose the damaged circuit and strike when the sweep crosses the cyan mark. A complete charge repairs one system. Cancel to leave its state unchanged. Press **G** to wear or store calibrated goggles. Their repair shortcuts select individual faults. The goggles also link to the drone and take photos while standing or outside. Look in the forward red crate for stored goggles.
 
-Full throttle causes a fault after three real minutes of continuous use. Above 90% the drive also wears at a slower rate. Cruise below full throttle cools it. Running at 100% in cruise counts as full throttle. Exposure builds in about ten seconds outside in a peak storm or three seconds on the black worm bed. The bed is an early environmental hazard. The eight clamps currently accept glass and a blossom. New specimens and harvesting come in later chapters.
+Full throttle causes a fault after three real minutes of continuous use. Above 90% the drive also wears at a slower rate. Cruise below full throttle cools it. Running at 100% in cruise counts as full throttle. Exposure builds in about ten seconds outside in a peak storm or three seconds on the black worm bed. The eight clamps currently accept glass, a blossom and a live worm. Harvesting is planned for a later phase.
 
 From Saved Journeys import one of the short playtest files. Walker-752-Repairs has all three mechanical faults, Walker-752-Storm starts close to the first peak, Walker-752-Wear approaches overload and Walker-752-Worms opens beside the black sand. The existing Walker-17-Approach save starts at the wreck before the log and glasses are recovered.
 
@@ -60,11 +68,11 @@ The brass gyro beside the port switchboard reads your heading. Click its face to
 
 Walker 17 lies in a hollow beyond the ridge. Starting from departure, track the contact at about 024° and follow the gyro for roughly ten minutes at starting throttle. A straight crossing toward Sirocco will miss the wreck. On first approach the Walker parks about 24 metres from the center of the wreck and an 18-second drone flight reveals the broken hull and its pilot. Reduced motion uses a shorter still view. Choose **Skip** or press **Escape** to return immediately. The journey remembers the visit. Start walking again and steer to either side. If you leave the wheel alone on a collision course, the Walker steers clear of the hull.
 
-Engage the stabilizers, stand up and walk down the aisle. Press the amber **Open / Close** button to the left of the side hatch and descend the stairs. Approach the exposed cab on foot. Click the goggles on the pilot to collect them. The equipment card shows their condition and how to bring them back online. The journal page is a separate discovery. You can take either item first, and the page stays in your clipboard.
+Stabilize at the pilot station or stand up and use the switch beside the hatch. Press the amber **Open / Close** button to the left of the side hatch and descend the stairs. Approach the exposed cab on foot. Click the goggles on the pilot to collect them. The equipment card shows their condition and how to bring them back online. The journal page is a separate discovery. You can take either item first, and the page stays in your clipboard.
 
 For a short playtest, open **Saved Journeys** and import `game-tests/fixtures/Walker-17-Beyond-the-Ridge.json`. Load it and start walking to see the approach. The alternate `Walker-17-Approach.json` starts already parked and stabilized alongside the wreck.
 
-The rear monitor’s **Drone** tab offers **Survey** near either site. Park and dock the drone to start a pass. You can repeat a survey, skip it and return to the monitor. If a storm or a damaged drone prevents the first flight at Walker 17, the survey waits. Stay parked nearby and aboard, repair the drone if needed, and close any open menus. The flyby will start when the sky clears.
+The rear monitor’s **Drone** tab offers **Survey** near a discovery. Park and dock the drone to start a pass. You can repeat a survey, skip it and return to the monitor. If a storm or a damaged drone prevents the first flight at Walker 17, the survey waits. Stay parked nearby and aboard, repair the drone if needed, and close any open menus. The flyby will start when the sky clears.
 
 The blood blossoms form a low carpet in the shelter of the next ridge toward Sirocco. Several more beds grow in other hollows. Their positions stay fixed across reloads. Head directly toward a bed to park for the first flower survey. A passing glimpse leaves the controls alone. After the first survey, you can drive through later beds without another stop. Mark any of them on the clipboard to find it again. To inspect the flowers quickly, import `game-tests/fixtures/Walker-In-the-Lee.json`, descend the stairs and turn away from the hull.
 

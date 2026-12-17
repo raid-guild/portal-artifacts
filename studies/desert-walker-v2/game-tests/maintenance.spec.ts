@@ -46,7 +46,7 @@ test('an open bay selects its own repair, closes and goes dark after service', a
     await page.mouse.click(again.x,again.y);
     await expect(target).toHaveValue(id);
     await page.check('#resonance-assist');
-    await click('resonance-start');
+    await page.locator('#resonance-strike').focus();
     for(let i=0;i<3;i++){
       if(i)await tick(.725);
       await tick(.725);

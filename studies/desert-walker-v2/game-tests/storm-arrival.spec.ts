@@ -84,7 +84,7 @@ test('a grounded drone leaves the survey pending until Resonance repairs it', as
   await page.keyboard.press('r');
   await page.selectOption('#resonance-target', 'drone');
   await page.check('#resonance-assist');
-  await page.click('#resonance-start');
+  await page.locator('#resonance-strike').focus();
   for (let i = 0; i < 3; i++) {
     if (i) await advance(.725);
     await advance(.725);

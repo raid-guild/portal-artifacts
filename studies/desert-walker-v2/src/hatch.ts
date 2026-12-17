@@ -10,6 +10,8 @@ export const hatchBounds = {
 };
 
 export const hatchPushbutton = [-.853, 3.36, -1.058] as const;
+// Match the hatch button's height, with both bezels below the porthole sill.
+export const hatchStabilizer = [-1.065, hatchPushbutton[1], hatchPushbutton[2]] as const;
 
 const x = (hatchBounds.minX + hatchBounds.maxX) / 2;
 const hingeY = hatchBounds.minY;
@@ -113,8 +115,8 @@ function addFrame(parent: THREE.Object3D) {
   frame.attach(parent, 'Starboard hatch frame, gasket and treadplate');
 }
 
-function addPushbutton(parent: THREE.Object3D) {
-  const [cx, cy, cz] = hatchPushbutton;
+function addPushbutton(parent: THREE.Object3D, stabilizer = false) {
+  const [cx, cy, cz] = stabilizer ? hatchStabilizer : hatchPushbutton;
   const housing = createBatch();
   // The rear of the case sits in the curved lining. The bezel faces the aisle.
   housing.box(cx, cy + .034, cz - .061, .174, .214, .084, dark);
@@ -123,7 +125,7 @@ function addPushbutton(parent: THREE.Object3D) {
   for (const side of [-1, 1]) for (const height of [-.049, .118]) {
     housing.pin(cx + side * .064, cy + height, cz - .005, .008, .013, bare, 'z');
   }
-  housing.attach(parent, 'Side hatch control housing');
+  housing.attach(parent, stabilizer ? 'Hatch stabilizer housing' : 'Side hatch control housing');
 
   const card = document.createElement('canvas');
   card.width = 256;
@@ -136,10 +138,15 @@ function addPushbutton(parent: THREE.Object3D) {
   ink.strokeRect(3, 3, card.width - 6, card.height - 6);
   ink.textAlign = 'center';
   ink.fillStyle = '#ebd9ba';
-  ink.font = 'bold 53px sans-serif';
-  ink.fillText('OPEN', 128, 49);
-  ink.font = 'bold 40px sans-serif';
-  ink.fillText('CLOSE', 128, 96);
+  if (stabilizer) {
+    ink.font = 'bold 35px sans-serif';
+    ink.fillText('STABILIZE', 128, 67);
+  } else {
+    ink.font = 'bold 53px sans-serif';
+    ink.fillText('OPEN', 128, 49);
+    ink.font = 'bold 40px sans-serif';
+    ink.fillText('CLOSE', 128, 96);
+  }
   const texture = new THREE.CanvasTexture(card);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
@@ -151,7 +158,7 @@ function addPushbutton(parent: THREE.Object3D) {
 
   const capMaterial = new THREE.MeshStandardMaterial({ roughness: .59, metalness: .12 });
   const cap = new THREE.Mesh(new THREE.CylinderGeometry(.035, .041, .028, 16).rotateX(Math.PI / 2), capMaterial);
-  cap.name = 'Side hatch pushbutton';
+  cap.name = stabilizer ? 'Hatch stabilizer pushbutton' : 'Side hatch pushbutton';
   cap.position.set(cx, cy, cz + .013);
   parent.add(cap);
   let previous = '';
@@ -249,6 +256,7 @@ export function addHatch(model: THREE.Object3D, adjustable = false) {
   model.add(root);
   addFrame(root);
   const updatePushbutton = __GAME__ ? addPushbutton(root) : undefined;
+  if (__GAME__) addPushbutton(root, true)('ready');
   const hinges = lengths.map((length, index) => {
     const hinge = new THREE.Group();
     hinge.name = ['Hatch sill hinge', 'Middle stair hinge', 'Bottom stair hinge'][index];

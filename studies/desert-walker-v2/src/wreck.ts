@@ -243,6 +243,31 @@ function pilot(shell: THREE.Group) {
   goggles.position.set(-.143, -.003, 0);
   goggles.rotation.y = -Math.PI / 2;
   goggles.add(surveyGogglesMesh('Wreck goggles target'));
+  // A soft glint on both lenses leaves the cracked glass and thin rims readable.
+  const glint = new THREE.Mesh(new THREE.PlaneGeometry(.175, .063), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { intensity: { value: .32 } },
+    vertexShader: `
+      varying vec2 lens;
+      void main() {
+        lens = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float intensity;
+      varying vec2 lens;
+      void main() {
+        vec2 point = abs(lens - 0.5);
+        vec2 oval = (point - vec2(0.291, 0.0)) * vec2(5.05, 2.22);
+        float glint = 1.0 - smoothstep(0.35, 1.0, length(oval));
+        gl_FragColor = vec4(0.38, 0.84, 0.84, glint * intensity);
+      }
+    `,
+  }));
+  glint.name = 'Pilot goggles glint';
+  glint.position.z = .006;
+  goggles.add(glint);
   head.add(goggles);
 }
 
@@ -455,9 +480,7 @@ function collapsedGround(root: THREE.Group) {
   root.add(stain);
 }
 
-const smokeByWreck = new WeakMap<THREE.Group, { time: number; storm: number; motion: number }>();
-
-function addWreckSmoke(wreck: THREE.Group) {
+function createWreckSmoke(wreck: THREE.Group) {
   const texture = paintedCanvas(96, 96, ink => {
     const dice = generator(281);
     const image = ink.createImageData(96, 96);
@@ -478,7 +501,7 @@ function addWreckSmoke(wreck: THREE.Group) {
   const progress = Float32Array.from({length: count}, (_, i) => i / count);
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
   geometry.setAttribute('progress', new THREE.BufferAttribute(progress, 1));
-  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(-4, 7, -1), 23);
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(-5, 9, -2), 27);
   const material = new THREE.ShaderMaterial({
     fog: true, transparent: true, depthWrite: false,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
@@ -493,7 +516,7 @@ function addWreckSmoke(wreck: THREE.Group) {
       varying float life, opacity;
       void main() {
         life = fract(progress + plumeSeconds * 0.071 * plumeMotion);
-        float age = life * 11.5;
+        float age = life * (12.0 + 6.0 * life);
         float phase = 6.283185 * progress * 4.0;
         float drift = pow(life, 1.45) * (7.6 + plumeStorm * 9.0);
         vec3 p = vec3(-1.78 - drift + sin(2.8 * life + phase) * life * 0.85,
@@ -501,10 +524,14 @@ function addWreckSmoke(wreck: THREE.Group) {
           0.37 - drift * 0.34 + cos(10.0 * life + phase) * life);
         vec4 mvPosition = modelViewMatrix * vec4(p + position, 1.0);
         gl_Position = projectionMatrix * mvPosition;
-        float size = 0.32 + life * (1.78 + plumeStorm * 0.65) + 0.13 * sin(phase);
+        float distance = -mvPosition.z;
+        float size = (0.32 + life * (1.78 + plumeStorm * 0.65) + 0.13 * sin(phase))
+          * (1.0 + 0.5 * smoothstep(40.0, 150.0, distance));
         gl_PointSize = clamp(size * plumeViewport * projectionMatrix[1][1] / max(0.1, -mvPosition.z), 1.0, 144.0);
         float burst = 0.56 + 0.44 * pow(0.5 + 0.5 * sin(0.42 * plumeSeconds * plumeMotion - age * 0.45), 2.0);
-        opacity = (0.49 - 0.25 * plumeStorm) * burst * smoothstep(0.0, 0.10, life) * (1.0 - smoothstep(0.47, 1.0, life));
+        opacity = (0.53 - 0.25 * plumeStorm) * burst * smoothstep(0.0, 0.10, life)
+          * (1.0 - smoothstep(0.54, 1.0, life))
+          * (1.0 - smoothstep(42.0, 240.0, distance) * (0.60 + 0.38 * plumeStorm));
         #include <fog_vertex>
       }
     `,
@@ -513,13 +540,18 @@ function addWreckSmoke(wreck: THREE.Group) {
       varying float life, opacity;
       uniform sampler2D billow;
       uniform vec3 soot, haze;
+      uniform float plumeStorm;
       void main() {
         float alpha = texture2D(billow, gl_PointCoord).a * opacity;
         if (alpha < 0.014) discard;
         gl_FragColor = vec4(mix(soot, haze, life), alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-        #include <fog_fragment>
+        // Distant smoke stays readable when low terrain is fully lost to haze.
+        #if defined(USE_FOG) && !defined(FOG_EXP2)
+          float hazeMix = smoothstep(fogNear, mix(255.0, fogFar, plumeStorm), vFogDepth);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, hazeMix);
+        #endif
       }
     `,
   });
@@ -527,26 +559,14 @@ function addWreckSmoke(wreck: THREE.Group) {
   const plume = new THREE.Points(geometry, material);
   plume.name = 'Walker 17 smoke plume';
   const viewport = new THREE.Vector4();
-  const conditions = { time: 0, storm: 0, motion: 1 };
-  smokeByWreck.set(wreck, conditions);
+  plume.position.copy(wreck.position);
   plume.onBeforeRender = renderer => {
     material.uniforms.plumeViewport.value = renderer.getCurrentViewport(viewport).w;
-    material.uniforms.plumeSeconds.value = conditions.time % 10_000;
-    material.uniforms.plumeStorm.value = conditions.storm;
-    material.uniforms.plumeMotion.value = conditions.motion;
   };
-  wreck.add(plume);
+  return plume;
 }
 
-export function updateWreckSmoke(wreck: THREE.Group, time: number, storm: number, reduced: boolean) {
-  const smoke = smokeByWreck.get(wreck);
-  if (!smoke) return;
-  smoke.time = time;
-  smoke.storm = storm;
-  smoke.motion = reduced ? 0 : 1;
-}
-
-export function createWreck(model: THREE.Object3D): THREE.Group {
+export function createWreck(model: THREE.Object3D) {
   const wreck = new THREE.Group();
   wreck.name = 'Buried survey walker';
   wreck.position.set(WRECK.x, heightAt(WRECK.x, WRECK.z), WRECK.z);
@@ -564,6 +584,18 @@ export function createWreck(model: THREE.Object3D): THREE.Group {
   pilot(shell);
   fieldPage(shell);
   collapsedGround(wreck);
-  addWreckSmoke(wreck);
-  return wreck;
+  const plume = createWreckSmoke(wreck);
+  const goggles = wreck.getObjectByName('Pilot survey goggles')!;
+  const glint = (goggles.getObjectByName('Pilot goggles glint') as THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>);
+  return {
+    wreck, plume,
+    update(time: number, storm: number, reduced: boolean) {
+      const uniforms = plume.material.uniforms;
+      uniforms.plumeSeconds.value = time % 10_000;
+      uniforms.plumeStorm.value = storm;
+      uniforms.plumeMotion.value = reduced ? 0 : 1;
+      if (wreck.visible && goggles.visible) glint.material.uniforms.intensity.value =
+        reduced ? .34 : .28 + .21 * Math.sin(time * 3.4);
+    },
+  };
 }

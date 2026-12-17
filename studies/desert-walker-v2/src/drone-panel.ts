@@ -3,6 +3,7 @@ import type { SurveySite } from './arrival';
 
 type SurveyAccess = {
   nearby: () => SurveySite | undefined;
+  blocked: () => string;
   start: (site: SurveySite, focus: HTMLElement) => void;
 };
 
@@ -149,6 +150,7 @@ export function createDronePanel(
   }
   window.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || !active || (!remote && canvas.dataset.camera !== 'monitor')) return;
+    if (__GAME__ && document.querySelector('dialog[open]')) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     if (remote) leaveRemote();
@@ -174,7 +176,7 @@ export function createDronePanel(
       const site = surveyButton && active && !remote ? survey?.nearby() : undefined;
       const surveyBlock = !site ? '' : lock || (canvas.dataset.drive !== 'parked' ? 'Park to start the survey.'
         : phase !== 'docked' ? 'Recall the drone to start the survey.'
-          : battery < .22 ? 'Charge the drone to 22% to start the survey.' : '');
+          : battery < .22 ? 'Charge the drone to 22% to start the survey.' : survey?.blocked() || '');
       const state = [phase, preset, level, degrees, scale, expanded, lowBattery, lock].join('/')
         + (__GAME__ && site ? '/' + site + '/' + surveyBlock : '');
       if (lastState === state) return;
@@ -188,7 +190,7 @@ export function createDronePanel(
       if (surveyButton && surveyHint) {
         surveyButton.hidden = !site;
         surveyButton.disabled = !!surveyBlock;
-        surveyButton.textContent = site === 'flowers' ? 'Survey blood blossoms' : 'Survey Walker 17';
+        surveyButton.textContent = site === 'flowers' ? 'Survey blood blossoms' : site === 'worms' ? 'Survey worm bed' : 'Survey Walker 17';
         surveyHint.hidden = !surveyBlock;
         surveyHint.textContent = surveyBlock;
       }

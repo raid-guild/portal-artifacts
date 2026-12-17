@@ -55,7 +55,7 @@ test('surveyor goggles calibrate, persist, and share the working drone and photo
   await expect(walker).toHaveAttribute('data-goggles', 'broken');
   await page.keyboard.press('g');
   await page.locator('#resonance-assist').check();
-  await page.click('#resonance-start');
+  await page.locator('#resonance-strike').focus();
   await tick(725);
   await page.keyboard.press('Space');
   for (let i = 0; i < 2; i++) {
