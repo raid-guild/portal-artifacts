@@ -1,0 +1,262 @@
+#instrument:has(#resonance-unit) {
+  width: min(91vw, 780px);
+  max-height: 94dvh;
+  background: #17110d64;
+  border-color: #9b754a;
+}
+
+#instrument:has(#resonance-unit)::backdrop {
+  background: #20171030;
+  backdrop-filter: blur(4px);
+}
+
+#instrument:has(#resonance-unit[data-focus="true"])::backdrop {
+  background: #0c0a08ed;
+}
+
+#instrument:has(#resonance-unit) #instrument-body {
+  padding: 0;
+}
+
+#resonance-unit {
+  --resonance-brass: #f2b96f;
+  --resonance-cyan: #81eee3;
+  position: relative;
+  isolation: isolate;
+  min-height: min(65dvh, 535px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: #f7dfba;
+  font: 600 .84rem / 1.35 system-ui, sans-serif;
+  background: radial-gradient(ellipse, #34231612 12%, #160f0a8a 120%);
+}
+
+#resonance-unit[data-focus="true"] {
+  background: #0e0b09;
+}
+
+.resonance-glass {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+[data-state="charging"] > .resonance-glass {
+  cursor: crosshair;
+}
+
+.resonance-status, .resonance-controls {
+  pointer-events: none;
+}
+
+.resonance-status {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .85rem 1rem;
+}
+
+.resonance-meter {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: .2rem .65rem;
+  align-items: center;
+  min-width: 0;
+  padding: .48rem .68rem;
+  border: 1px solid #a67f4a70;
+  background: #201710c2;
+}
+
+.resonance-meter label {
+  grid-column: 1 / -1;
+  color: var(--resonance-brass);
+}
+
+#resonance-charge {
+  width: clamp(3rem, 15vw, 7.2rem);
+  height: .72rem;
+  appearance: none;
+}
+
+#resonance-charge::-webkit-meter-bar {
+  border-radius: 0;
+  border: 1px solid #816244;
+  background: #372518;
+}
+
+#resonance-charge::-webkit-meter-optimum-value {
+  background: linear-gradient(90deg, #ad793e, #f6c079 85%, #ffe0a5);
+}
+
+#resonance-charge::-moz-meter-bar {
+  background: #f6c079;
+}
+
+#resonance-charge-text {
+  font: .72rem / 1 ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.resonance-settings {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem .55rem;
+}
+
+.resonance-settings label {
+  display: inline-flex;
+  gap: .3rem;
+  align-items: center;
+  min-height: 2.65rem;
+  padding: 0 .5rem;
+  color: #f7dfba;
+  background: #201710c2;
+  border: 1px solid #a67f4a70;
+  pointer-events: auto;
+}
+
+.resonance-settings input {
+  margin: 0;
+  accent-color: var(--resonance-brass);
+}
+
+#resonance-unit button {
+  pointer-events: auto;
+  min-height: 2.65rem;
+  padding: .35rem .75rem;
+  border-radius: 2px;
+  touch-action: manipulation;
+}
+
+#resonance-focus[aria-pressed="true"] {
+  border-color: var(--resonance-brass);
+  background: #422b1d;
+  color: var(--resonance-brass);
+}
+
+.resonance-controls {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  padding: .55rem 1rem .9rem;
+  text-align: center;
+  background: linear-gradient(transparent, #140f0cc9 66%);
+}
+
+.resonance-verdict {
+  margin: 0 0 .24rem;
+  min-height: 1.4em;
+  color: var(--resonance-brass);
+  font-size: clamp(1rem, 3vw, 1.42rem);
+  text-shadow: 0 2px 8px #0c0806;
+}
+
+.resonance-verdict:is([data-kind="perfect"], [data-kind="discharge"]) {
+  color: var(--resonance-cyan);
+}
+
+.resonance-verdict[data-kind="miss"] {
+  color: #ffc099;
+}
+
+.resonance-help {
+  margin: 0 0 .6rem;
+  text-shadow: 0 1px 5px #0c0806;
+}
+
+#resonance-start, #resonance-strike {
+  min-width: 8.5rem;
+  background: #d9a56b;
+  color: #24180f;
+  border-color: #ffcb87;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+#resonance-start:hover, #resonance-strike:hover {
+  background: #ffcb87;
+}
+
+#resonance-strike kbd {
+  margin-inline-start: .4rem;
+  padding: .15em .3em;
+  border: 1px solid #5c382e8f;
+  border-radius: 2px;
+  font-size: .75em;
+}
+
+#resonance-unit :is(button, input):focus-visible {
+  outline: 2px solid var(--resonance-cyan);
+  outline-offset: 2px;
+}
+
+#resonance-unit [hidden] {
+  display: none;
+}
+
+@media (max-width: 450px) {
+  #resonance-unit {
+    min-height: min(70dvh, 520px);
+  }
+  .resonance-status {
+    padding: .65rem .45rem;
+  }
+  .resonance-controls {
+    padding-inline: .5rem;
+  }
+}
+
+@media (pointer: coarse) {
+  #resonance-strike kbd {
+    display: none;
+  }
+}
+
+.resonance-controls .resonance-target {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  max-width: 100%;
+  margin-block-end: .52rem;
+  color: var(--resonance-brass);
+}
+
+#resonance-target {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.2rem;
+  border: 1px solid #a67f4a;
+  border-radius: 2px;
+  padding: .3rem;
+  background: #241a15;
+  color: #f7dfba;
+  font: inherit;
+  pointer-events: auto;
+}
+
+#resonance-target:focus-visible {
+  outline: 2px solid #81eee3;
+  outline-offset: 2px;
+}
+
+.resonance-toast {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 5.5rem;
+  transform: translateX(-50%);
+  padding: .5rem .8rem;
+  border: 1px solid #a67f4a;
+  background: #241a15f0;
+  color: #f7dfba;
+  font-size: .78rem;
+  pointer-events: none;
+}

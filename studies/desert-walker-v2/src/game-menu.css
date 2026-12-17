@@ -220,6 +220,30 @@ body.game {
   gap: .65rem;
   margin-bottom: 1.15rem;
 }
+.game-settings-fields select {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: .38rem .46rem;
+  border: 1px solid #776450;
+  border-radius: .18rem;
+  color: #f2ddc1;
+  background: #30291f;
+  font: inherit;
+}
+#walker-fps {
+  position: absolute;
+  z-index: 7;
+  top: max(.65rem, env(safe-area-inset-top));
+  left: max(.7rem, env(safe-area-inset-left));
+  padding: .35rem .5rem;
+  background: #25241ded;
+  border: 1px solid #776450;
+  border-radius: .22rem;
+  color: #f2ddc1;
+  font: 600 .74rem/1.2 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
 .game-settings-fields input { accent-color: #ddae80; }
 .game-settings-fields input[type="checkbox"] {
   justify-self: start;

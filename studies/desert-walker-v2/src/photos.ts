@@ -1,0 +1,298 @@
+import { dialTime, type Voyage } from './voyage';
+
+type PhotoCamera = 'drone' | 'scope' | 'goggles';
+const lenses = { drone: 'Drone', scope: 'Periscope', goggles: 'Survey goggles' } as const;
+type Photo = {
+  slot: string;
+  id: string;
+  takenAt: number;
+  hour: number;
+  bearing: number;
+  x: number;
+  z: number;
+  source: PhotoCamera;
+  caption: string;
+  image: Blob;
+};
+type PhotoLocation = { x: number; z: number; name: string; notes: string };
+
+const albums = new WeakMap<Voyage, (back: () => void, mark: (location: PhotoLocation) => boolean) => void>();
+let connection: Promise<IDBDatabase> | undefined;
+
+function database() {
+  return connection ??= new Promise((resolve, reject) => {
+    if (!globalThis.indexedDB) {
+      reject(new Error('Photo storage unavailable'));
+      return;
+    }
+    const request = indexedDB.open('the-long-crossing.photos', 1);
+    request.onupgradeneeded = () => {
+      const store = request.result.createObjectStore('photos', { keyPath: ['slot', 'id'] });
+      store.createIndex('slot', 'slot');
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => { db.close(); connection = undefined; };
+      resolve(db);
+    };
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error('Photo storage is busy'));
+  });
+}
+
+async function transaction<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>) {
+  const db = await database();
+  return new Promise<T>((resolve, reject) => {
+    const tx = db.transaction('photos', mode);
+    const request = run(tx.objectStore('photos'));
+    tx.oncomplete = () => resolve(request.result);
+    tx.onabort = () => reject(tx.error ?? new Error('Photo storage interrupted'));
+  });
+}
+
+export async function deleteAlbum(slot: string) {
+  const db = await database();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('photos', 'readwrite');
+    const request = tx.objectStore('photos').index('slot').openCursor(IDBKeyRange.only(slot));
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return;
+      cursor.delete();
+      cursor.continue();
+    };
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+function node<K extends keyof HTMLElementTagNameMap>(tag: K, id = '', label = '') {
+  const item = document.createElement(tag);
+  if (id) item.id = id;
+  if (label) item.textContent = label;
+  return item;
+}
+
+function button(id: string, label: string) {
+  const item = node('button', id, label);
+  item.type = 'button';
+  return item;
+}
+
+function heading(bearing: number) {
+  return String(Math.round(bearing) % 360).padStart(3, '0') + '°';
+}
+
+function picture(frame: HTMLCanvasElement) {
+  return new Promise<Blob>((resolve, reject) => frame.toBlob(result => {
+    if (result) resolve(result);
+    else reject(new Error('Photo could not be encoded'));
+  }, 'image/jpeg', .91));
+}
+
+function attachImage(image: HTMLImageElement, blob: Blob) {
+  const url = URL.createObjectURL(blob);
+  const revoke = () => URL.revokeObjectURL(url);
+  image.addEventListener('load', revoke, { once: true });
+  image.addEventListener('error', revoke, { once: true });
+  image.src = url;
+}
+
+function download(photo: Photo) {
+  const link = node('a');
+  const url = URL.createObjectURL(photo.image);
+  link.href = url;
+  link.download = 'walker-' + photo.source + '-' + new Date(photo.takenAt).toISOString().replace(/[.:]/g, '-') + '.jpg';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 15_000);
+}
+
+const albumLimit = 36;
+const storageMessage = 'Photo storage is unavailable. Download pictures you want to keep.';
+
+export function createPhotos(ctx: Voyage, slot: string, shoot: (mode: PhotoCamera) => HTMLCanvasElement | undefined) {
+  const photos: Photo[] = [];
+  const stored = new Set<string>();
+  let storageOK = true;
+  let exposing = false;
+  // No image reads at journey startup. Keep a single bounded roll on first use.
+  let loading: Promise<void> | undefined;
+  const load = () => loading ??= transaction<Photo[]>('readonly', store => store.index('slot').getAll(slot, albumLimit))
+    .then(records => {
+      photos.push(...records.sort((a, b) => a.takenAt - b.takenAt));
+      for (const photo of records) stored.add(photo.id);
+    })
+    .catch(() => { storageOK = false; });
+
+  function save(photo: Photo) {
+    if (!storageOK) return Promise.resolve();
+    return transaction('readwrite', store => store.put(photo)).then(() => {
+      stored.add(photo.id);
+    }, () => { storageOK = false; });
+  }
+
+  function shutter(mode: PhotoCamera, target: Element | null) {
+    if (!target) return;
+    const trigger = button(mode + '-photo', 'Photo');
+    trigger.className = 'photo-shutter';
+    trigger.title = 'Take a photo through the ' + lenses[mode].toLowerCase();
+    trigger.setAttribute('aria-label', trigger.title);
+    const status = node('span', mode + '-photo-status');
+    status.className = 'photo-feedback';
+    status.setAttribute('role', 'status');
+    target.append(trigger, status);
+    let idle: ReturnType<typeof setTimeout> | undefined;
+    const report = (message: string) => {
+      status.textContent = message;
+      clearTimeout(idle);
+      idle = setTimeout(() => { status.textContent = ''; }, 4000);
+    };
+    trigger.onclick = async () => {
+      if (exposing) return;
+      exposing = true;
+      trigger.setAttribute('aria-busy', 'true');
+      try {
+        await load();
+        if (photos.length >= albumLimit) {
+          report('36 photos saved. Delete a photo on the clipboard to make room.');
+          return;
+        }
+        const frame = shoot(mode);
+        if (!frame) {
+          report(mode === 'drone' ? 'Launch the drone to take a photo.' :
+            mode === 'scope' ? 'Lower the scope to take a photo.' : 'Wear the goggles on foot to take a photo.');
+          return;
+        }
+        const { x, z } = (mode === 'goggles' ? ctx.waypointPosition?.() : undefined) ?? ctx.pose;
+        const reading = mode === 'drone' ? ctx.canvas.dataset.droneHeading :
+          mode === 'scope' ? ctx.canvas.dataset.scopeBearing : ctx.canvas.dataset.gogglesBearing;
+        const bearing = Number(reading) || 0;
+        const takenAt = Date.now();
+        const hour = ctx.hour;
+        const image = await picture(frame);
+        const id = crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(3))).join('-');
+        const photo: Photo = { slot, id, takenAt, hour, x, z, bearing, image, source: mode, caption: '' };
+        photos.push(photo);
+        await save(photo);
+        report(storageOK ? 'Photo saved to clipboard' : storageMessage);
+      } catch {
+        report('Photo could not be taken. Try again.');
+      } finally {
+        exposing = false;
+        trigger.removeAttribute('aria-busy');
+      }
+    };
+  }
+
+  shutter('drone', document.querySelector('#drone-panel .drone-command'));
+  shutter('scope', document.querySelector('#pilot-periscope .scope-controls'));
+  shutter('goggles', document.querySelector('#goggles-controls'));
+
+  albums.set(ctx, (back, mark) => {
+    const page = node('section', 'field-photos');
+    const feedback = node('p', 'photo-album-status', 'Opening photographs…');
+    feedback.setAttribute('role', 'status');
+    const actions = node('div', 'photo-album-actions');
+    const previous = button('photo-previous', 'Previous');
+    const next = button('photo-next', 'Next');
+    const count = node('span', 'photo-count');
+    const returnToChart = button('photo-back', 'Back to clipboard');
+    returnToChart.onclick = back;
+    actions.append(returnToChart, previous, count, next);
+    const figure = node('figure', 'photo-frame');
+    const details = node('div', 'photo-details');
+    const caption = node('textarea', 'photo-caption');
+    caption.rows = 2;
+    caption.maxLength = 240;
+    const label = node('label', '', 'Caption');
+    label.htmlFor = caption.id;
+    const commands = node('div', 'photo-commands');
+    const exportPhoto = button('photo-download', 'Download');
+    const pin = button('photo-mark', 'Mark on chart');
+    const remove = button('photo-delete', 'Delete');
+    commands.append(exportPhoto, pin, remove);
+    details.append(label, caption, commands);
+    const local = node('p', 'photo-storage-note', 'Photos stay in this browser. Download them separately when moving a journey to another device.');
+    page.append(actions, figure, details, feedback, local);
+    let index = -1;
+    let selected: Photo | undefined;
+    let confirming = false;
+    let deleting = false;
+
+    function selectPhoto(nextIndex: number) {
+      index = nextIndex;
+      selected = photos[index];
+      figure.replaceChildren();
+      figure.hidden = details.hidden = !selected;
+      previous.disabled = index <= 0;
+      next.disabled = index >= photos.length - 1;
+      count.textContent = selected ? `${index + 1} / ${photos.length}` : '';
+      confirming = false;
+      remove.textContent = 'Delete';
+      feedback.textContent = storageOK ? selected ? '' : 'No photos yet. Use Photo on the drone or periscope.' : storageMessage;
+      if (!selected) return;
+      const image = node('img');
+      image.alt = selected.caption || 'Walker or desert seen through the ' + lenses[selected.source].toLowerCase();
+      const north = Math.round(-selected.x * 1.5);
+      const east = Math.round(-selected.z * 1.5);
+      const position = `${north < 0 ? 'S' : 'N'} ${Math.abs(north)} m · ${east < 0 ? 'W' : 'E'} ${Math.abs(east)} m`;
+      const source = lenses[selected.source];
+      const metadata = node('figcaption', '', `${source} · ${dialTime(selected.hour)} · BRG ${heading(selected.bearing)} · ${position}`);
+      attachImage(image, selected.image);
+      figure.append(image, metadata);
+      caption.value = selected.caption;
+      pin.disabled = !!ctx.fieldLog?.pins?.some(p => p.x === selected!.x && p.z === selected!.z);
+      pin.textContent = pin.disabled ? 'On chart' : 'Mark on chart';
+    }
+
+    previous.onclick = () => selectPhoto(index - 1);
+    next.onclick = () => selectPhoto(index + 1);
+    caption.oninput = () => {
+      if (!selected) return;
+      selected.caption = caption.value;
+      void save(selected).then(() => {
+        if (!storageOK) feedback.textContent = storageMessage;
+      });
+    };
+    exportPhoto.onclick = () => { if (selected) download(selected); };
+    pin.onclick = () => {
+      if (!selected) return;
+      const location = { x: selected.x, z: selected.z, name: 'Photo ' + dialTime(selected.hour), notes: selected.caption };
+      pin.disabled = mark(location);
+      if (pin.disabled) pin.textContent = 'On chart';
+      feedback.textContent = pin.disabled ? 'Photo location marked on the chart.' : 'The chart has no open waypoint slots.';
+    };
+    remove.onclick = async () => {
+      if (!selected || deleting) return;
+      if (!confirming) {
+        confirming = true;
+        remove.textContent = 'Confirm delete';
+        feedback.textContent = 'Press Confirm delete to remove this photo.';
+        return;
+      }
+      deleting = true;
+      const photo = selected;
+      try {
+        if (stored.has(photo.id)) await transaction('readwrite', store => store.delete([slot, photo.id]));
+        stored.delete(photo.id);
+        photos.splice(photos.indexOf(photo), 1);
+        selectPhoto(Math.min(index, photos.length - 1));
+      } catch {
+        feedback.textContent = 'Photo could not be removed. Try again.';
+      } finally {
+        deleting = false;
+      }
+    };
+
+    figure.hidden = details.hidden = true;
+    previous.disabled = next.disabled = true;
+    ctx.panel('Photos', page);
+    void load().then(() => selectPhoto(photos.length - 1));
+  });
+}
+
+export function openPhotoAlbum(ctx: Voyage, back: () => void, mark: (location: PhotoLocation) => boolean) {
+  albums.get(ctx)?.(back, mark);
+}

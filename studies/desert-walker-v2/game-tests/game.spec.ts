@@ -42,11 +42,11 @@ test('portable slots preserve existing journeys and reject malformed imports', a
   await expect(page.locator('#game-title')).toContainText('Night Watch');
 });
 
-test('a moving crossing pauses, saves and resumes parked in the saved storm',async ({page})=>{
+test('a moving crossing pauses, saves and resumes parked in a developer-set storm',async ({page})=>{
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.setViewportSize({width:850,height:650});
-  await page.goto(url);
+  await page.goto(url + '?dev=1');
   await page.click('#new-journey');
   await page.fill('#journey-name','Long test');
   await page.click('#start-journey');

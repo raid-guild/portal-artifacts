@@ -1,3 +1,9 @@
+import { createGoggles } from './goggles';
+import { createAdvisory } from './advisory';
+import { createMaintenance } from './maintenance';
+import { tickCondition, devControls } from './condition';
+import { createSpecimens } from './specimens';
+import { createResonance } from './resonance';
 import { surveyGuidance } from './discovery';
 import * as THREE from 'three';
 import { clockPanel, dialTime, type Action, type Voyage } from './voyage';
@@ -5,8 +11,15 @@ import { makeCab } from './instruments';
 import type { Journey } from './saves';
 
 type Deck = ReturnType<typeof import('./deck-controls').setupDeck>;
-type Base = Pick<Voyage, 'model'|'camera'|'scene'|'canvas'|'render'|'fieldLog'|'waypointPosition'>;
-export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:PointerEvent)=>Action | undefined) {
+type Base = Pick<Voyage, 'model'|'camera'|'scene'|'canvas'|'render'|'fieldLog'|'waypointPosition'|'pilotScope'>;
+type FieldSystems = {
+  near(): 'wreck' | 'flowers' | undefined;
+  charge(): void;
+  toggleDrone(): void;
+  onWorms(): boolean;
+  refreshEquipment(): void;
+};
+export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:PointerEvent)=>Action | undefined, field?: FieldSystems) {
   const { canvas, camera } = base;
   const get = (id:string) => document.getElementById(id)!;
   document.body.classList.add('voyage');
@@ -34,6 +47,15 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     storm:0, headlights:0, dt:0, time:0, drive:'parked', throttle:.29, grade:0, phase:0,
     sound:false, reduced:false, pose:{x:0,z:0,yaw:0} };
   const cab = makeCab(ctx);
+  const specimens = __GAME__ && field ? createSpecimens(ctx, field.near) : undefined;
+  const resonance = __GAME__ && field ? createResonance(ctx, field.charge) : undefined;
+  const openRepairs = () => resonance?.open(undefined, canvas.dataset.camera !== 'cockpit');
+  const goggles = __GAME__ && field ? createGoggles(ctx, {
+    toggleDrone: field.toggleDrone,
+    openResonance: (target) => resonance?.open(target, canvas.dataset.camera !== 'cockpit'),
+  }) : undefined;
+  const advise = __GAME__ && field ? createAdvisory(ctx,openRepairs) : undefined;
+  const maintenance = __GAME__ && field ? createMaintenance(ctx, target => resonance?.open(target, true)) : undefined;
   const clock:Action = {label:'Clock & weather',run:ctx.clock};
   const sighting = __GAME__ ? document.createElement('button') : null;
   if (sighting) {
@@ -75,7 +97,8 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
       drive.disabled = sourceDrive.disabled;
       throttle.disabled = sourceThrottle.disabled;
       const label = sourceDrive.textContent;
-      const note = sourceStatus.textContent || 'Parked';
+      const note = __GAME__ && canvas.dataset.faults?.includes('throttle')
+        ? 'Limited to 25% · Repair with Resonance' : sourceStatus.textContent || 'Parked';
       const value = sourceThrottle.value;
       if (drive.textContent !== label) drive.textContent = label;
       if (status.textContent !== note) status.textContent = note;
@@ -103,6 +126,11 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
   function inspect() {
     const seated=canvas.dataset.camera==='cockpit';
     const actions = seated ? [...cab.actions()] : deck.isActive() ? [...deck.actions()] : [];
+    if (__GAME__ && seated && base.pilotScope) actions.push(base.pilotScope());
+    if (__GAME__ && seated && resonance) actions.push(...resonance.actions());
+    if (__GAME__ && !seated && specimens) actions.push(...specimens.actions());
+    if (__GAME__ && goggles) actions.push(...goggles.actions());
+    if (__GAME__ && maintenance) actions.push(...maintenance.actions());
     if (deck.nearPilot()) actions.push(...cab.actions().filter(action =>
       action.label === 'Clock' || action.label === 'Radio' || (__GAME__ && action.label === 'Gyrocompass')));
     if (__GAME__ && !seated) actions.push(cab.actions()[3]);
@@ -173,6 +201,7 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
   };
   get('hide-strip').onclick=toggleStrip;
   window.addEventListener('keydown',e=>{
+    if (__GAME__ && canvas.dataset.droneRemote === 'true') return;
     if(dialog.open) {
       if(e.key==='Escape'){ e.preventDefault();close(); }
       e.stopImmediatePropagation();
@@ -180,6 +209,10 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     }
     if(e.ctrlKey||e.metaKey||e.altKey||e.repeat||e.target instanceof HTMLInputElement)return;
     switch(e.key.toLowerCase()){
+      case 'r':
+        if (!__GAME__ || !resonance || canvas.dataset.camera !== 'cockpit' || canvas.dataset.periscope === 'active') return;
+        resonance.open();
+        break;
       case 'i':inspect();break;
       case 'h':toggleStrip();break;
       case 't':ctx.clock();break;
@@ -190,11 +223,12 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
   },true);
   const ray = new THREE.Raycaster(), cursor = new THREE.Vector2();
   function hit(event:PointerEvent) {
+    if (__GAME__ && (canvas.dataset.droneRemote === 'true' || canvas.dataset.periscope === 'deploying' || canvas.dataset.periscope === 'active')) return;
     const r = canvas.getBoundingClientRect();
     cursor.set((event.clientX-r.left)/r.width*2-1,1-(event.clientY-r.top)/r.height*2);
     camera.updateMatrixWorld();ray.setFromCamera(cursor,camera);
-    if (deck.isActive()) return deck.hit(ray) ?? (deck.nearPilot() ? cab.hit(ray) : undefined);
-    if(canvas.dataset.camera==='cockpit')return systemHit(event) ?? cab.hit(ray);
+    if (deck.isActive()) return maintenance?.hit(ray) ?? goggles?.hit(ray) ?? specimens?.hit(ray) ?? deck.hit(ray) ?? (deck.nearPilot() ? cab.hit(ray) : undefined);
+    if(canvas.dataset.camera==='cockpit')return resonance?.hit(ray) ?? systemHit(event) ?? cab.hit(ray);
   }
   function hideTag(){
     tag.hidden=true;canvas.classList.remove('interactive','over-dial');
@@ -221,10 +255,20 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     const dt=Math.max(0,(now-previous)/1000);
     previous=now;
     ctx.dt=dt;ctx.time+=dt;
+    if (__GAME__ && ctx.fieldLog && !document.hidden) {
+      ctx.fieldLog.journeySeconds = (ctx.fieldLog.journeySeconds ?? 0) + dt;
+    }
     if (sighting && !sighting.hidden && ctx.fieldLog?.approachShown) sighting.hidden = true;
     ctx.drive=drive; ctx.throttle=Number(canvas.dataset.throttle);ctx.pose=pose;
     ctx.grade=Number(canvas.dataset.grade)||0;ctx.phase=Number(canvas.dataset.phase)||0;
     ctx.sound=canvas.dataset.sound==='on';ctx.reduced=reduced;
+    if (__GAME__ && field) {
+      if (!devControls()) ctx.flow = true;
+      const worms = field.onWorms();
+      if (canvas.dataset.onWorms !== String(worms)) canvas.dataset.onWorms = String(worms);
+      tickCondition(ctx, canvas.dataset.stable === 'true', worms);
+      field.refreshEquipment();
+    }
     if(ctx.flow) ctx.hour=(ctx.hour+dt/300)%24;
     const h=dialTime(ctx.hour);
     if(time.textContent!==h)time.textContent=h;
@@ -232,6 +276,7 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     canvas.dataset.storm=String(ctx.storm);
     canvas.dataset.headlights=String(ctx.headlights);
     cab.update();deck.updateLife(ctx);
+    if (__GAME__) { maintenance?.update(); specimens?.update(); resonance?.update(); goggles?.update(); advise?.(canvas.dataset.maintenanceFaults ? maintenance?.actions()[0] : undefined); }
     const changed=Math.abs(ctx.hour-shadowTime)>.01;
     if(changed)shadowTime=ctx.hour;
     return changed;
@@ -241,6 +286,8 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     ...controls,
     ...(__GAME__ ? {
       showThrottle,
+      recoverGoggles() { goggles?.recover(); },
+      stopResonance() { resonance?.stop(); },
       notifyWreck() {
         if (!sighting || ctx.fieldLog?.approachShown) return;
         sighting.hidden = false;
@@ -260,7 +307,9 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
       },
     } : {}),
   } as typeof controls & {
+    stopResonance(): void;
     showThrottle(): void;
+    recoverGoggles(): void;
     notifyWreck(): void;
     refreshDrive(): void;
     captureInstruments(): Pick<Journey, 'radio' | 'route'>;

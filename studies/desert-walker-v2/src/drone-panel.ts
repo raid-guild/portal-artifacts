@@ -23,6 +23,19 @@ export function createDronePanel(
   const presets = panel.querySelectorAll<HTMLButtonElement>('[data-drone-view]');
   const trim = panel.querySelectorAll<HTMLButtonElement>('[data-drone-pan], [data-drone-zoom]');
   const rear = document.querySelectorAll<HTMLButtonElement>('#rear-color, #rear-night');
+  const exitRemote = __GAME__ ? document.createElement('button') : undefined;
+  if (exitRemote) {
+    exitRemote.type = 'button';
+    exitRemote.id = 'close-drone-remote';
+    exitRemote.textContent = 'Leave drone view';
+    exitRemote.hidden = true;
+    expand.after(exitRemote);
+    exitRemote.onclick = () => leaveRemote();
+  }
+  const locked = () => __GAME__ ? canvas.dataset.droneLock ?? '' : '';
+  const canRemote = () => __GAME__ &&
+    (['deck', 'outside', 'cockpit'].includes(canvas.dataset.camera ?? '')) &&
+    !['active', 'deploying'].includes(canvas.dataset.periscope ?? '');
   const surveyButton = __GAME__ && survey ? document.createElement('button') : undefined;
   const surveyHint = surveyButton ? document.createElement('span') : undefined;
   if (surveyButton && surveyHint) {
@@ -37,23 +50,31 @@ export function createDronePanel(
     surveyButton.onclick = () => {
       const site = survey?.nearby();
       const { phase, battery } = drone.snapshot;
-      if (active && site && canvas.dataset.drive === 'parked' && phase === 'docked' && battery >= .22) {
+      if (active && !locked() && site && canvas.dataset.drive === 'parked' && phase === 'docked' && battery >= .22) {
         survey?.start(site, surveyButton);
       }
     };
   }
   let active = false;
+  let remote = false;
   let rearMode = rear[0];
   let lastState = '';
 
-  function open() {
-    if (active || canvas.dataset.camera !== 'monitor') return;
+  function open(fromGoggles = false) {
+    if (active || (fromGoggles ? !canRemote() : canvas.dataset.camera !== 'monitor')) return;
     active = true;
+    remote = fromGoggles;
     lastState = '';
     panel.hidden = false;
-    tab.setAttribute('aria-pressed', 'true');
-    rearMode = Array.from(rear).find(button => button.getAttribute('aria-pressed') === 'true') ?? rearMode;
-    for (const button of rear) button.setAttribute('aria-pressed', 'false');
+    if (remote) {
+      canvas.dataset.droneRemote = 'true';
+      panel.dataset.remote = 'true';
+      exitRemote!.hidden = false;
+    } else {
+      tab.setAttribute('aria-pressed', 'true');
+      rearMode = Array.from(rear).find(button => button.getAttribute('aria-pressed') === 'true') ?? rearMode;
+      for (const button of rear) button.setAttribute('aria-pressed', 'false');
+    }
     render();
   }
 
@@ -61,8 +82,15 @@ export function createDronePanel(
     if (!active) return;
     active = false;
     panel.hidden = true;
-    tab.setAttribute('aria-pressed', 'false');
-    for (const button of rear) button.setAttribute('aria-pressed', String(button === rearMode));
+    if (remote) {
+      remote = false;
+      delete canvas.dataset.droneRemote;
+      delete panel.dataset.remote;
+      exitRemote!.hidden = true;
+    } else {
+      tab.setAttribute('aria-pressed', 'false');
+      for (const button of rear) button.setAttribute('aria-pressed', String(button === rearMode));
+    }
     drone.setExpanded(false);
     drone.recall();
     document.body.classList.remove('drone-expanded');
@@ -80,18 +108,38 @@ export function createDronePanel(
     render();
   }
 
+  function leaveRemote() {
+    control(close);
+    document.querySelector<HTMLButtonElement>('#goggles-drone')?.focus({ preventScroll: true });
+  }
+
+  function toggleRemote() {
+    if (remote) {
+      leaveRemote();
+      return;
+    }
+    const { battery, phase } = drone.snapshot;
+    if (active || !canRemote() || locked() || battery < .22 || phase === 'returning') return;
+    drone.launch();
+    drone.setExpanded(true);
+    open(true);
+    exitRemote?.focus({ preventScroll: true });
+  }
+
   tab.hidden = false;
   tab.onclick = () => active ? control(close) : open();
   for (const button of rear) button.addEventListener('click', () => {
     rearMode = button;
     if (active) control(close);
   });
-  launch.onclick = () => control(() => drone.launch());
+  launch.onclick = () => { if (!locked()) control(() => drone.launch()); };
   recall.onclick = () => control(() => drone.recall());
-  expand.onclick = () => control(() => drone.setExpanded(!drone.expanded));
+  expand.onclick = () => { if (!remote) control(() => drone.setExpanded(!drone.expanded)); };
   controls.onclick = () => showExpandedControls(controls.getAttribute('aria-expanded') !== 'true');
   for (const button of presets) {
-    button.onclick = () => control(() => drone.launch(button.dataset.droneView as DronePreset));
+    button.onclick = () => {
+      if (!locked()) control(() => drone.launch(button.dataset.droneView as DronePreset));
+    };
   }
   for (const button of trim) {
     button.onclick = () => control(() => {
@@ -100,10 +148,11 @@ export function createDronePanel(
     });
   }
   window.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || !active || canvas.dataset.camera !== 'monitor') return;
+    if (event.key !== 'Escape' || !active || (!remote && canvas.dataset.camera !== 'monitor')) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    if (drone.expanded) control(() => drone.setExpanded(false));
+    if (remote) leaveRemote();
+    else if (drone.expanded) control(() => drone.setExpanded(false));
     else {
       control(close);
       tab.focus();
@@ -114,15 +163,19 @@ export function createDronePanel(
   return {
     open, close,
     get active() { return active; },
+    toggleRemote,
+    get remote() { return remote; },
     update() {
-      if (active && canvas.dataset.camera !== 'monitor') close();
+      const lock = locked();
+      if (active && (remote ? !canRemote() || lock || drone.snapshot.phase === 'docked'
+        : canvas.dataset.camera !== 'monitor')) close();
       const { phase, preset, battery, heading: degrees, zoom: scale, expanded, lowBattery } = drone.snapshot;
       const level = Math.round(battery * 100);
-      const site = surveyButton && active ? survey?.nearby() : undefined;
-      const surveyBlock = !site ? '' : canvas.dataset.drive !== 'parked' ? 'Park to start the survey.'
+      const site = surveyButton && active && !remote ? survey?.nearby() : undefined;
+      const surveyBlock = !site ? '' : lock || (canvas.dataset.drive !== 'parked' ? 'Park to start the survey.'
         : phase !== 'docked' ? 'Recall the drone to start the survey.'
-          : battery < .22 ? 'Charge the drone to 22% to start the survey.' : '';
-      const state = [phase, preset, level, degrees, scale, expanded, lowBattery].join('/')
+          : battery < .22 ? 'Charge the drone to 22% to start the survey.' : '');
+      const state = [phase, preset, level, degrees, scale, expanded, lowBattery, lock].join('/')
         + (__GAME__ && site ? '/' + site + '/' + surveyBlock : '');
       if (lastState === state) return;
       lastState = state;
@@ -142,19 +195,19 @@ export function createDronePanel(
       document.body.classList.toggle('drone-expanded', expanded);
       controls.hidden = !expanded;
       if (!expanded && controls.getAttribute('aria-expanded') === 'true') showExpandedControls(false);
-      const label = phase === 'docked' && level < 100
-        ? 'Charging' : phase === 'returning' && lowBattery ? 'Low battery · Returning' : labels[phase];
+      const label = lock || (phase === 'docked' && level < 100
+        ? 'Charging' : phase === 'returning' && lowBattery ? 'Low battery · Returning' : labels[phase]);
       if (status.textContent !== label) status.textContent = label;
       charge.value = level;
       percent.textContent = level + '%';
       heading.textContent = String(degrees).padStart(3, '0') + '°';
       zoom.textContent = Number(scale.toFixed(2)) + '×';
-      launch.disabled = phase !== 'docked' || battery < .22;
+      launch.disabled = !!lock || phase !== 'docked' || battery < .22;
       recall.disabled = phase === 'docked' || phase === 'returning';
       expand.disabled = phase === 'docked';
       expand.textContent = expanded ? 'Return to monitor' : 'Full screen';
       for (const button of presets) {
-        button.disabled = phase === 'returning' || (phase === 'docked' && battery < .22);
+        button.disabled = !!lock || phase === 'returning' || (phase === 'docked' && battery < .22);
         button.setAttribute('aria-pressed', String(button.dataset.droneView === preset));
       }
       for (const button of trim) button.disabled = phase !== 'survey';

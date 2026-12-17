@@ -2,6 +2,34 @@
 
 [Play The Long Crossing](https://artifacts.raidguild.org/the-long-crossing/) in a standalone browser tab. Journey saves belong to the current browser and origin. Use Saved Journeys to export or import a crossing between the offline and hosted editions.
 
+### 7.5.1–7.5.2 · Weather and field repairs
+
+The first front begins seven journey minutes into a crossing. Wind builds for 30 seconds, peaks for 50 seconds, then fades for 30. Fronts repeat every eight to ten journey minutes. Cruise speeds up the approach. At the peak the drone comes home and accelerated travel ends. Park **and stabilize** to keep machinery safe. Once the pilot leaves the cabin, stabilization offers no protection from exposure. A storm can damage one working system per pass. Interference respects the receiver volume and mute.
+
+The campaign clock always runs while playing. Use T for time, wind and lights. Append `?dev=1` to the game URL to adjust time and wind manually. Menu pauses and hidden tabs suspend progress.
+
+| Problem | What to do |
+| --- | --- |
+| Throttle limited to 25% | Open the engine cover at the back and inspect the governor. |
+| Jammed periscope | Slide the forward floor grate open and inspect the damaged chip. |
+| Grounded drone after the storm | Slide the aft grate open and inspect the wiring harness. |
+| Red haze and reduced walking pace | Get aboard and select Pilot health in Resonance. |
+| Broken goggles | Retrieve the pilot’s page at Walker 17, then calibrate the goggles aboard. |
+
+Click an exposed fault or use **R** in the cockpit. Choose the damaged circuit, engage and strike when the sweep crosses the cyan mark. A complete charge repairs one system. Cancel to leave its state unchanged. Press **G** to wear or store calibrated goggles. Their repair shortcuts select individual faults. The goggles also link to the drone and take photos while standing or outside. Look in the forward red crate for stored goggles.
+
+Full throttle causes a fault after three real minutes of continuous use. Above 90% the drive also wears at a slower rate. Cruise below full throttle cools it. Running at 100% in cruise counts as full throttle. Exposure builds in about ten seconds outside in a peak storm or three seconds on the black worm bed. The bed is an early environmental hazard. The eight clamps currently accept glass and a blossom. New specimens and harvesting come in later chapters.
+
+From Saved Journeys import one of the short playtest files. Walker-752-Repairs has all three mechanical faults, Walker-752-Storm starts close to the first peak, Walker-752-Wear approaches overload and Walker-752-Worms opens beside the black sand. The existing Walker-17-Approach save starts at the wreck before the log and glasses are recovered.
+
+### 7.5 field trial
+
+Import Walker-17-Beyond-the-Ridge.json in Saved Journeys, then walk forward for the first flyby. Read the page at the wreck and select the white ridge on the clipboard (J). Take a specimen on foot or from the rear drone controls while parked. Inspect the cabin cabinet to see what came home. Walker-75-Field-Trial.json starts the next leg with the glass aboard.
+
+Use P for the periscope or expand the drone feed to photograph anything along the way. Open Photos on the clipboard to caption, download, pin or delete a shot. The image and caption stay in this browser for this journey. Exported JSON carries personal pins and collected specimens. Each journey holds 36 photos, up to 1920 pixels on the long side. Download photographs separately before moving or deleting a journey.
+
+Use the dash socket or R to play Resonance. Tap or press Space as the pulses align. A completed charge gives up to 60 seconds of 4× travel. Start walking to use a parked charge. Steering, parking, severe weather and approaching a discovery cancel it. The new drive, cabinet and album share the standalone game bundle so the offline HTML still works with one script. Revisit packaging before adding the larger basin described in [the development plan](docs/development-plan.md).
+
 ### Publish the web build
 
 Run these commands from this study with Node 22.12+ and the original Walker assets present in the repository.
@@ -16,6 +44,12 @@ cp -R dist-game/{index.html,assets,artifact-social-v1.jpg,THREE_LICENSE.txt} ../
 
 Commit the web directory with the editable study. Omit the standalone file and remove obsolete hashed assets from the published directory when updating it. The share image is a 1200 × 630 browser capture of the title screen. The hosted route allows HTTPS audio streams for the Live receiver. Custom stations receive direct browser requests when played.
 
+## Phase 7.4 · Pilot optics and graphics
+
+From the pilot seat, pull the **SCOPE** handle above the windshield or press **P**. Drag or use the arrow keys to scan all around the Walker. The scale reads your viewing bearing. Ground range estimates the distance to sand under the crosshair and leaves the reading blank above the horizon. Use the wheel or **+ / −** for 1× to 4× magnification. **Forward** aligns the sight with the bow. **Stow**, **P** or **Escape** returns to the windshield. Steering with **A / D**, walking and parking with **W / S**, and throttle with **Q / E** remain available through the instrument.
+
+Choose **Settings** on the title or pause menu. **Auto** adjusts rendering resolution during sustained movement. Try **Low** on older machines to reduce resolution, shadows and airborne dust. **Medium** and **High** use fixed quality limits. The optional FPS counter measures rendered frames while moving and reads **Idle** while parked. Compare presets while walking the same stretch of desert. These preferences stay in this browser across journeys.
+
 ## Phase 7.3 · The missing survey party
 
 Click the paper chart on the right side of the console, choose **Survey clipboard** in Inspect or press **J**. The clipboard keeps your route, bearings, field notes and the last page you recover. Each journey has its own record. Earlier v1 saves open with an empty field log.
@@ -24,7 +58,7 @@ At a place you want to revisit, open the clipboard and choose **Mark here**. You
 
 The brass gyro beside the port switchboard reads your heading. Click its face to enlarge it, or use Inspect near the wheel. Read the rotating card against the fixed red index. North is 000° and east is 090°. On the paper chart, north points right and east points down. On the clipboard, use **Track on gyro** to select the contact, Sirocco Oasis or Off. Steer until the turquoise diamond sits under the red index. The contact starts at the estimated position and updates to Walker 17 on sighting. Each journey remembers your selection.
 
-Walker 17 lies in a hollow beyond the ridge. Starting from departure, track the contact at about 024° and follow the gyro for roughly ten minutes at starting throttle. A straight crossing toward Sirocco will miss the wreck. On first close approach the Walker parks and an 18-second drone flight reveals the broken hull and its pilot. Reduced motion uses a shorter still view. Choose **Skip** or press **Escape** to return immediately. The journey remembers the visit.
+Walker 17 lies in a hollow beyond the ridge. Starting from departure, track the contact at about 024° and follow the gyro for roughly ten minutes at starting throttle. A straight crossing toward Sirocco will miss the wreck. On first approach the Walker parks about 24 metres from the center of the wreck and an 18-second drone flight reveals the broken hull and its pilot. Reduced motion uses a shorter still view. Choose **Skip** or press **Escape** to return immediately. The journey remembers the visit. Start walking again and steer to either side. If you leave the wheel alone on a collision course, the Walker steers clear of the hull.
 
 Engage the stabilizers, stand up and walk down the aisle. Press the amber **Open / Close** button to the left of the side hatch and descend the stairs. Approach the exposed cab on foot to read the pilot’s page. It stays in the clipboard after you leave.
 
@@ -32,7 +66,9 @@ For a short playtest, open **Saved Journeys** and import `game-tests/fixtures/Wa
 
 The rear monitor’s **Drone** tab offers **Survey** near either site. Park and dock the drone to start a pass. You can repeat a survey, skip it and return to the monitor. The first approach to Walker 17 still runs automatically.
 
-The blood blossoms form a low carpet in the shelter of the next ridge toward Sirocco. The flowers have no chart icon until you mark them, and the Walker does not stop automatically. To inspect the flowers quickly, import `game-tests/fixtures/Walker-In-the-Lee.json`, descend the stairs and turn away from the hull.
+The blood blossoms form a low carpet in the shelter of the next ridge toward Sirocco. Several more beds grow in other hollows. Their positions stay fixed across reloads. Head directly toward a bed to park for the first flower survey. A passing glimpse leaves the controls alone. After the first survey, you can drive through later beds without another stop. Mark any of them on the clipboard to find it again. To inspect the flowers quickly, import `game-tests/fixtures/Walker-In-the-Lee.json`, descend the stairs and turn away from the hull.
+
+For short approaches, import `game-tests/fixtures/Walker-First-Bloom.json` or `game-tests/fixtures/Walker-Sirocco.json` and start walking. The first arrival at Sirocco parks the Walker for a flight over the lake. Skip any automatic survey with **Escape** or **Skip scene**. Reduced motion gives you a still view.
 
 ## Phases 7.1 and 7.2 · The Long Crossing
 
@@ -124,7 +160,7 @@ After an intentional visual change, update the snapshots with `npm run baseline:
 
 ## Rendering budgets
 
-The game build reserves 36 KB of JavaScript for the game shell and another 30 KB for the clipboard, wreck, hatch control, waypoint gyro, arrival scene and blood blossoms above the 760 KB study budget. The game scales the shared hull emblem to 768 pixels to offset new textures. The gyro uses the existing dial atlas.
+The game build reserves 36 KB of JavaScript for the game shell and another 30 KB for the clipboard, wreck, hatch control, waypoint gyro, arrival scene and blood blossoms. Pilot optics and graphics settings have 16 KB above those allowances, and fieldwork plus Resonance have another 56 KB. Equipment, weather and repairs reserve 30 KB for a total game cap of 928 KB. The study retains its 760 KB budget. The game scales the shared hull emblem to 768 pixels to offset new textures. The gyro uses the existing dial atlas.
 
 The static study measures peak work across five camera presets plus a standing deck frame at 1100 × 750. Separate samples cover the Walker in motion and the view from underneath it. Porthole, side access, rear monitor and mobile checks cover appearance and interaction. Phase 2 raises the complexity caps for the additional model detail. The triangle cap accounts for the crew deck. The size cap measures the original GLB response.
 

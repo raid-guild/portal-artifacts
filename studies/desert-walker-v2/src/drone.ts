@@ -149,6 +149,12 @@ export function addDrone(model: Object3D, groundHeight: (x: number, z: number) =
     craft.rotation.y += correction * (1 - Math.exp(-seconds * 7));
     spin(now / 1000, 1);
     camera.position.copy(world);
+    if (__GAME__ && expanded && flight && position.distanceToSquared(dock) < 4) {
+      // Hold the lens out over the side until the craft clears its charging shoe.
+      const lift = MathUtils.smoothstep(position.distanceTo(dock), .05, 2);
+      camera.position.y += .24 * (1-lift);
+      worldAim.lerp(aim.set(world.x, world.y + .15, world.z - 4), 1-lift);
+    }
     camera.lookAt(worldAim);
     camera.aspect = expanded ? ratio : 320 / 176;
     camera.fov = preset === 'periscope' ? 49 : preset === 'leg' ? 36 : 40;

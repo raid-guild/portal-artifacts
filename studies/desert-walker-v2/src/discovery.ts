@@ -1,3 +1,6 @@
+import type { Condition } from './condition';
+
+export const WHITE_RIDGE = { x: -169, z: -55 };
 export const WRECK = { x: -128, z: -60 };
 export const wreckVehicleClearance = 9.5;
 export const surveyGuidance = 'Move closer and stay aboard. The Walker will park and launch the survey drone.';
@@ -8,7 +11,7 @@ export const MAX_WAYPOINTS = 12;
 export const MAX_WAYPOINT_NAME = 32;
 export const MAX_WAYPOINT_NOTES = 300;
 
-export type Waypoint = 'contact' | 'oasis' | 'off' | `pin:${number}`;
+export type Waypoint = 'ridge' | 'contact' | 'oasis' | 'off' | `pin:${number}`;
 export type WaypointPin = Point & { id: number; name: string; notes: string };
 
 export type FieldLog = {
@@ -20,6 +23,11 @@ export type FieldLog = {
   waypoint?: Waypoint;
   pins?: WaypointPin[];
   approachShown?: boolean;
+  samples?: ('glass' | 'flower')[];
+  cruiseSeconds?: number;
+  journeySeconds?: number;
+  flowersShown?: boolean;
+  condition?: Condition;
 };
 
 // Leave room at the pressure hull and around the fallen actuator on its positive-Z side.
@@ -44,7 +52,7 @@ export function pinTarget(id: number): Waypoint {
 }
 
 export function isWaypoint(value: unknown, pins?: WaypointPin[]): value is Waypoint {
-  return value === 'contact' || value === 'oasis' || value === 'off'
+  return value === 'ridge' || value === 'contact' || value === 'oasis' || value === 'off'
     || (pins?.some(pin => pinTarget(pin.id) === value) ?? false);
 }
 
@@ -53,7 +61,12 @@ export function trackedPin(log?: FieldLog) {
 }
 
 export function copyFieldLog(log: FieldLog): FieldLog {
-  return { ...log, ...(log.pins ? { pins: log.pins.map(pin => ({ ...pin })) } : {}) };
+  return {
+    ...log,
+    ...(log.samples ? { samples: [...log.samples] } : {}),
+    ...(log.pins ? { pins: log.pins.map(pin => ({ ...pin })) } : {}),
+    ...(log.condition ? { condition: { ...log.condition, faults: [...log.condition.faults] } } : {}),
+  };
 }
 
 export function contactPoint(seen: boolean): Point {

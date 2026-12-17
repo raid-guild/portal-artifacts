@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type { FieldLog } from './discovery';
+import { devControls } from './condition';
 export type Action = {
   label: string;
   run(): void;
@@ -11,6 +12,7 @@ export type Module = {
   actions(): Action[];
 };
 export type Voyage = {
+  pilotScope?(): Action;
   scene: THREE.Scene;
   model: THREE.Object3D;
   camera: THREE.PerspectiveCamera;
@@ -36,6 +38,7 @@ export function dialTime(hour: number) {
 }
 
 export function setClockHour(ctx: Voyage, hour: number) {
+  if (__GAME__ && !devControls()) return;
   const wrapped = hour % 24;
   ctx.hour = wrapped < 0 ? wrapped + 24 : wrapped;
   ctx.flow = false;
@@ -75,6 +78,7 @@ export function clockPanel(ctx: Voyage) {
       <div class="chron-line"><label for="beams">Headlights</label><output id="beam-reading"></output></div>
       <input type="range" min="0" max="100" id="beams">
     </div>`;
+  const manual = !__GAME__ || devControls();
   const svg = box.querySelector('svg')!;
   const ticks = box.querySelector('.graduations')!;
   for (let i=0;i<120;i++) {
@@ -105,13 +109,26 @@ export function clockPanel(ctx: Voyage) {
     const r=svg.getBoundingClientRect();
     setHour(Math.atan2(r.x+r.width/2-e.clientX,e.clientY-r.y-r.height/2)*12/Math.PI);
   };
-  svg.onpointerdown=e=>{svg.setPointerCapture(e.pointerId);turn(e)};
-  svg.onpointermove=e=>{if(svg.hasPointerCapture(e.pointerId))turn(e)};
-  hours.oninput=()=>setHour(hours.valueAsNumber/60);
-  for (const b of box.querySelectorAll<HTMLButtonElement>('[data-time]')) b.onclick=()=>setHour(Number(b.dataset.time));
-  wind.oninput=()=>{ctx.storm=wind.valueAsNumber/100;refresh();ctx.render()};
+  if (manual) {
+    svg.onpointerdown=e=>{svg.setPointerCapture(e.pointerId);turn(e)};
+    svg.onpointermove=e=>{if(svg.hasPointerCapture(e.pointerId))turn(e)};
+    hours.oninput=()=>setHour(hours.valueAsNumber/60);
+    for (const b of box.querySelectorAll<HTMLButtonElement>('[data-time]')) b.onclick=()=>setHour(Number(b.dataset.time));
+    wind.oninput=()=>{ctx.storm=wind.valueAsNumber/100;refresh();ctx.render()};
+    flow.onclick=()=>{ctx.flow=!ctx.flow;refresh();ctx.render()};
+  } else {
+    svg.style.cursor = 'default';
+    svg.style.touchAction = 'auto';
+    flow.parentElement!.remove();
+    hours.remove();
+    box.querySelector('.chron-presets')!.remove();
+    wind.remove();
+    const windLabel = box.querySelector<HTMLLabelElement>('label[for=storm]')!;
+    const caption = document.createElement('span');
+    caption.textContent = windLabel.textContent;
+    windLabel.replaceWith(caption);
+  }
   lamps.oninput=()=>{ctx.headlights=lamps.valueAsNumber/100;refresh();ctx.render()};
-  flow.onclick=()=>{ctx.flow=!ctx.flow;refresh();ctx.render()};
   refresh();
   ctx.panel('Clock & weather',box);
   const timer = window.setInterval(()=>{if(!box.isConnected)clearInterval(timer);else if(ctx.flow) refresh()},500);

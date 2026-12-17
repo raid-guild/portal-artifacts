@@ -3,12 +3,13 @@ import type { Journey } from './saves';
 import { clockMount, oilGauge, radioKnobs, radioKnobX, radioKnobY, radioMount } from './cockpit';
 import { cabRandom } from './cab-textures';
 import { createClipboard, markWreck } from './clipboard';
-import { bearingTo, contactName, contactPoint, trackedPin } from './discovery';
+import { bearingTo, contactName, contactPoint, WHITE_RIDGE, trackedPin } from './discovery';
 import { approachGap, oasisX, oasisZ, shorePoint } from './shore';
 import { createSpotSchedule } from './radio-spots';
 import { makeRadioMix } from './radio-mix';
 import { defaultLivePreset, loadLivePresets, parseLivePreset, saveLivePresets } from './live-radio';
 import { setClockHour, type Action, type Module, type Voyage } from './voyage';
+import { devControls, radioStormInterference } from './condition';
 import walkerRadio from '../../../public/desert-walker/assets/walker-radio.mp3?url';
 import orbitalRad from '../../../public/desert-walker/assets/orbital-rad.mp3?url';
 import dockingLights from '../../../public/desert-walker/assets/docking-lights.mp3?url';
@@ -289,7 +290,7 @@ function radioAudio(ctx: Voyage, onAir: (spotPlaying: boolean) => void,
   }
   function adjust(tuning: number, signal: number, station: Station, stationId: number,
     liveMode: boolean, volume: number, audible: boolean, gesture: boolean,
-    click: ReceiverControl | undefined, squelch: boolean) {
+    click: ReceiverControl | undefined, squelch: boolean, interference: number) {
     if (audible && (volume > 0 || click) &&
       (gesture || context?.state === 'suspended' || navigator.userActivation?.isActive)) {
       try { ready(); } catch { /* The receiver controls still work when Web Audio is unavailable. */ }
@@ -297,7 +298,8 @@ function radioAudio(ctx: Voyage, onAir: (spotPlaying: boolean) => void,
     if (context && staticGain && mix) {
       const now = context.currentTime;
       mix.master.gain.value = audible ? (__GAME__ ? ctx.gameVolume ?? 1 : 1) : 0;
-      const hiss = audible ? volume * Math.pow(1 - signal, .85) * .30 : 0;
+      const mistunedHiss = Math.pow(1 - signal, .85) * .30;
+      const hiss = audible ? volume * (__GAME__ ? Math.min(.48, mistunedHiss + interference * .47) : mistunedHiss) : 0;
       if (hiss !== staticLevel || squelch) {
         staticLevel = hiss;
         staticGain.gain.cancelScheduledValues(now);
@@ -331,7 +333,7 @@ function radioAudio(ctx: Voyage, onAir: (spotPlaying: boolean) => void,
       listeningChannel = channel;
     }
     frequency = tuning;
-    programVolume = volume * .82;
+    programVolume = volume * (__GAME__ ? .82 * (1 - interference * .55) : .82);
     stationVolume = programVolume * signal;
     if (activeSpot) {
       if (activeSpot.channel === channel && activeSpot.frequency === tuning) {
@@ -488,9 +490,9 @@ function createGyro(ctx: Voyage) {
       const waypoint = fieldLog?.waypoint ?? 'contact';
       const seen = fieldLog?.seen ?? false;
       const pin = trackedPin(fieldLog);
-      const point = pin ?? (waypoint === 'oasis' ? oasis : contactPoint(seen));
+      const point = pin ?? (waypoint === 'ridge' ? WHITE_RIDGE : waypoint === 'oasis' ? oasis : contactPoint(seen));
       const bearing = waypoint === 'off' ? -1 : bearingTo(pose, point);
-      const name = pin?.name ?? (waypoint === 'oasis' ? 'Sirocco Oasis' : contactName(seen));
+      const name = pin?.name ?? (waypoint === 'ridge' ? 'White ridge' : waypoint === 'oasis' ? 'Sirocco Oasis' : contactName(seen));
       if (heading === lastHeading && bearing === lastBearing && name === lastName) return;
       lastHeading = heading;
       lastBearing = bearing;
@@ -723,6 +725,18 @@ function createChart(ctx: Voyage) {
     if (__GAME__ && ctx.fieldLog) {
       const { seen, recovered } = ctx.fieldLog;
       markWreck(ink, projectX, projectY, seen, recovered);
+      if (recovered) {
+        const x = projectX(WHITE_RIDGE.x), y = projectY(WHITE_RIDGE.z);
+        ink.save();
+        ink.fillStyle = '#962e29';
+        ink.beginPath();
+        ink.arc(x, y, 3, 0, Math.PI * 2);
+        ink.fill();
+        ink.font = 'bold 9px monospace';
+        ink.textAlign = 'left';
+        ink.fillText('WHITE RIDGE', x + 6, y - 5);
+        ink.restore();
+      }
       drawnContact = recovered ? 'recovered' : seen ? 'seen' : 'signal';
       if (chart.isConnected) clipboard?.refresh();
     }
@@ -1066,7 +1080,8 @@ export function makeCab(ctx: Voyage) {
     const bank = liveMode ? livePresets : stations;
     const selected = bank[station - 1];
     const stationId = liveMode ? liveIds[station - 1] : station;
-    const state = `${frequency}|${level}|${ctx.sound}|${document.hidden}|${stationId}`;
+    const interference = __GAME__ && ctx.sound && level && !document.hidden ? radioStormInterference(ctx.storm, ctx.time) : 0;
+    const state = `${frequency}|${level}|${ctx.sound}|${document.hidden}|${stationId}` + (__GAME__ ? '|' + interference : '');
     if (radioState === state && !gesture) return;
     radioState = state;
     const followingPlayer = !['threeQuarter', 'bow', 'leg', 'profile', 'trail'].includes(canvas.dataset.camera ?? '');
@@ -1083,6 +1098,7 @@ export function makeCab(ctx: Voyage) {
     previousLevel = level;
     previousFrequency = frequency;
     const hasStation = signal > stationThreshold;
+    if (__GAME__) canvas.dataset.radioInterference = String(audible ? interference : 0);
     canvas.dataset.radio = level && ctx.sound ? (hasStation ? `ch${station}` : 'static') : 'off';
     tuner.output.value = frequency.toFixed(2);
     volume.output.value = level ? `${level}%` : 'Off';
@@ -1105,7 +1121,7 @@ export function makeCab(ctx: Voyage) {
     tuningNeedle.position.set(.013, .073, .03 - (frequency - 1) * .09).applyMatrix4(radioMount);
     tuningLight.color.set(level && ctx.sound ? '#fa9f4d' : '#793e26');
     receiver.adjust(frequency, signal, selected, stationId,
-      liveMode, level / 100, audible, gesture, click, squelch);
+      liveMode, level / 100, audible, gesture, click, squelch, interference);
     renderStationName();
   }
   for (const slider of [tuner.range, volume.range]) slider.addEventListener('input', () => {
@@ -1138,7 +1154,7 @@ export function makeCab(ctx: Voyage) {
   } : undefined;
   if (gyroAction) actions.push(gyroAction);
 
-  const clockDrag: Action = {
+  const clockDrag: Action = __GAME__ && !devControls() ? actions[0] : {
     ...actions[0],
     startDrag() {
       const initial = ctx.hour;

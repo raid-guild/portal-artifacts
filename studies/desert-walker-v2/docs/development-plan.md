@@ -1,0 +1,52 @@
+# The Long Crossing · Chapter one development plan
+
+**First review build · 7.5, The surveyor’s routine.** Make a short trip feel worth remembering before stretching the map. Use the existing wreck and flower beds to test what a player can see, take home and do between stops. Every phase ends with a playable crossing. Sirocco ends this chapter. Keep its consequences open.
+
+## 7.5 · One complete trip
+
+| Work | Player experience | Acceptance |
+| --- | --- | --- |
+| Journey records | Notes, leads, photos and samples can be discovered in different orders. | Old journeys load. No duplicate jars. A lead does not consume a personal pin. A second journey has its own album. |
+| Photography | Frame the Walker from the drone, or a distant ridge from the scope. Save an image without controls. Open Photos on the clipboard, caption it, download it or mark the location. | Shooting stays in the view. Photos work between sites, with no mission prerequisite. Reload restores them on the same browser and origin. A full or blocked image store cannot break a journey save. |
+| Fieldwork | Read Walker 17’s physical page, track the white ridge on the gyro, and collect blue glass and a blossom. Inspect the jars in the cabin. | Both sites share a collection action. The flower stains the fluid. The glass catches the light. Either order works, with no forced pickups. |
+| Resonance | Use the cockpit drive unit, time the pulses and earn a minute of 4× cruise. Choose a view over the world or a black background. | Steering, parking and nearby hazards return travel to normal. A discovery still stops the Walker. Pause and visibility changes never spend charge in the background. Controls, audio and flight timing stay responsive. |
+| Review | Test the whole trip and supply short approaches for a second pass. | Play from a fresh journey and from imported checkpoints. Compare desktop and narrow touch layouts, reduced motion, muted sound, old saves, duplicate collection and reload. |
+
+**Why the ridge comes first.** The pilot’s drawing gives a real destination in the current build. Add the Pump House Six grid reference when the station exists. The gyro, paper map and field log must always agree on a reachable point.
+
+**Storage boundary.** Keep image blobs and captions in a browser album keyed to the journey. Keep pins, collected objects, charge and elapsed journey time in the small portable JSON save. Label the local album clearly and allow individual downloads. Test restricted storage and the standalone HTML file. Before broader distribution, consider a separate portable album archive.
+
+## Next releases
+
+### 7.6 · The long leg
+
+Build a larger basin and Pump House Six off the direct bearing. The reverse of Walker 17’s page unlocks its chart lead. Survey from afar, line up the stacks through the scope, engage course hold and charge the drive. Explore a walkable pump yard, file its pressure strip, collect a mineral rosette and recover a harvester and two vats. The strip reveals the Black Hollow. Make the drive tool a reusable unit with a home in the cabin and sockets for future tasks.
+
+Test both routes. Target 40–50 minutes at regular throttle to Sirocco and 25–35 minutes for the detour to Six. Tune against actual drives. Extend the terrain, map bounds, sky visibility and balloon together. Check old arrival saves and preserve their safe landing. No line of flags leading from one landmark to the next.
+
+### 7.7 · Black Hollow and exposure
+
+Place the hollow another 12–18 ordinary minutes beyond Six. The first close approach offers a skippable flight over black-stained sand. Use the shared collection action for a live worm that wriggles and taps the jar. Repeat colonies remain quiet. Add reversible exposure, a readable return route, shelter and bunk recovery with Resonance or assisted rest.
+
+Test early discovery, a safe drone collection, a risky walk, a return under impaired visibility and a save with the worm aboard. Keep the center of the player’s view readable.
+
+### 7.8 · Return to the wells
+
+Connect the harvester to recurring flower and worm colonies. Preserve the red and black stains, independent 20-minute regrowth, unlimited separate vat totals and a last-visit record on marked wells. Keep the original specimen jars.
+
+Harvest two wells five minutes apart. Only the first is ready at minute 20 and both at 25. Repeat after reload and accelerated cruise. Changing the sun or pausing cannot grow a well.
+
+### 7.9 · Archive and landfall
+
+Build the archive around its distant reflected light, old survey sheet and foil sample. Finish Sirocco with the intake log and luminous water. Let the player reach it directly, after exploring or out of order. Preserve the evidence without choosing endings or assigning moral scores.
+
+### 7.10 · Chapter playtest
+
+Package one review build with a fresh contract and optional approaches. Check the direct crossing, an investigative run and an out-of-order run. Ask what the player noticed, where they decided to turn, what they kept and when they felt lost. Leave story conclusions for discussion after playtesting.
+
+## How to organize the work
+
+1. **Plan together.** Define the visible outcome, save fields, source ownership, test fixture and a failure case. Keep the concept art separate from regression baselines.
+2. **Build in parallel.** Give photography and the clipboard, physical discoveries and cabin art, and Resonance independent file ownership. One integration owner connects the camera, saves, controls, navigation and build packaging. Reuse this split for later sites, with one owner per shared model.
+3. **Review independently.** Review code, visuals and performance against the same build. Capture the before and after views, entry and exit states, touch layouts and complete motion sequences. Check storage limits, frame costs, draw calls and asset sizes.
+4. **Verify and deliver.** Fix findings and rerun affected checks, then the full game and study suites. Build hosted and standalone versions. Compare the packaged assets and test the offline file. Keep real-device observations separate from software-renderer measurements. Deliver one set of controls, checkpoints and known gaps for each review build.

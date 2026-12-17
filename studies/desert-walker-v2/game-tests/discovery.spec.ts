@@ -164,6 +164,7 @@ test('the discovery needs an on-foot visit and persists across reload',async({pa
   await expect(canvas).toHaveAttribute('data-discovery','seen');
   await page.mouse.click(target.x,target.y);
   await expect(canvas).toHaveAttribute('data-discovery','recovered');
+  await expect(canvas).toHaveAttribute('data-goggles','broken');
   await expect(page.locator('#recovered-page')).toBeVisible();
   await capture('page');
   await page.keyboard.press('Escape');
@@ -203,7 +204,7 @@ test('old journeys, malformed logs and vehicle clearance',async()=>{
     cabinLights:true,hour:15.5,flow:false,storm:0,headlights:0,battery:1,
     radio:{live:false,tune:1,volume:50},route:[{x:0,z:0}],prints:[]}};
   expect(parseSave(JSON.stringify(old))).toEqual(old);
-  for (const fieldLog of [{seen:true,recovered:false,notes:'',approachShown:'no'},{seen:false,recovered:false,notes:'',waypoint:'bogus'},{seen:false,recovered:true,notes:''},{seen:true,recovered:false,notes:'a'.repeat(1001)}]){
+  for (const fieldLog of [{seen:false,recovered:false,notes:'',flowersShown:'no'},{seen:true,recovered:false,notes:'',approachShown:'no'},{seen:false,recovered:false,notes:'',waypoint:'bogus'},{seen:false,recovered:true,notes:''},{seen:true,recovered:false,notes:'a'.repeat(1001)}]){
     expect(()=>parseSave(JSON.stringify({...old,journey:{...old.journey,fieldLog}}))).toThrow();
   }
   for(const waypoint of ['off','contact','oasis']) {
@@ -458,7 +459,7 @@ test('first approach parks at full throttle, shows the wreck once and resumes',a
   });
   const docked=await droneState();
   await page.keyboard.press('w');
-  await advance(13);
+  await advance(7);
   await expect(page.locator('#wreck-sighting')).toContainText('stay aboard');
   await capture('sighting');
   await click('wreck-sighting');
@@ -472,8 +473,8 @@ test('first approach parks at full throttle, shows the wreck once and resumes',a
   const wreckGap=()=>canvas.evaluate(c=>Math.hypot(128+Number(c.getAttribute('data-world-x'))/1.5,
     60+Number(c.getAttribute('data-world-z'))/1.5));
   const gap=await wreckGap();
-  expect(gap).toBeGreaterThanOrEqual(9.49);
-  expect(gap).toBeLessThan(11.6);
+  expect(gap).toBeGreaterThan(15);
+  expect(gap).toBeLessThanOrEqual(16.5);
   await expect(page.locator('#wreck-scene')).toHaveAttribute('data-shot','launch');
   await capture('dock');
   for (const key of ['i','j','t']) {
@@ -516,18 +517,14 @@ test('first approach parks at full throttle, shows the wreck once and resumes',a
   await expect(canvas).toHaveAttribute('data-ready','true',{timeout:60000});
   const again=await clock(page);
   await page.keyboard.press('w');
-  await again(25);
-  await again(9);
-  await expect(canvas).not.toHaveAttribute('data-wreck-scene','playing');
-  expect(await wreckGap()).toBeGreaterThanOrEqual(9.49);
-  await expect(canvas).toHaveAttribute('data-drive','parked');
-  await page.keyboard.press('w');
-  await page.keyboard.down('a');
-  await again(21);
-  await page.keyboard.up('a');
-  await again(12);
-  expect(await wreckGap()).toBeGreaterThan(11.5);
-  await expect(canvas).toHaveAttribute('data-drive','walking');
+  for(let i=0;i<16;i++) {
+    await again(.25, 20);
+    await expect(canvas).not.toHaveAttribute('data-wreck-scene','playing');
+    await expect(canvas).toHaveAttribute('data-drive','walking');
+    expect(await wreckGap()).toBeGreaterThanOrEqual(9.49);
+  }
+  expect(await wreckGap()).toBeGreaterThan(13);
+  expect(Number(await canvas.getAttribute('data-world-x'))/1.5).toBeLessThan(-128);
 });
 
 test('course hold parks for the wreck and skip restores the deck',async({page},info)=>{
@@ -615,10 +612,10 @@ test('blood blossoms in the lee are explorable on foot',async({page},info)=>{
 });
 
 
-test('blood blossoms are visible from the cockpit without interrupting drive',async({page},info)=>{
+test('a glancing pass shows blossoms without interrupting drive',async({page},info)=>{
   await page.goto(url+'&measure');
   const slot:Slot=JSON.parse(await readFile('game-tests/fixtures/Walker-In-the-Lee.json','utf8'));
-  Object.assign(slot.journey,{pose:{x:-145,z:-55,yaw:0},stable:false,throttle:1});
+  Object.assign(slot.journey,{pose:{x:-145,z:-47,yaw:0},stable:false,throttle:1});
   await page.evaluate(({storage,slot})=>localStorage.setItem(storage,JSON.stringify([slot])),{storage,slot});
   await page.reload();
   await page.click('#continue-journey');
@@ -922,4 +919,100 @@ test('personal waypoints at the flowers keep separate notes on foot and aboard',
   await expect(page.locator('#field-notes')).toHaveValue('Long crossing');
   await select.selectOption('pin:2');
   await expect(notes).toHaveValue('Boot prints');
+});
+
+for(const key of ['a','d','legacy']) {
+  test('Walker 17 departure keeps moving · '+key,async({page})=>{
+    const slot:Slot=JSON.parse(await readFile('game-tests/fixtures/Walker-17-Beyond-the-Ridge.json','utf8'));
+    const legacy=key==='legacy';
+    Object.assign(slot.journey,{pose:{x:-128+(legacy?9.5:16),z:-60,yaw:0},throttle:1,
+      fieldLog:{seen:true,recovered:false,notes:'',approachShown:true}});
+    await page.goto(url);
+    await page.evaluate(({storage,slot})=>localStorage.setItem(storage,JSON.stringify([slot])),{storage,slot});
+    await page.reload();
+    await page.click('#continue-journey');
+    const canvas=page.locator('#walker');
+    await expect(canvas).toHaveAttribute('data-ready','true',{timeout:60000});
+    const advance=await clock(page);
+    await page.keyboard.press('w');
+    if(!legacy)await page.keyboard.down(key);
+    await advance(.2,90);
+    if(!legacy) {
+      await page.keyboard.up(key);
+      expect(Number(await canvas.getAttribute('data-heading'))*(key==='a'?1:-1)).toBeGreaterThan(65);
+    }
+    await advance(.25,140);
+    await expect(canvas).toHaveAttribute('data-drive','walking');
+    await expect(canvas).not.toHaveAttribute('data-wreck-scene','playing');
+    const x=Number(await canvas.getAttribute('data-world-x'))/1.5;
+    const z=Number(await canvas.getAttribute('data-world-z'))/1.5;
+    expect(Math.hypot(x+128,z+60)).toBeGreaterThan(16);
+  });
+}
+
+for(const site of ['flowers','oasis']) {
+  test('first automatic flyby · '+site,async({page},info)=>{
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    if(site==='flowers')await page.setViewportSize({width:390,height:844});
+    await loadTrial(page,site==='flowers'?'First-Bloom':'Sirocco',true);
+    const canvas=page.locator('#walker');
+    const advance=await clock(page);
+    await page.keyboard.press('w');
+    await advance(75);
+    await advance(.1);
+    await expect(canvas).toHaveAttribute('data-drive','parked');
+    await expect(canvas).toHaveAttribute('data-wreck-scene','playing');
+    await expect(page.locator('#wreck-scene')).toHaveAttribute('data-site',site);
+    for(const [shot,dt] of [['launch',2],['pass',7],['reveal',7]] as const) {
+      await advance(dt);
+      console.log(site,shot,await canvas.getAttribute('data-frame-metrics'));
+      await page.screenshot({path:info.outputPath(site+'-'+shot+'.jpg'),quality:93});
+    }
+    await page.keyboard.press('Escape');
+    await advance(.1);
+    await expect(canvas).toHaveAttribute('data-wreck-scene','complete');
+    await expect(canvas).toHaveAttribute('data-camera','cockpit');
+    await page.locator('#game-menu').evaluate((b:HTMLButtonElement)=>b.click());
+    await page.locator('#save-journey').evaluate((b:HTMLButtonElement)=>b.click());
+    const journey=(await saved(page)).journey;
+    if(site==='flowers')expect(journey.fieldLog?.flowersShown).toBe(true);
+    else expect(journey.arrived).toBe(true);
+    await page.reload();
+    await page.click('#continue-journey');
+    await expect(canvas).toHaveAttribute('data-ready','true',{timeout:60000});
+    const again=await clock(page);
+    await page.keyboard.press('w');
+    await again(45);
+    await expect(canvas).not.toHaveAttribute('data-wreck-scene','playing');
+    await expect(canvas).toHaveAttribute('data-drive',site==='flowers'?'walking':'parked');
+  });
+}
+
+test('another hollow can be discovered first and remains quiet after a previous survey',async({page},info)=>{
+  const slot:Slot=JSON.parse(await readFile('game-tests/fixtures/Walker-First-Bloom.json','utf8'));
+  for(const shown of [false,true]) {
+    slot.journey.pose={x:-250,z:78,yaw:0};
+    slot.journey.fieldLog!.flowersShown=shown;
+    await page.goto(url+'&measure');
+    await page.evaluate(({storage,slot})=>localStorage.setItem(storage,JSON.stringify([slot])),{storage,slot});
+    await page.reload();
+    await page.click('#continue-journey');
+    const canvas=page.locator('#walker');
+    await expect(canvas).toHaveAttribute('data-ready','true',{timeout:60000});
+    const advance=await clock(page);
+    await page.keyboard.press('w');
+    await advance(64);
+    await advance(.1);
+    if(shown) {
+      await expect(canvas).toHaveAttribute('data-drive','walking');
+      await expect(canvas).not.toHaveAttribute('data-wreck-scene','playing');
+    } else {
+      await expect(canvas).toHaveAttribute('data-drive','parked');
+      await expect(page.locator('#wreck-scene')).toHaveAttribute('data-site','flowers');
+      console.log('other-hollow',await canvas.getAttribute('data-frame-metrics'));
+      await page.screenshot({path:info.outputPath('other-hollow.jpg'),quality:95});
+      await advance(6);
+      await expect(canvas).toHaveAttribute('data-wreck-scene','complete');
+    }
+  }
 });
