@@ -14,7 +14,7 @@ export function createQuality(renderer: WebGLRenderer, scene: Scene, canvas: HTM
   meter.hidden = true;
   meter.setAttribute('aria-label', 'Frame rate');
   meter.setAttribute('aria-live', 'off');
-  meter.title = 'Rendered frames per second while the Walker is moving';
+  meter.title = 'Rendered frames per second. Parked drone feeds have a deliberate frame limit.';
   canvas.after(meter);
 
   const lights: DirectionalLight[] = [];
@@ -31,10 +31,12 @@ export function createQuality(renderer: WebGLRenderer, scene: Scene, canvas: HTM
   let sampleFrames = 0;
   let tuneAfter = 0;
   let wasMoving = false;
+  let previousCap: 0 | 10 | 18 = 0;
 
   function reset() {
     lastFrame = fpsMs = fpsFrames = sampleMs = sampleFrames = 0;
     wasMoving = false;
+    previousCap = 0;
     meter.textContent = 'Idle';
   }
 
@@ -72,31 +74,32 @@ export function createQuality(renderer: WebGLRenderer, scene: Scene, canvas: HTM
       reset();
       tuneAfter = performance.now() + 3500;
     },
-    frame(now: number, moving: boolean) {
+    frame(now: number, moving: boolean, cap: 0 | 10 | 18 = 0) {
       if (document.hidden || (preset !== 'auto' && meter.hidden)) return;
       const dt = lastFrame ? now - lastFrame : 0;
       // One displayed frame may involve synchronous back-to-back redraws.
       if (lastFrame && dt < 4) return;
       lastFrame = now;
+      const modeChanged = moving !== wasMoving || cap !== previousCap;
       if (!meter.hidden) {
-        if (moving !== wasMoving) {
+        if (modeChanged) {
           fpsMs = fpsFrames = 0;
-          meter.textContent = moving ? 'Measuring FPS' : 'Idle';
-        } else if (moving && dt > 0) {
+          meter.textContent = cap ? 'Drone · Capped' : moving ? 'Measuring FPS' : 'Idle';
+        } else if ((moving || cap) && dt > 0) {
           fpsMs += dt;
           fpsFrames++;
           if (fpsMs >= 500) {
             const fps = Math.round(fpsFrames * 1000 / fpsMs);
-            meter.textContent = `${fps} FPS`;
+            meter.textContent = cap ? `${fps} FPS · Drone cap` : `${fps} FPS`;
             fpsMs = fpsFrames = 0;
           }
         }
       }
-      if (!moving || !wasMoving) sampleMs = sampleFrames = 0;
-      const continuousMovement = moving && wasMoving;
+      const continuous = !modeChanged && (moving || cap > 0);
+      if (!continuous) sampleMs = sampleFrames = 0;
       wasMoving = moving;
-      // Parked scenery is intentionally redrawn on demand. Adapt only during sustained movement.
-      if (!continuousMovement || preset !== 'auto' || now < tuneAfter) return;
+      previousCap = cap;
+      if (!continuous || preset !== 'auto' || now < tuneAfter) return;
       sampleMs += dt;
       sampleFrames++;
       if (sampleMs < 2200) return;
@@ -104,8 +107,11 @@ export function createQuality(renderer: WebGLRenderer, scene: Scene, canvas: HTM
       const fps = sampleFrames * 1000 / sampleMs;
       const ceiling = Math.min(devicePixelRatio, 1.5);
       const minimum = Math.min(.65, ceiling);
-      const nextScale = fps < 28 ? Math.max(minimum, scale - .125)
-        : fps > 43 ? Math.min(ceiling, scale + .125) : scale;
+      // A limited feed can expose sustained slow rendering, but reaching its
+      // cap tells us little about how much rendering capacity is available.
+      const lowFps = cap ? cap * .7 : 28;
+      const nextScale = fps < lowFps ? Math.max(minimum, scale - .125)
+        : !cap && fps > 43 ? Math.min(ceiling, scale + .125) : scale;
       sampleMs = sampleFrames = 0;
       if (nextScale !== scale) {
         tune(nextScale);

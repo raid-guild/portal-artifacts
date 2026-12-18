@@ -1,3 +1,4 @@
+import { boardPilotSeat } from './embark';
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -9,6 +10,7 @@ async function startJourney(page: Page) {
   await page.goto(url);
   await page.click('#new-journey');
   await page.click('#start-journey');
+  await boardPilotSeat(page);
   const canvas = page.locator('#walker');
   await expect(canvas).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
   return canvas;

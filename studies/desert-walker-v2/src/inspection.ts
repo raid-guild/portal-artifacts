@@ -137,7 +137,7 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     refresh();
   }
 
-  function inspect() {
+  function availableActions() {
     const seated=canvas.dataset.camera==='cockpit';
     const actions = seated ? [...cab.actions()] : deck.isActive() ? [...deck.actions()] : [];
     if (__GAME__ && seated && base.pilotScope) actions.push(base.pilotScope());
@@ -163,6 +163,28 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
       if (b.disabled || b.closest('[hidden]')) continue;
       actions.push({label:name, run:()=>b.click()});
     }
+    return { seated, actions, sourceActions };
+  }
+
+  function contextActions() {
+    const { actions, sourceActions, seated } = availableActions();
+    if (seated) actions.push({ label: 'Throttle and drive', run: showThrottle });
+    if (canvas.dataset.camera === 'monitor') {
+      for (const id of ['rear-objectives', 'rear-status', 'drone-tab']) {
+        const button = document.getElementById(id) as HTMLButtonElement | null;
+        if (button && !button.disabled) actions.unshift({label: button.textContent!.trim(), run: () => button.click()});
+      }
+    }
+    for (const source of sourceActions) {
+      if (!source.disabled && !source.closest('[hidden]')) actions.push({
+        label: source.textContent!.trim(), run: () => source.click(),
+      });
+    }
+    return actions;
+  }
+
+  function inspect() {
+    const { seated, actions, sourceActions } = availableActions();
     const grid=document.createElement('div');
     grid.className='action-grid';
     for(const a of actions){
@@ -246,7 +268,7 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     camera.updateMatrixWorld();ray.setFromCamera(cursor,camera);
     if (__GAME__ && canvas.dataset.camera === 'monitor') {
       const monitor = (includeMonitorTap ? field?.monitorHit?.(event) : undefined) ?? deck.hit(ray);
-      if (monitor?.label === 'Step back' && canvas.dataset.rearPage === 'status') return;
+      if (monitor?.label === 'Step back' && canvas.dataset.rearPage) return;
       return monitor;
     }
     if (deck.isActive()) return maintenance?.hit(ray) ?? goggles?.hit(ray) ?? specimens?.hit(ray) ?? work?.hit(ray) ?? deck.hit(ray) ?? (deck.nearPilot() ? cab.hit(ray) : undefined);
@@ -307,7 +329,7 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
   return {
     ...controls,
     ...(__GAME__ ? {
-      showThrottle,
+      showThrottle, contextActions,
       recoverGoggles() { return goggles?.recover() ?? false; },
       stopResonance() { resonance?.stop(); },
       repairAtMonitor(target: Fault) { resonance?.open(target, true); },
@@ -333,6 +355,7 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     stopResonance(): void;
     repairAtMonitor(target: Fault): void;
     showThrottle(): void;
+    contextActions(): Action[];
     recoverGoggles(): boolean;
     notifyWreck(): void;
     refreshDrive(): void;

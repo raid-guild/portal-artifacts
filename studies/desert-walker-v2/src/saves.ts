@@ -26,6 +26,7 @@ export type Slot = {
   id: string;
   name: string;
   savedAt: number;
+  checkpointFor?: string;
   journey: Journey;
 };
 
@@ -186,6 +187,7 @@ function readFieldLog(value: unknown): FieldLog {
     ...(savedCondition ? { condition: savedCondition } : {}),
     ...(log.cruiseSeconds === undefined ? {} : { cruiseSeconds: number(log.cruiseSeconds, 0, 60) }),
     ...(journeySeconds === undefined ? {} : { journeySeconds }),
+    ...(log.relayReceived === undefined ? {} : { relayReceived: flag(log.relayReceived) }),
     ...(pins === undefined ? {} : { pins }),
     ...(waypoint === undefined ? {} : { waypoint }),
     ...(approachShown === undefined ? {} : { approachShown }),
@@ -282,6 +284,11 @@ function readSlot(value: unknown): Slot {
       !slot.name.trim() || /[\u0000-\u001f\u007f]/.test(slot.name)) {
     throw new Error('The journey name is invalid.');
   }
+  const parent = slot.checkpointFor;
+  if (parent !== undefined && (typeof parent !== 'string' ||
+      !/^[A-Za-z0-9_-]{1,80}$/.test(parent) || parent === slot.id)) {
+    throw new Error('The parent journey ID is invalid.');
+  }
   const journey = object(slot.journey);
   const pose = object(journey.pose);
   const radio = object(journey.radio);
@@ -293,6 +300,7 @@ function readSlot(value: unknown): Slot {
     id: slot.id,
     name: slot.name.trim(),
     savedAt: number(slot.savedAt, 0, 8.64e15),
+    ...(typeof parent === 'string' ? { checkpointFor: parent } : {}),
     journey: migrateBasin({
       ...(journey.basinVersion === 2 ? { basinVersion: 2 } : {}),
       pose: { ...point(pose), yaw: heading(pose.yaw) },

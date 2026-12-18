@@ -54,7 +54,7 @@ for (const [name,site] of [['Six','pump'],['Hollow','hollow'],['Uncharted','arch
     await expect(canvas).toHaveAttribute('data-camera','cockpit');
     await click('game-menu');
     await click('save-journey');
-    const slot = parseSave(await page.evaluate(()=>JSON.stringify(JSON.parse(localStorage.getItem('the-long-crossing.journeys.v1')!)[0])));
+    const slot = parseSave(await page.evaluate(()=>JSON.stringify(JSON.parse(localStorage.getItem('the-long-crossing.journeys.v1')!).find((entry: { checkpointFor?: string }) => !entry.checkpointFor))));
     expect(slot.journey.fieldLog?.chapter?.surveyed).toContain(site);
     expect(slot.journey.fieldLog?.chapter?.pending).toBeUndefined();
     expect(slot.journey.arrived).toBe(site==='oasis');

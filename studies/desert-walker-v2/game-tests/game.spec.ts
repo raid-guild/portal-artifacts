@@ -1,3 +1,4 @@
+import { boardPilotSeat } from './embark';
 import { expect, test } from '@playwright/test';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
@@ -50,6 +51,7 @@ test('a moving crossing pauses, saves and resumes parked in a developer-set stor
   await page.click('#new-journey');
   await page.fill('#journey-name','Long test');
   await page.click('#start-journey');
+  await boardPilotSeat(page);
   const canvas=page.locator('#walker');
   const ready=()=>expect(canvas).toHaveAttribute('data-ready','true',{timeout:60000});
   await ready();
@@ -124,6 +126,7 @@ test('Inspect and the physical lever control drive, throttle and stabilizer inte
   await page.goto(url+'?export');
   await page.click('#new-journey');
   await page.click('#start-journey');
+  await boardPilotSeat(page);
   const canvas=page.locator('#walker');
   await expect(canvas).toHaveAttribute('data-ready','true',{timeout:60000});
   const control=page.locator('#pilot-drive');
@@ -203,6 +206,7 @@ test('physical Walk / Park switch starts, parks and respects the stabilizers',as
   await page.goto(url+'?export');
   await page.click('#new-journey');
   await page.click('#start-journey');
+  await boardPilotSeat(page);
   const canvas=page.locator('#walker');
   await expect(canvas).toHaveAttribute('data-ready','true',{timeout:60000});
   async function tap(){
@@ -254,6 +258,7 @@ test('top rim steers both ways without panning and holds bearing on release',asy
   await page.goto(url+'?export');
   await page.click('#new-journey');
   await page.click('#start-journey');
+  await boardPilotSeat(page);
   const canvas=page.locator('#walker');
   await expect(canvas).toHaveAttribute('data-ready','true',{timeout:60000});
   const value=async(name:string)=>Number(await canvas.getAttribute('data-'+name));
@@ -300,6 +305,7 @@ test('touch steering releases on cancellation at phone width',async({page,contex
   await page.goto(url+'?export');
   await page.click('#new-journey');
   await page.click('#start-journey');
+  await boardPilotSeat(page);
   const canvas=page.locator('#walker');
   await expect(canvas).toHaveAttribute('data-ready','true',{timeout:60000});
   await page.keyboard.press('w');
@@ -323,6 +329,7 @@ test('blocked stabilizer explains the hatch lock and releases after closure',asy
   await page.goto(url+'?export');
   await page.click('#new-journey');
   await page.click('#start-journey');
+  await boardPilotSeat(page);
   const canvas=page.locator('#walker');
   await expect(canvas).toHaveAttribute('data-ready','true',{timeout:60000});
   const press=async()=>{
@@ -356,6 +363,7 @@ test('raised pilot seat returns to the same sightline when the headrest is click
   await page.goto(url+'?export');
   await page.click('#new-journey');
   await page.click('#start-journey');
+  await boardPilotSeat(page);
   const canvas=page.locator('#walker');
   await expect(canvas).toHaveAttribute('data-ready','true',{timeout:60000});
   const view=()=>page.evaluate(()=>{

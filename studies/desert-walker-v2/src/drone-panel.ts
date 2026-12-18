@@ -149,6 +149,7 @@ export function createDronePanel(
     });
   }
   window.addEventListener('keydown', event => {
+    if (document.querySelector('#context-wheel:not([hidden])')) return;
     if (event.key !== 'Escape' || !active || (!remote && canvas.dataset.camera !== 'monitor')) return;
     if (__GAME__ && document.querySelector('dialog[open]')) return;
     event.preventDefault();

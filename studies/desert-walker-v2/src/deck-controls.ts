@@ -113,6 +113,7 @@ export function setupDeck(
   }
 
   let mode: DeckMode = 'seated';
+  let openingBrief = false;
   let x = entry.x;
   let z = entry.z;
   let eyeY = plan.floorHeight(x) + standingHeight;
@@ -183,7 +184,8 @@ export function setupDeck(
     sit.hidden = mode !== 'walking' || x > -1.90;
     pad.hidden = !canWalk();
     leaveWindow.hidden = !inspecting();
-    leaveWindow.textContent = mode === 'bunk' ? 'Get up' : mode === 'service' ? 'Close engine cover' : 'Step back';
+    leaveWindow.textContent = __GAME__ && openingBrief ? 'Step back · Pilot seat ahead'
+      : mode === 'bunk' ? 'Get up' : mode === 'service' ? 'Close engine cover' : 'Step back';
     rearMonitor.hidden = mode !== 'walking' || x < 1.32;
     rearModes.hidden = mode !== 'monitor';
     if (access.hatch && mode === 'walking') {
@@ -388,7 +390,7 @@ export function setupDeck(
     canvas.dataset.camera = station;
     if (station === 'monitor') {
       hint.textContent = life
-        ? (__GAME__ ? 'Lower left keys for Drone and Status · Escape to step back'
+        ? (__GAME__ ? 'Lower left keys for Drone, Status and Orders · Escape to step back'
           : 'Turn the zoom knob · Lower left key for Drone · Green for Color, amber for Night')
         : 'Choose Color or Night · Escape to step back';
       access.refreshRear();
@@ -410,6 +412,7 @@ export function setupDeck(
   function stepBack() {
     if (!inspecting()) return;
     if (mode === 'service') life?.openService(false);
+    if (__GAME__) openingBrief = false;
     stopInput();
     mode = 'walking';
     lookingOut = null;
@@ -761,7 +764,21 @@ export function setupDeck(
 
   return {
     hit,
-    ...(__GAME__ ? { refreshDiscovery: updateActions } : {}),
+    ...(__GAME__ ? {
+      refreshDiscovery: updateActions,
+      startAtMonitor() {
+        openingBrief = true;
+        mode = 'walking';
+        x = 1.4;
+        z = 0;
+        eyeY = plan.floorHeight(x) + standingHeight;
+        yaw = -Math.PI / 2;
+        pitch = descending;
+        inspect('monitor');
+        stopViewAnimation();
+        updateCamera();
+      },
+    } : {}),
     actions(): Action[] {
       if (!life) return [];
       if (mode === 'outside') {
