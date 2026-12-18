@@ -226,7 +226,10 @@ export function createResonance(ctx: Voyage, earn: () => void) {
       root.dataset.target = task;
       meterLabel.textContent = task === 'cruise' ? 'Cruise charge' : 'Repair charge';
       trigger.disabled = !canUse(task);
-      hint.textContent = trigger.disabled ? cruiseBlock() : 'Strike when the sweep reaches the cyan mark.';
+      const block = cruiseBlock();
+      hint.textContent = trigger.disabled ? (block === 'Sandstorm' ? 'Wait for the storm to ease.'
+        : block === 'Throttle fault' ? 'Repair the throttle to charge cruise.' : block)
+        : 'Strike when the sweep reaches the cyan mark.';
     }
 
     let lastOptions = '';

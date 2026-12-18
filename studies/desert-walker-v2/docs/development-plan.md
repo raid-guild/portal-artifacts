@@ -1,5 +1,7 @@
 # The Long Crossing · Chapter one development plan
 
+[Next playtest plan · Immersion, new wells and discoveries](immersion-plan.md)
+
 **Chapter review · 7.6–7.10.** See the [playtest guide](chapter-playtest.md) for the direct crossing and seven optional saves. The report stops at intake verification. Endings remain open.
 
 **7.5 · The surveyor’s routine.** Make a short trip feel worth remembering before stretching the map. Use the existing wreck and flower beds to test what a player can see, take home and do between stops. Every phase ends with a playable crossing. Sirocco ends this chapter. Keep its consequences open.

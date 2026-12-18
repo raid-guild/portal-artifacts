@@ -13,8 +13,9 @@
   background: linear-gradient(115deg, #4a391ff5, #261e16f5);
   box-shadow: inset 3px 0 #ffc577;
 }
+#cruise-cancel:disabled { opacity: 1; cursor: default; }
 #walker-fps:not([hidden]) ~ #cruise-cancel { top: calc(3rem + env(safe-area-inset-top)); }
 @media (max-width: 700px) {
-  #cruise-cancel { font-size: .67rem; padding: .4rem; min-height: 2.25rem; }
+  #cruise-cancel { top: calc(3rem + env(safe-area-inset-top)); font-size: .67rem; padding: .4rem; min-height: 2.25rem; }
   .viewport:has(#walker[data-periscope="active"]) #cruise-cancel { top: auto; bottom: calc(11.5rem + env(safe-area-inset-bottom)); }
 }

@@ -16,6 +16,7 @@ export function visit(log: FieldLog, id: SiteId) {
 
 export function nextSurvey(log: FieldLog, pose: DrivePose, cruise = false) {
   let gap = Infinity;
+  let clearance = Infinity;
   let target: SiteId | undefined;
   const chapter = log.chapter;
   for (const id of siteIds) {
@@ -25,12 +26,15 @@ export function nextSurvey(log: FieldLog, pose: DrivePose, cruise = false) {
     const repeat = chapter?.surveyed.includes(id) || chapter?.pending === id ||
       (kind === 'flowers' && (log.flowersShown || log.flowerSurveyPending !== undefined)) ||
       (kind === 'worms' && (log.wormsShown || log.wormSurveyPending));
-    if (repeat && !cruise) continue;
+    if (repeat) {
+      if (cruise) clearance = Math.min(clearance, forwardGap(pose, site, site.radius));
+      continue;
+    }
     const d = cruise ? forwardGap(pose, site, site.radius)
       : Math.hypot(pose.x - site.x, pose.z - site.z) - site.radius;
     if (d < gap) { target = id; gap = d; }
   }
-  return {gap, target};
+  return {gap, target, clearance};
 }
 
 export function withinSite(x: number, z: number, extra = 3) {

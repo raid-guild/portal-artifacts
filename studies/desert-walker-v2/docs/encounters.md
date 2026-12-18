@@ -22,7 +22,7 @@ Every major waypoint offers a physical note and one distinctive display sample. 
 | --- | --- | --- |
 | Clipboard | Survey photos, the pilot’s notes, recovered papers and bearings | Each site gets a dated journal page linked to its map pin. File a recovered note to reveal a fragment of the story. Any bearings on it become selectable chart pins. The pilot decides which lead to follow. |
 | Cabin or red crate | Tools, spare units and upgrades | Take the object into an available slot. Fit it at a compatible socket. Resonance uses the same controls for calibration, repair and charging. |
-| Glass display case | Sealed specimen jars | Use **Take sample** on a reachable specimen, on foot or through the drone. The same jar, brass clamp and handwritten location tag work for every species. |
+| Glass display case | Sealed specimen jars | Use **Take specimen** on a reachable specimen, on foot or through the drone. The same jar, brass clamp and handwritten location tag work for every species. |
 
 **Specimen case.** A blossom trails a hairline of red into the clear liquid. By morning the bottom of the jar is stained. A live black worm slowly coils, wriggles up the glass and taps against the lid. Both use one collection flow. No flower pressing, separate worm-catching challenge or mandatory exposure. Let the player notice whether the tapping resembles a sound from outside.
 
@@ -58,7 +58,7 @@ The Black Hollow comes **after Pump House Six** on the chart route. Smaller worm
 
 A well is a recurring patch of flowers or worms. Scatter them unevenly in sheltered ground. A few are easy to find. Others only show from the right angle. Keep each one in the same place for the life of the journey. Let the pilot decide which deserve a pin.
 
-**Pump House Six.** Recover the harvester and a pair of collection vats together. Fit the harvester to the drone so the pilot can work either kind of well from the cabin. Use the same targeting and collection controls at both. **Take sample** keeps a single specimen in a display jar. **Harvest** gathers the available patch into the corresponding vat. No timing challenge or extra handling between trips.
+**Pump House Six.** Recover the harvester and a pair of collection vats together. Fit the harvester to the drone so the pilot can work either kind of well from the cabin. Use the same targeting and collection controls at both. **Take specimen** keeps a single specimen in a display jar. **Harvest** gathers the available patch into the corresponding vat. No timing challenge or extra handling between trips.
 
 **The stain stays.** A harvested flower bed leaves a vivid blood-red patch of bare sand. A harvested worm colony leaves a jet-black patch. Keep the stain’s full shape and color through depletion and recovery. From the scope, a flat stain means the pilot has found a well. Petals catching the light or a ripple of black bodies tell them it has come back.
 

@@ -121,7 +121,7 @@ function voyageEntry(game: boolean): Plugin {
       if (!game && id.endsWith('/src/fieldwork.ts')) return 'export function createFieldwork() {}';
       if (!game && id.endsWith('/src/landmarks.ts')) return 'export function createLandmarks() {}';
       if (!game && id.endsWith('/src/goggles.ts')) return 'export function createGoggles() {}';
-      if (!game && id.endsWith('/src/worms.ts')) return 'export const WORM_BED = {}; export function createWormBed() {} export function onWormBed() {}';
+      if (!game && id.endsWith('/src/worms.ts')) return 'export const WORM_BED = {}; export function tintWormSand() {} export function createWormBed() {} export function onWormBed() {}';
       if (!game && id.endsWith('/src/photos.ts')) return 'export function createPhotos() {} export function deleteAlbum() {}';
       if (!game && id.endsWith('/src/specimens.ts')) return 'export function createSpecimens() {}';
       if (!game && id.endsWith('/src/resonance.ts')) return 'export function createResonance() {}';

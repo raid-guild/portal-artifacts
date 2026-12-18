@@ -625,20 +625,21 @@ function createChart(ctx: Voyage) {
       ink.lineTo(487, py);
       ink.stroke();
     }
-    ink.strokeStyle = '#a87a4668';
-    const duneLines = [[-12, 8], [-34, 10], [-61, 19], [-110, 18], [-149, 16], [-194, 24], [-248, 23], [-305, 22], [-353, 25]];
-    if (__GAME__) duneLines.push([-401, 26], [-456, 25], [-514, 23], [-563, 27], [-654, 22], [-709, 23], [-765, 25]);
-    for (const [crease, width] of duneLines) {
-      for (let band = 1; band <= 4; band++) {
-        ink.beginPath();
-        for (let i = 0; i <= 64; i++) {
-          const angle = i / 64 * turn;
-          const px = crease + Math.cos(angle) * width * band / 4 + 2 * Math.sin(angle * 4);
-          const pz = 8 * Math.sin(crease / 42) + Math.sin(angle) * (12 + band * 9) + 5 * Math.sin(angle * 2);
-          if (i === 0) ink.moveTo(projectX(px), projectY(pz));
-          else ink.lineTo(projectX(px), projectY(pz));
+    if (!__GAME__) {
+      ink.strokeStyle = '#a87a4668';
+      const duneLines = [[-12, 8], [-34, 10], [-61, 19], [-110, 18], [-149, 16], [-194, 24], [-248, 23], [-305, 22], [-353, 25]];
+      for (const [crease, width] of duneLines) {
+        for (let band = 1; band <= 4; band++) {
+          ink.beginPath();
+          for (let i = 0; i <= 64; i++) {
+            const angle = i / 64 * turn;
+            const px = crease + Math.cos(angle) * width * band / 4 + 2 * Math.sin(angle * 4);
+            const pz = 8 * Math.sin(crease / 42) + Math.sin(angle) * (12 + band * 9) + 5 * Math.sin(angle * 2);
+            if (i === 0) ink.moveTo(projectX(px), projectY(pz));
+            else ink.lineTo(projectX(px), projectY(pz));
+          }
+          ink.stroke();
         }
-        ink.stroke();
       }
     }
     const destX = projectX(oasisX);
@@ -711,21 +712,6 @@ function createChart(ctx: Voyage) {
       }
       ink.restore();
     }
-    ink.save();
-    ink.translate(pathX, pathY);
-    ink.rotate(__GAME__ ? -pose.yaw : pose.yaw);
-    ink.fillStyle = '#883e2f';
-    ink.strokeStyle = '#eee1bf';
-    ink.lineWidth = 1;
-    ink.beginPath();
-    ink.moveTo(8, 0);
-    ink.lineTo(-5, -4);
-    ink.lineTo(-3, 0);
-    ink.lineTo(-5, 4);
-    ink.closePath();
-    ink.fill();
-    ink.stroke();
-    ink.restore();
     if (__GAME__ && ctx.fieldLog) {
       const { seen, recovered } = ctx.fieldLog;
       markWreck(ink, projectX, projectY, seen, recovered);
@@ -741,13 +727,31 @@ function createChart(ctx: Voyage) {
         ink.arc(x, y, ctx.fieldLog.waypoint === id ? 4 : 3, 0, Math.PI * 2);
         ink.fill();
         ink.textAlign = x > 400 ? 'right' : 'left';
-        ink.fillText(site.name.toUpperCase(), x + (x > 400 ? -6 : 6), y - 5);
+        const nearPilot = Math.abs(x - pathX) < 18 && Math.abs(y - pathY) < 16;
+        ink.fillText(site.name.toUpperCase(), x + (x > 400 ? -6 : 6), nearPilot ? pathY - 13 : y - 5);
       }
       ink.restore();
       drawnContact = chartRevision();
       drawnWaypoint = ctx.fieldLog.waypoint ?? 'contact';
       if (chart.isConnected) clipboard?.refresh();
     }
+    // Draw the pilot last so a site or a handwritten pin cannot cover the heading.
+    ink.save();
+    ink.translate(pathX, pathY);
+    ink.rotate(__GAME__ ? -pose.yaw : pose.yaw);
+    ink.fillStyle = __GAME__ ? '#142e3d' : '#883e2f';
+    ink.strokeStyle = '#eee1bf';
+    ink.lineWidth = __GAME__ ? 2 : 1;
+    if (__GAME__) ink.scale(1.35, 1.35);
+    ink.beginPath();
+    ink.moveTo(8, 0);
+    ink.lineTo(-5, -4);
+    ink.lineTo(-3, 0);
+    ink.lineTo(-5, 4);
+    ink.closePath();
+    ink.fill();
+    ink.stroke();
+    ink.restore();
     const scaleBar = 50 / 1.5 * scale;
     ink.strokeStyle = '#54482f';
     ink.lineWidth = 1;

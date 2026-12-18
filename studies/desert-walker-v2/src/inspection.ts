@@ -58,7 +58,7 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
   const work = __GAME__ && field ? createFieldwork(ctx, {
     harvestTarget: field.harvestTarget,
     markWaypoint: point => cab.markWaypoint?.(point) ?? false,
-    repairHealth: () => resonance?.open('health', true),
+    openBunkResonance: () => resonance?.open('health', true),
     tap: field.tapFieldwork,
   }) : undefined;
   const openRepairs = () => resonance?.open(undefined, canvas.dataset.camera !== 'cockpit');
@@ -225,8 +225,10 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     if(e.ctrlKey||e.metaKey||e.altKey||e.repeat||e.target instanceof HTMLInputElement)return;
     switch(e.key.toLowerCase()){
       case 'r':
-        if (!__GAME__ || !resonance || canvas.dataset.camera !== 'cockpit' || canvas.dataset.periscope === 'active') return;
-        resonance.open();
+        if (!__GAME__ || !resonance) return;
+        const inBunk = canvas.dataset.camera === 'bunk';
+        if (!resonance.available(inBunk)) return;
+        resonance.open(undefined, inBunk);
         break;
       case 'i':inspect();break;
       case 'h':toggleStrip();break;

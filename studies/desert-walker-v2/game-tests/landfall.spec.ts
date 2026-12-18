@@ -68,12 +68,31 @@ for (const [name,site,sample] of [['Six','pump','mineral'],['Uncharted','archive
     await page.screenshot({path:info.outputPath(site+'-ground.jpg'), quality:93});
     await expect(page.locator('#field-paper')).toBeVisible({timeout:2500});
     await page.click('#field-paper');
-    await page.click('#file-field-paper');
+    const filePaper = page.locator('#file-field-paper');
+    if (site === 'ridge') {
+      await expect(filePaper).toHaveAccessibleName('File on clipboard');
+      await expect(filePaper).toHaveCSS('color', 'rgb(255, 240, 212)');
+      await page.screenshot({path:info.outputPath('ridge-paper.jpg'), quality:94});
+    }
+    await filePaper.click();
+    if (site === 'ridge') {
+      await page.click('#field-paper');
+      await expect(filePaper).toHaveAccessibleName('Filed on the clipboard');
+      await expect(filePaper).toBeDisabled();
+      await expect(filePaper).toHaveCSS('color', 'rgb(54, 41, 28)');
+      await expect(filePaper).toHaveCSS('opacity', '1');
+      await page.screenshot({path:info.outputPath('ridge-paper-filed.jpg'), quality:94});
+      await page.keyboard.press('Escape');
+    }
     if(site==='pump') {
       await page.click('#field-tool');
       await page.click('#take-field-harvester');
       await expect(page.locator('#field-tool')).toBeHidden();
-      if(!await page.locator('#inspect-sample').isVisible()) await walk('d',5);
+      // The mineral is left of the workbench after turning to face it.
+      if (!await page.locator('#inspect-sample').isVisible()) {
+        await walk('a',5);
+        await walk('w',3);
+      }
     }
     if(site==='hollow') {
       await walk('a',11);
@@ -84,6 +103,7 @@ for (const [name,site,sample] of [['Six','pump','mineral'],['Uncharted','archive
     if(site!=='ridge') {
     await page.click('#inspect-sample',{timeout:4000});
     await page.screenshot({path:info.outputPath(site+'-jar.jpg'),quality:94});
+    await expect(page.locator('#take-sample')).toHaveAccessibleName('Take specimen');
     await page.click('#take-sample');
     }
     await tick(.2);
@@ -92,6 +112,7 @@ for (const [name,site,sample] of [['Six','pump','mineral'],['Uncharted','archive
     if(site==='oasis'){
       await page.click('#survey-contract');
       await expect(page.locator('#instrument')).toContainText('Field report ready');
+      await expect(page.locator('#instrument')).not.toContainText(/pending/i);
       await page.screenshot({path:info.outputPath('verified-intake.jpg'),quality:94});
     }
     await page.keyboard.press('Escape');

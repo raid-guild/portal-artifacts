@@ -52,6 +52,22 @@
   box-shadow: inset 0 0 1rem #92633b66;
 }
 
+.field-note-sheet #file-field-paper {
+  background: #58432d;
+  color: #fff0d4;
+  border-color: #765639;
+}
+
+.field-note-sheet #file-field-paper:enabled:is(:hover, :focus-visible) {
+  background: #422d1e;
+}
+
+.field-note-sheet #file-field-paper:disabled {
+  background: #c9a675;
+  color: #36291c;
+  opacity: 1;
+}
+
 .field-note-sheet small {
   font: .77rem monospace;
   letter-spacing: .06em;

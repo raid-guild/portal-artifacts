@@ -20,13 +20,7 @@ function seededRandom() {
   return () => ((state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 0x100000000);
 }
 
-function stainedSand(ground: (x: number, z: number) => number) {
-  const geometry = new THREE.PlaneGeometry(bedRadiusX * 2.5, bedRadiusZ * 2.55, 20, 16).rotateX(-Math.PI / 2);
-  const pos = geometry.getAttribute('position');
-  for (let i = 0; i < pos.count; i++) {
-    pos.setY(i, ground(pos.getX(i), pos.getZ(i)) + .046);
-  }
-  geometry.computeVertexNormals();
+function wormPigment() {
   const canvas = document.createElement('canvas');
   const size = 128;
   canvas.width = canvas.height = size;
@@ -48,10 +42,36 @@ function stainedSand(ground: (x: number, z: number) => number) {
   ink.putImageData(raster, 0, 0);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
-    map: texture, transparent: true, depthWrite: false,
-    polygonOffset: true, polygonOffsetFactor: -1,
-  }));
+  return texture;
+}
+
+export function tintWormSand(floor: THREE.MeshBasicMaterial, saltWidth: number) {
+  const pigment = wormPigment();
+  const centers = wormIds.map(id => new THREE.Vector2(sites[id].x, sites[id].z));
+  Object.assign(floor, { wormPigment: pigment });
+  const lightSand = floor.onBeforeCompile;
+  floor.onBeforeCompile = (shader, renderer) => {
+    lightSand(shader, renderer);
+    shader.uniforms.wormPigment = { value: pigment };
+    shader.uniforms.wormCenters = { value: centers };
+    shader.vertexShader = 'varying vec2 wormSand;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      wormSand = (uv - .5) * vec2(${saltWidth.toFixed(1)}, -${saltWidth.toFixed(1)});`);
+    shader.fragmentShader = `
+      uniform sampler2D wormPigment;
+      uniform vec2 wormCenters[${centers.length}];
+      varying vec2 wormSand;
+    ` + shader.fragmentShader.replace('#include <map_fragment>', `
+      #include <map_fragment>
+      for (int i = 0; i < ${centers.length}; i++) {
+        vec2 stainUV = (wormSand - wormCenters[i]) / vec2(${bedRadiusX * 2.5}, -${bedRadiusZ * 2.55}) + .5;
+        if (all(greaterThan(stainUV, vec2(0.))) && all(lessThan(stainUV, vec2(1.)))) {
+          vec4 stain = texture2D(wormPigment, stainUV);
+          diffuseColor.rgb *= mix(vec3(1.), stain.rgb, stain.a);
+        }
+      }`);
+  };
+  floor.customProgramCacheKey = () => 'walker-headlights-with-blossom-and-worm-stains';
 }
 
 type Ground = (x: number, z: number) => number;
@@ -182,9 +202,6 @@ export function createWormBed(center = WORM_BED) {
   const mesh = new THREE.Group();
   mesh.name = 'Worm bed';
   const ground = () => 0;
-  const stain = stainedSand(ground);
-  stain.name = 'Worm-blackened sand';
-  mesh.add(stain);
 
   const random = seededRandom();
   const tubes: THREE.BufferGeometry[] = [];
@@ -223,24 +240,18 @@ export function createWormBed(center = WORM_BED) {
   colony.name = 'Tangled worm colony';
   mesh.add(colony);
 
-  // The near bed reuses one mesh and texture set throughout the basin.
-  // Place its original flat geometry on the current sand profile.
-  const surfaces = [stain.geometry, merged].map(geometry => ({
-    geometry,
-    position: geometry.getAttribute('position') as THREE.BufferAttribute,
-    flat: geometry.getAttribute('position').array.slice(),
-  }));
+  // Reuse the nearby colony mesh on each bed. The stain is part of the sand itself.
+  const position = merged.getAttribute('position') as THREE.BufferAttribute;
+  const flat = position.array.slice();
   function setCenter(point: { x: number; z: number }) {
     const base = heightAt(point.x, point.z);
     mesh.position.set(point.x, base, point.z);
-    for (const {geometry, position, flat} of surfaces) {
-      for (let i = 0; i < position.count; i++) {
-        const j = i * 3;
-        position.setY(i, flat[j + 1] + heightAt(point.x + flat[j], point.z + flat[j + 2]) - base);
-      }
-      position.needsUpdate = true;
-      geometry.computeBoundingSphere();
+    for (let i = 0; i < position.count; i++) {
+      const j = i * 3;
+      position.setY(i, flat[j + 1] + heightAt(point.x + flat[j], point.z + flat[j + 2]) - base);
     }
+    position.needsUpdate = true;
+    merged.computeBoundingSphere();
   }
   setCenter(center);
   return {

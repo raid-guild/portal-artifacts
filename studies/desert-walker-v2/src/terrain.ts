@@ -10,9 +10,9 @@ export function heightAt(x: number, z: number) {
     + ridge(-downwind, 27 + 3.8 * Math.cos(z * .12), 13.2, 16.2, 1.84);
   if (typeof __GAME__ === 'undefined' || !__GAME__) return nearRidges;
   let height = nearRidges;
-  if (downwind > 374 && downwind < 890) {
+  if (downwind > farRidges[0][0] - farDuneReach && downwind < farRidges[farRidges.length - 1][0] + farDuneReach) {
     for (const [crest, rise] of farRidges) {
-      if (Math.abs(downwind - crest) > 45) continue;
+      if (Math.abs(downwind - crest) >= farDuneReach) continue;
       const shift = 14 * Math.sin(z * .024 + crest * .147) + 5 * Math.sin(z * .041);
       height += ridge(downwind, crest + shift, 25, 23, rise);
     }
@@ -23,16 +23,14 @@ export function heightAt(x: number, z: number) {
     const shore = sites.oasis;
     const dx = x - shore.x;
     const dz = z - shore.z;
-    if (Math.abs(dx) < 50 && Math.abs(dz) < 50) {
-      height *= padSlope(dx, dz, 35, 48);
-    }
+    height *= padSlope(dx, dz, 35, 64);
     for (const id of landmarkIds) {
       const spot = sites[id];
-      height *= padSlope(x - spot.x, z - spot.z, 12, 27);
+      height *= padSlope(x - spot.x, z - spot.z, 12, 42);
     }
     for (const id of wellIds) {
       const spot = sites[id];
-      height *= padSlope(x - spot.x, z - spot.z, 9, 17);
+      height *= padSlope(x - spot.x, z - spot.z, 9, 37);
     }
   }
   return height;
@@ -42,6 +40,8 @@ const farRidges = [
   [401, 5.8], [456, 5.1], [514, 6.3], [563, 4.1],
   [604, 5.7], [654, 4.8], [709, 5.6], [765, 4.4], [822, 5.0],
 ];
+// The widest face plus the largest combined shift. Cull only beyond the dune's reach.
+const farDuneReach = 25 + 14 + 5;
 
 function padSlope(x: number, z: number, inner: number, outer: number) {
   const r2 = x * x + z * z;

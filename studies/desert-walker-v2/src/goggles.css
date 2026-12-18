@@ -99,7 +99,7 @@
   pointer-events: none;
 }
 
-#walker:not([data-camera="deck"]):not([data-camera="outside"]) ~ #survey-goggles #goggles-photo,
+#walker:not(:is([data-camera="deck"], [data-camera="outside"], [data-camera="bunk"])) ~ #survey-goggles #goggles-photo,
 #drone-panel[data-remote="true"] #drone-expand {
   display: none;
 }
@@ -131,6 +131,7 @@
     max-width:calc(100% - 1.44rem);
     box-sizing:border-box;
   }
+  .viewport:has(#cruise-cancel:not([hidden]), #walker-fps:not([hidden])) :is(#survey-goggles,#goggles-equip),
   .viewport:has(#walker-fps:not([hidden])):has(#cruise-cancel:not([hidden])) :is(#survey-goggles,#goggles-equip) {
     top:calc(6.9rem + env(safe-area-inset-top));
   }

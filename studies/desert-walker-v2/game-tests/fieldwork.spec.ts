@@ -130,6 +130,13 @@ test('resting on the bunk clears exposure and leaves other repairs pending', asy
   await page.getByRole('button', { name: 'Lie down on bunk' }).click();
   await tick(.5);
   await expect(walker).toHaveAttribute('data-camera', 'bunk');
+  await page.keyboard.press('g');
+  await expect(page.locator('#survey-goggles')).toBeVisible();
+  await expect(page.locator('#goggles-photo')).toBeVisible();
+  await expect(page.locator('#goggles-systems')).toHaveAccessibleName('Status · 2 faults');
+  await page.click('#goggles-repair-health');
+  await expect(page.locator('#resonance-target')).toHaveValue('health');
+  await page.click('#put-down');
   await page.click('#bunk-recovery');
   await page.click('#bunk-resonance');
   await expect(page.locator('#resonance-target')).toHaveValue('health');
@@ -155,4 +162,52 @@ test('resting on the bunk clears exposure and leaves other repairs pending', asy
     return walker.getAttribute('data-health-exposure');
   }).toBe('0');
   await expect(walker).toHaveAttribute('data-faults', 'scope');
+});
+
+
+test('a healthy pilot can use the bunk handset, HUD drone and Resonance under course hold', async ({ page }, info) => {
+  const slot = await fixture();
+  slot.journey.pose = { x: 0, z: 0, yaw: 0 };
+  slot.journey.throttle = .29;
+  slot.journey.fieldLog!.journeySeconds = 30;
+  slot.journey.fieldLog!.condition = {
+    faults: [], goggles: 'worn', wear: 0, exposure: 0, stormRisk: 0, lastStrike: -1,
+  };
+  await page.goto(url);
+  await page.evaluate(({ key, slot }) => localStorage.setItem(key, JSON.stringify([slot])), { key, slot });
+  await page.reload();
+  await page.click('#continue-journey');
+  const walker = page.locator('#walker');
+  await expect(walker).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
+  const tick = await clock(page);
+  await page.keyboard.press('w');
+  await tick(1);
+  await page.click('#stand');
+  await tick(.45);
+  await page.keyboard.down('w');
+  await tick(.22, 21);
+  await page.keyboard.up('w');
+  await tick(.1);
+  await page.click('#inspect');
+  await page.getByRole('button', { name: 'Lie down on bunk' }).click();
+  await tick(.5);
+  await expect(walker).toHaveAttribute('data-camera', 'bunk');
+  await expect(walker).toHaveAttribute('data-drive', 'walking');
+
+  await page.screenshot({path: info.outputPath('bunk-hud.jpg'), quality: 94});
+  await expect(page.locator('#goggles-photo')).toBeVisible();
+  await page.click('#bunk-recovery');
+  await expect(page.locator('#resonance-target')).toHaveValue('cruise');
+  await expect(page.locator('#bunk-rest')).toBeHidden();
+  await page.click('#put-down');
+  await page.keyboard.press('r');
+  await expect(page.locator('#resonance-unit')).toBeVisible();
+  await page.click('#put-down');
+  await page.click('#goggles-drone');
+  await tick(1);
+  await expect(walker).toHaveAttribute('data-drone-remote', 'true');
+  await page.click('#close-drone-remote');
+  await expect(page.locator('#survey-goggles')).toBeVisible();
+  await expect(walker).toHaveAttribute('data-camera', 'bunk');
+  await expect(walker).toHaveAttribute('data-drive', 'walking');
 });

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { tintWormSand } from './worms';
 import { heightAt } from './terrain';
 import { createOasis } from './oasis';
 import { createBlossoms } from './blossoms';
@@ -471,7 +472,10 @@ export async function addEnvironment(scene: THREE.Scene, dunes = false) {
   const updateAtmosphere = dunes ? makeAtmosphere({
     scene, panorama, floor: floor.material, sun, fill, bounce, shadow: shadow.material,
   }) : undefined;
-  if (__GAME__) blossoms?.tintSand(floor.material, saltWidth);
+  if (__GAME__ && terrain) {
+    blossoms?.tintSand(floor.material, saltWidth);
+    tintWormSand(floor.material, saltWidth);
+  }
   let yaw = 0;
   let oasisClarity = 0;
 

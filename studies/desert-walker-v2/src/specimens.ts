@@ -374,8 +374,8 @@ function button(id: string, label: string) {
 export function createSpecimens(ctx: Voyage, near: () => SampleSite | undefined, tap?: () => void) {
   const cabinet = makeCabinet(ctx.model);
   const position = new THREE.Vector3();
-  const outside = button('inspect-sample', 'Inspect sample');
-  const drone = button('drone-sample', 'Inspect sample');
+  const outside = button('inspect-sample', 'Inspect specimen');
+  const drone = button('drone-sample', 'Inspect specimen');
   const feedback = node('output', 'sample-feedback');
   feedback.id = 'sample-feedback';
   feedback.setAttribute('role', 'status');
@@ -456,7 +456,7 @@ export function createSpecimens(ctx: Voyage, near: () => SampleSite | undefined,
     const view = node('div', 'sample-inspection');
     view.append(jarPlate(sample, true));
     const field = node('div', 'sample-observation');
-    const take = button('take-sample', 'Take sample');
+    const take = button('take-sample', 'Take specimen');
     take.hidden = false;
     take.onclick = () => {
       const log = ctx.fieldLog;
@@ -483,7 +483,7 @@ export function createSpecimens(ctx: Voyage, near: () => SampleSite | undefined,
   }
 
   const caseAction: Action = { label: 'Inspect specimen cabinet', run: inspectCase };
-  const sampleAction: Action = { label: 'Inspect sample', run: inspectSample };
+  const sampleAction: Action = { label: 'Inspect specimen', run: inspectSample };
   outside.onclick = drone.onclick = inspectSample;
 
   return {
