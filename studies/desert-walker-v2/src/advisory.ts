@@ -26,7 +26,7 @@ export function createAdvisory(ctx: Voyage, open: () => void) {
     const injured = state.faults.includes('health');
     const peak = ctx.storm >= .76;
     const outside = camera === 'outside';
-    const aboard = camera === 'cockpit' || (camera === 'deck' && state.goggles === 'worn');
+    const aboard = camera === 'cockpit' || camera === 'bunk' || (camera === 'deck' && state.goggles === 'worn');
     const hidden = canvas.dataset.droneRemote === 'true' || wreckScene === 'playing' || canvas.inert;
     const danger = outside && !injured && (onWorms === 'true' || (peak && Number(healthExposure) > 0));
     edge.hidden = hidden || (!injured && !danger);

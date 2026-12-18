@@ -27,6 +27,10 @@ export function addDrone(model: Object3D, groundHeight: (x: number, z: number) =
   const aim = new Vector3();
   const world = new Vector3();
   const worldAim = new Vector3();
+  // The basin moves around this reference frame. Gait only moves the hull within it.
+  if (__GAME__) model.updateWorldMatrix(true, false);
+  const flightFrame = __GAME__ ? model.matrixWorld.clone() : undefined;
+  const hullPoint = new Vector3();
   let phase: DronePhase = 'docked';
   let preset: DronePreset = 'threeQuarter';
   let battery = 1;
@@ -122,13 +126,26 @@ export function addDrone(model: Object3D, groundHeight: (x: number, z: number) =
       position.lerp(destination, 1 - Math.exp(-seconds * 5));
     }
 
-    craft.position.copy(position);
-    if (phase === 'survey' && !reduced) craft.position.y += .072 * Math.sin(now * .0027);
-    model.localToWorld(world.copy(craft.position));
-    const clearance = groundHeight(world.x, world.z) + 1.15 - world.y;
-    if (clearance > 0) {
-      world.y += clearance;
-      model.worldToLocal(craft.position.copy(world));
+    const hover = phase === 'survey' && !reduced ? .072 * Math.sin(now * .0027) : 0;
+    const hullBlend = __GAME__ && flight
+      ? 1 - MathUtils.smoothstep(position.distanceTo(dock), .05, 2.3) : 0;
+    if (__GAME__) {
+      world.copy(position).applyMatrix4(flightFrame!);
+      if (hullBlend) world.lerp(model.localToWorld(hullPoint.copy(position)), hullBlend);
+      const floor = groundHeight(world.x, world.z) + 1.15;
+      world.y = Math.max(floor, world.y);
+      hullPoint.copy(world);
+      hullPoint.y = Math.max(floor, world.y + hover);
+      model.worldToLocal(craft.position.copy(hullPoint));
+    } else {
+      craft.position.copy(position);
+      craft.position.y += hover;
+      model.localToWorld(world.copy(craft.position));
+      const clearance = groundHeight(world.x, world.z) + 1.15 - world.y;
+      if (clearance > 0) {
+        world.y += clearance;
+        model.worldToLocal(craft.position.copy(world));
+      }
     }
     if (preset === 'periscope') {
       // Keep the horizon steady while the Walker is pitched on a dune.
@@ -139,7 +156,10 @@ export function addDrone(model: Object3D, groundHeight: (x: number, z: number) =
     } else {
       aim.set(preset === 'trail' ? 2 : preset === 'leg' ? -2.45 : 0,
         preset === 'leg' ? 1.5 : 2.55, preset === 'leg' ? 1.2 : 0);
-      model.localToWorld(worldAim.copy(aim));
+      if (__GAME__) {
+        worldAim.copy(aim).applyMatrix4(flightFrame!);
+        if (hullBlend) worldAim.lerp(model.localToWorld(hullPoint.copy(aim)), hullBlend);
+      } else model.localToWorld(worldAim.copy(aim));
       bearing = MathUtils.euclideanModulo(Math.round(MathUtils.radToDeg(
         Math.atan2(world.z - worldAim.z, world.x - worldAim.x) - walkerYaw)), 360);
     }

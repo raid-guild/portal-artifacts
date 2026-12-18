@@ -190,6 +190,21 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
   const rearCamera = addRearCamera(model, scene, renderer, dunes ? 650 : 210);
   const quality = __GAME__ ? createQuality(renderer, scene, canvas) : undefined;
 
+  function renderDrone(storm: number, draw: () => void) {
+    const fog = scene.fog;
+    if (!__GAME__ || !(fog instanceof THREE.Fog) || drone?.snapshot.preset !== 'periscope') return draw();
+    // The elevated lens can see past the ground-level haze. Keep the far fog
+    // inside the rendered terrain and preserve the visibility limits of storms.
+    const altitude = drone.camera.position.y;
+    const visibility = THREE.MathUtils.smoothstep(altitude, 8, 28)
+      * (1 - THREE.MathUtils.smoothstep(storm, .06, .57));
+    const { near, far } = fog;
+    fog.near = THREE.MathUtils.lerp(near, 65, visibility);
+    fog.far = THREE.MathUtils.lerp(far, 320, visibility);
+    try { draw(); }
+    finally { fog.near = near; fog.far = far; }
+  }
+
   function refreshRear(feed?: Parameters<typeof rearCamera.refresh>[0]) {
     rearCamera.refresh(feed);
     if (params.has('measure') || params.has('export')) canvas.dataset.monitorFeed = feed ? 'drone' : 'rear';
@@ -260,6 +275,7 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
       }
     }
     const view = canvas.dataset.camera;
+    let effectiveStorm = 0;
     let feedCpuMs = 0;
     let feedCalls = 0;
     let feedTriangles = 0;
@@ -280,7 +296,7 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
       const {hour, storm, headlights, time} = instruments.ctx;
       if (__GAME__) rearConsole?.update(time, reducedMotion.matches);
       const localStorm = view === 'outside' ? Number(canvas.dataset.dust) * .92 : 0;
-      const effectiveStorm = Math.max(storm, localStorm);
+      effectiveStorm = Math.max(storm, localStorm);
       environment.setAtmosphere(hour, effectiveStorm, headlights, time);
       ambience.setHeadlights(headlights > 0);
       ambience.setWeather(effectiveStorm, instruments.ctx.flow);
@@ -297,7 +313,9 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
           const label = droneState.phase === 'returning' ? (droneState.lowBattery ? 'LOW BAT · HOME' : 'RETURNING')
             : droneState.phase === 'launching' ? 'IN TRANSIT' : String(droneState.heading).padStart(3, '0') + '°';
           const feedStart = measure ? performance.now() : 0;
-          refreshRear({ camera: drone.camera, craft: drone.craft, label });
+          if (__GAME__) {
+            renderDrone(effectiveStorm, () => refreshRear({ camera: drone!.camera, craft: drone!.craft, label }));
+          } else refreshRear({ camera: drone.camera, craft: drone.craft, label });
           if (measure) {
             feedCpuMs = performance.now() - feedStart;
             ({ calls: feedCalls, triangles: feedTriangles } = renderer.info.render);
@@ -318,7 +336,10 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
     const startMs = measure ? performance.now() : 0;
     if (drone?.expanded && dronePanel?.active && (view === 'monitor' || (__GAME__ && dronePanel.remote))) {
       drone.craft.visible = false;
-      try { renderer.render(scene, drone.camera); }
+      try {
+        if (__GAME__) renderDrone(effectiveStorm, () => renderer.render(scene, drone!.camera));
+        else renderer.render(scene, drone.camera);
+      }
       finally { drone.craft.visible = true; }
     } else {
       if (__GAME__ && scope) scope.update(now, camera.aspect, dunePose.yaw);
@@ -570,10 +591,14 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
       const target = cadenceAt(throttle);
       let travelSeconds = frameSeconds;
       if (__GAME__ && cruise && fieldLog?.cruiseSeconds) {
-        const gap = Math.min(approachGap(dunePose.x, dunePose.z),
-          forwardGap(dunePose, WRECK, wreckParkRange), nextSurvey(fieldLog,dunePose,true).gap);
-        travelSeconds = cruise.advance(frameSeconds, gap, pace * cadenceAt(1),
-          !!steer || !!wheelDrag || (instruments?.ctx.storm ?? 0) > .76);
+        const knownWreck = fieldLog.approachShown || fieldLog.wreckSurveyPending || fieldLog.recovered;
+        const survey = nextSurvey(fieldLog, dunePose, true);
+        const approach = Math.min(approachGap(dunePose.x, dunePose.z), survey.gap,
+          knownWreck ? Infinity : forwardGap(dunePose, WRECK, wreckParkRange));
+        // The safety buffer applies only while a known obstacle is ahead.
+        const clearance = Math.min(survey.clearance,
+          knownWreck ? forwardGap(dunePose, WRECK, wreckSteeringRange) : Infinity);
+        travelSeconds = cruise.advance(frameSeconds, approach, clearance, pace * cadenceAt(1), !!steer || !!wheelDrag);
         const extra = travelSeconds - frameSeconds;
         if (instruments?.ctx.flow) instruments.ctx.hour = (instruments.ctx.hour + extra / 300) % 24;
         fieldLog.journeySeconds = (fieldLog.journeySeconds ?? 0) + extra;
@@ -1216,7 +1241,7 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
         landmarks?.update(dunePose,time,storm,fieldLog!,reduced);
         const locked = storm >= .76;
         const slow = fault(fieldLog,'throttle');
-        if (locked || slow) cruise?.cancel();
+        cruise?.setBlock(slow ? 'Throttle fault' : locked ? 'Sandstorm' : '');
         if (slow && throttle > .25) setThrottle(.25);
         const block = fault(fieldLog,'drone') ? 'Drone offline · Repair with Resonance'
           : locked ? 'Sandstorm · Flight grounded' : '';
@@ -1257,7 +1282,7 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
       const aerial = mode === 'drone';
       const eye = mode === 'survey' ? arrivalScene?.shot(camera.aspect) : mode === 'goggles' ?
         (fieldLog?.condition?.goggles === 'worn' && !dronePanel?.remote &&
-          ['deck','outside'].includes(canvas.dataset.camera ?? '') ? camera : undefined)
+          ['deck','bunk','outside'].includes(canvas.dataset.camera ?? '') ? camera : undefined)
         : aerial ? (dronePanel?.active && drone?.snapshot.phase !== 'docked' ? drone?.camera : undefined)
         : (scope?.viewing ? scope.camera : undefined);
       if (!eye) return;

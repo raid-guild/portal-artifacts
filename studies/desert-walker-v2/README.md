@@ -44,7 +44,7 @@ Import Walker-17-Beyond-the-Ridge.json in Saved Journeys, then walk forward for 
 
 Use P for the periscope or expand the drone feed to photograph anything along the way. Open Photos on the clipboard to caption, download, pin or delete a shot. The image and caption stay in this browser for this journey. Exported JSON carries personal pins and collected specimens. Each journey holds 36 photos, up to 1920 pixels on the long side. Download photographs separately before moving or deleting a journey.
 
-Use the dash socket or R to play Resonance. Tap or press Space as the pulses align. A completed charge gives up to 60 seconds of 4× travel. Start walking to use a parked charge. Steering, parking, severe weather and approaching a discovery cancel it. The new drive, cabinet and album share the standalone game bundle so the offline HTML still works with one script. Revisit packaging before adding the larger basin described in [the development plan](docs/development-plan.md).
+Use the dash socket, the bunk handset or R to play Resonance. The goggles also work while lying down. Tap or press Space as the pulses align. A completed charge gives up to 60 seconds of 4× travel. Start walking to use a parked charge. Steering, parking, a throttle fault or approaching a new discovery cancels it. A sandstorm or a previously surveyed site ahead temporarily holds the charge. The new drive, cabinet and album share the standalone game bundle so the offline HTML still works with one script. Revisit packaging before adding the larger basin described in [the development plan](docs/development-plan.md).
 
 ### Publish the web build
 

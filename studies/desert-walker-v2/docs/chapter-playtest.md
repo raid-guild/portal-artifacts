@@ -4,6 +4,8 @@ You’ve been hired to update the survey chart for a failed settlement. Verify s
 
 Open **Walker-Game.html** in a desktop browser with WebGL enabled. Choose **New Journey** for the full crossing. For a shorter session, choose **Saved Journeys → Import save** and load one of the JSON files below. Each is a separate journey. Export any saves you want to keep before moving the game to another browser or location. Photos stay in this browser. Download favorites from the clipboard.
 
+**Already at Sirocco?** The Walker stays parked at the lake. To visit a missed site, keep your current journey and import a short approach below as a separate save. Filing the intake log completes this chapter. There is no transmission step.
+
 ## First trip
 
 1. Open the clipboard with **J**. Check **Contract** and select a bearing. Bring the marker to the top of the gyro with **A / D**. The Walk switch or **W** starts the engine. At departure throttle, allow about 45 minutes for a direct crossing to Sirocco. The sky and weather keep moving.
@@ -11,6 +13,12 @@ Open **Walker-Game.html** in a desktop browser with WebGL enabled. Choose **New 
 3. On a first approach, let the Walker park. You can take a photo during the flyby or skip it with **Esc**. A storm or a damaged drone can delay launch. Check Status, repair the drone if needed and wait aboard with the hatch closed.
 4. Stand up, stabilize beside the hatch, open it and take the stairs. Use **W A S D** to walk and drag to look. Approach objects on foot. Filing a paper, taking a tool and bringing back a sample are separate choices. Check the clipboard and the cabinet when you return.
 5. At Sirocco, look for the small intake pump on the shore. File its log and check **Contract**. The review ends with the report ready. You can still explore on foot. There’s no transmission or ending choice yet.
+
+## Long hauls
+
+Lie down and open Resonance from the bunk handset or press **R**. If you have the goggles, the HUD stays available in bed. An injured pilot can also rest while parked.
+
+**4× held** keeps your remaining charge during a sandstorm or while crossing a surveyed site. Face away from the site and the charge resumes once the weather clears. A **Throttle fault** limits your speed until you repair it in Resonance.
 
 ## Rear monitor
 

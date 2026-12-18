@@ -12,7 +12,7 @@ const restSeconds = 35;
 type Access = {
   harvestTarget?(): WellId | undefined;
   markWaypoint(point: { x: number; z: number; name: string; wellId: WellId }): boolean;
-  repairHealth(): void;
+  openBunkResonance(): void;
   tap?(): void;
 };
 
@@ -266,16 +266,21 @@ export function createFieldwork(ctx: Voyage, access: Access): Module {
     ctx.panel(well.name, view);
   }
 
+  function inBunk() {
+    return canvas.dataset.camera === 'bunk';
+  }
+
   function canRest() {
-    return canvas.dataset.camera === 'bunk' && ctx.drive === 'parked' && fault(ctx.fieldLog, 'health');
+    return inBunk() && ctx.drive === 'parked' && fault(ctx.fieldLog, 'health');
   }
 
   function recover() {
-    if (!canRest()) return;
+    if (!inBunk()) return;
+    if (!canRest()) return access.openBunkResonance();
     const view = element('div');
     view.className = 'field-equipment';
     view.append(element('p', 'Clear the exposure with the handset, or stay on the bunk and let it pass.'),
-      button('bunk-resonance', 'Use Resonance', () => access.repairHealth()),
+      button('bunk-resonance', 'Use Resonance', access.openBunkResonance),
       button('bunk-rest', 'Rest on bunk', () => {
         if (!canRest()) return;
         restAt = ctx.time;
@@ -316,7 +321,10 @@ export function createFieldwork(ctx: Voyage, access: Access): Module {
       samples[0](totals.flower, churned === 'flower' ? agitation : 0, ctx.time);
       samples[1](totals.worm, churned === 'worm' ? agitation : 0, ctx.time);
     }
-    bunk.hidden = !canRest();
+    bunk.hidden = !inBunk();
+    bunk.disabled = ctx.drive === 'parking';
+    const bunkLabel = canRest() ? 'Recovery' : 'Use Resonance';
+    if (bunk.textContent !== bunkLabel) bunk.textContent = bunkLabel;
     if (restAt !== undefined && !canRest()) restAt = undefined;
     if (log && restAt !== undefined) {
       const remaining = Math.max(0, Math.ceil(restSeconds - (ctx.time - restAt)));
@@ -335,14 +343,14 @@ export function createFieldwork(ctx: Voyage, access: Access): Module {
   }
 
   const vatAction = { label: 'Inspect collection vats', run: showVats };
-  const recoveryAction = { label: 'Bunk recovery', run: recover };
+  const handset = { label: 'Use Resonance handset', run: access.openBunkResonance };
   function actions(): Action[] {
     const list: Action[] = [];
     const id = selectPaper();
     if (id) list.push({ label: 'Read field paper', run: () => readPaper(id) });
     if (toolInReach()) list.push({ label: 'Inspect harvester', run: inspectTool });
     if (canvas.dataset.camera === 'deck' && basin.visible && reach(basin)) list.push(vatAction);
-    if (canRest()) list.push(recoveryAction);
+    if (inBunk() && ctx.drive !== 'parking') list.push(handset);
     return list;
   }
 
@@ -351,7 +359,7 @@ export function createFieldwork(ctx: Voyage, access: Access): Module {
       return object && ray.intersectObject(object, true).some(contact => contact.distance <= fieldReach);
     }
     if (canvas.dataset.camera === 'deck' && basin.visible && pointsAt(basin)) return vatAction;
-    if (canRest() && pointsAt(mount)) return recoveryAction;
+    if (inBunk() && ctx.drive !== 'parking' && pointsAt(mount)) return handset;
     const id = selectPaper();
     if (id && pointsAt(papers.find(paper => paper.id === id)?.anchor)) return { label: 'Read field paper', run: () => readPaper(id) };
     if (toolInReach() && pointsAt(harvester)) return { label: 'Inspect harvester', run: inspectTool };

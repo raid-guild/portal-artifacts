@@ -2,6 +2,13 @@ import { expect, test, type Page } from '@playwright/test';
 import { load } from './field-trial';
 
 async function pointOnMonitor(page: Page, target: string, row?: number) {
+  // Opening the drone panel shrinks the canvas before ResizeObserver
+  // reframes the CRT. Project the key against the frame the pilot sees.
+  await page.waitForFunction(() => {
+    const { camera, renderer } = window.walkerGait!;
+    const canvas = renderer.domElement;
+    return camera.aspect === canvas.clientWidth / canvas.clientHeight;
+  }, undefined, { polling: 16 });
   return page.evaluate(({ target, row }) => {
     const { camera, renderer } = window.walkerGait!;
     const part = window.walkerModel!.getObjectByName(target)!;

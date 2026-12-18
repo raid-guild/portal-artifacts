@@ -65,7 +65,7 @@ export function createGoggles(ctx: Voyage, access: { toggleDrone(): void; openRe
   }
 
   const walking = () => canvas.dataset.camera === 'deck' || canvas.dataset.camera === 'outside';
-  const aboard = () => canvas.dataset.camera === 'deck' || canvas.dataset.camera === 'cockpit';
+  const aboard = () => ['deck', 'cockpit', 'bunk'].includes(canvas.dataset.camera ?? '');
   const scopeUp = () => !['active', 'deploying'].includes(canvas.dataset.periscope ?? '');
   const state = () => fieldLog.condition?.goggles ?? 'missing';
   function kitAction() {

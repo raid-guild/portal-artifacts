@@ -331,10 +331,10 @@ function showContract(ctx: Voyage, back: () => void) {
       element('p', 'field-report-copy', papers.join(' · ')));
     if (log.notes.trim()) page.append(element('h4', 'field-heading', 'Surveyor’s notes'),
       element('p', 'field-report-copy', log.notes));
-    page.append(element('p', 'field-status', 'Settlement window · Recommendation pending'));
+    page.append(element('p', 'field-report-copy', 'Survey complete. The report stays on your clipboard. Transmission and the settlement decision are outside this chapter.'));
   } else {
     page.append(element('p', 'field-status', 'Open · Sirocco intake unverified'),
-      element('p', 'field-report-copy', 'File the intake log at the lakeside pump. Retain any original survey sheets you find along the way.'));
+      element('p', 'field-report-copy', 'File the intake log at the lakeside pump. On the way, look for smoke and circling birds. File recovered papers to uncover optional bearings.'));
   }
   const button = fieldButton('back-from-contract', 'Back to clipboard');
   button.onclick = back;

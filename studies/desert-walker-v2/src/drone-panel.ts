@@ -35,7 +35,7 @@ export function createDronePanel(
   }
   const locked = () => __GAME__ ? canvas.dataset.droneLock ?? '' : '';
   const canRemote = () => __GAME__ &&
-    (['deck', 'outside', 'cockpit'].includes(canvas.dataset.camera ?? '')) &&
+    (['deck', 'outside', 'cockpit', 'bunk'].includes(canvas.dataset.camera ?? '')) &&
     !['active', 'deploying'].includes(canvas.dataset.periscope ?? '');
   const surveyButton = __GAME__ && survey ? document.createElement('button') : undefined;
   const surveyHint = surveyButton ? document.createElement('span') : undefined;
