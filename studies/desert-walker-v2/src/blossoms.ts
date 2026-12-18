@@ -278,8 +278,9 @@ export function createBlossoms() {
   });
 
   const pigment = stainedSand(sprigs);
-  const region = { value: beds[0].region };
-  const axes = { value: beds[0].axes };
+  const regions = { value: beds.map(site => site.region) };
+  const axes = { value: new Float32Array(beds.flatMap(site => site.axes.elements)) };
+  const count = beds.length;
   function tintSand(floor: THREE.MeshBasicMaterial, saltWidth: number) {
     // Keep the stain on the floor itself so every dune LOD, footprint and cast
     // shadow uses the same surface. Expose its texture for the memory counter.
@@ -288,19 +289,32 @@ export function createBlossoms() {
     floor.onBeforeCompile = (shader, renderer) => {
       lightSand(shader, renderer);
       shader.uniforms.blossomPigment = { value: pigment };
-      shader.uniforms.blossomRegion = region;
+      shader.uniforms.blossomRegions = regions;
       shader.uniforms.blossomAxes = axes;
-      shader.vertexShader = 'uniform vec4 blossomRegion;\nuniform mat2 blossomAxes;\nvarying vec2 bloomUV;\n'
+      shader.vertexShader = `
+        uniform vec4 blossomRegions[${count}];
+        uniform mat2 blossomAxes[${count}];
+        varying vec2 bloomUV[${count}];
+      `
         + shader.vertexShader.replace('#include <begin_vertex>', `
           #include <begin_vertex>
           vec2 blossomSand = (uv - .5) * vec2(${saltWidth.toFixed(1)}, -${saltWidth.toFixed(1)});
-          bloomUV = (blossomAxes * (blossomSand - blossomRegion.xy)) * blossomRegion.zw + .5;`);
-      shader.fragmentShader = 'uniform sampler2D blossomPigment;\nvarying vec2 bloomUV;\n'
+          for (int i = 0; i < ${count}; ++i) {
+            vec4 region = blossomRegions[i];
+            bloomUV[i] = blossomAxes[i] * (blossomSand - region.xy) * region.zw + .5;
+          }`);
+      shader.fragmentShader = `
+        uniform sampler2D blossomPigment;
+        varying vec2 bloomUV[${count}];
+      `
         + shader.fragmentShader.replace('#include <map_fragment>', `
           #include <map_fragment>
-          if (all(greaterThan(bloomUV, vec2(0.))) && all(lessThan(bloomUV, vec2(1.)))) {
-            vec4 stain = texture2D(blossomPigment, bloomUV);
-            diffuseColor.rgb *= mix(vec3(1.), stain.rgb, stain.a);
+          for (int i = 0; i < ${count}; ++i) {
+            vec2 uv = bloomUV[i];
+            if (all(greaterThan(uv, vec2(0.))) && all(lessThan(uv, vec2(1.)))) {
+              vec4 stain = texture2D(blossomPigment, uv);
+              diffuseColor.rgb *= mix(vec3(1.), stain.rgb, stain.a);
+            }
           }`);
     };
     floor.customProgramCacheKey = () => 'walker-headlight-spill-blossom-beds';
@@ -310,13 +324,9 @@ export function createBlossoms() {
     mesh, tintSand,
     update(x: number, z: number) {
       mesh.visible = false;
-      for (const { bed, region: bedRegion, axes: bedAxes } of beds) {
+      for (const { bed } of beds) {
         bed.visible = (x - bed.position.x) ** 2 + (z - bed.position.z) ** 2 < visibleRangeSquared;
-        if (bed.visible) {
-          mesh.visible = true;
-          region.value = bedRegion;
-          axes.value = bedAxes;
-        }
+        if (bed.visible) mesh.visible = true;
       }
     },
   };

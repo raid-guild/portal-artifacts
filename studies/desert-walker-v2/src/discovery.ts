@@ -34,6 +34,7 @@ export type FieldLog = {
   chapter?: Chapter;
   cruiseSeconds?: number;
   journeySeconds?: number;
+  relayReceived?: boolean;
   flowersShown?: boolean;
   condition?: Condition;
 };

@@ -73,8 +73,9 @@ function enforceOutputBudgets(game: boolean): Plugin {
   // The journal, cabinet and bundled Resonance renderer have a separate game allowance.
   // Equipment, atmospheric hazards and the repair controls share 30 KB.
   // Chapter one adds 48 KB for the pump yard, archive, recurring wells, chart and recovery.
+  // Game-only immersion controls, cabin signals, dispatch and return checkpoint add 16 KB.
   // The study retains its original 760 KB limit.
-  const limits = { ...outputBudgets, javascript: outputBudgets.javascript + (game ? 36_000 + 30_000 + 16_000 + 56_000 + 30_000 + 48_000 : 0) };
+  const limits = { ...outputBudgets, javascript: outputBudgets.javascript + (game ? 36_000 + 30_000 + 16_000 + 56_000 + 30_000 + 48_000 + 16_000 : 0) };
   return {
     name: 'walker-build-budgets',
     apply: 'build',
@@ -85,7 +86,9 @@ function enforceOutputBudgets(game: boolean): Plugin {
           observed.javascript += Buffer.byteLength(output.code);
         } else {
           const bytes = typeof output.source === 'string' ? Buffer.byteLength(output.source) : output.source.byteLength;
-          if (output.fileName.endsWith('.mp3')) observed.radio += bytes;
+          if (/^assets\/landing-call-[^/]+\.mp3$/.test(output.fileName)) {
+            if (!game || bytes > 96_000) this.error(`Landing recording has ${bytes} bytes. Game allowance is 96,000 bytes.`);
+          } else if (output.fileName.endsWith('.mp3')) observed.radio += bytes;
           if (output.fileName.endsWith('.json')) observed.shaders += bytes;
           if (/^assets\/horizon-[^/]+\.png$/.test(output.fileName)) observed.horizon += bytes;
           if (/^assets\/walker-[^/]+\.glb$/.test(output.fileName)) observed.baseGlb += bytes;
@@ -118,6 +121,9 @@ function voyageEntry(game: boolean): Plugin {
     },
     load(id) {
       // Never load the game-only illustrated field journal or derelict in the study.
+      if (!game && id.endsWith('/src/landing-intro.ts')) return 'export function createLandingIntro() {}';
+      if (!game && id.endsWith('/src/survey-relay.ts')) return 'export function createSurveyRelay() {}';
+      if (!game && id.endsWith('/src/look-controls.ts')) return 'export function installLookControls() {}';
       if (!game && id.endsWith('/src/fieldwork.ts')) return 'export function createFieldwork() {}';
       if (!game && id.endsWith('/src/landmarks.ts')) return 'export function createLandmarks() {}';
       if (!game && id.endsWith('/src/goggles.ts')) return 'export function createGoggles() {}';

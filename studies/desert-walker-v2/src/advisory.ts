@@ -1,4 +1,5 @@
 import { condition, type Fault } from './condition';
+import { acknowledgeFaults, hasUnreadFaults } from './system-status';
 import type { Action, Voyage } from './voyage';
 
 const warning: Record<Fault,string> = {
@@ -17,7 +18,13 @@ export function createAdvisory(ctx: Voyage, open: () => void) {
   button.setAttribute('aria-live','polite');
   button.hidden = edge.hidden = true;
   let nearby: Action | undefined;
-  button.onclick = () => nearby ? nearby.run() : open();
+  let previousFaults = '';
+  button.onclick = () => {
+    acknowledgeFaults(canvas);
+    button.removeAttribute('data-unread-fault');
+    if (nearby) nearby.run();
+    else open();
+  };
   canvas.parentElement!.append(edge,button);
   return (part?: Action) => {
     nearby = part;
@@ -26,7 +33,16 @@ export function createAdvisory(ctx: Voyage, open: () => void) {
     const injured = state.faults.includes('health');
     const peak = ctx.storm >= .76;
     const outside = camera === 'outside';
-    const aboard = camera === 'cockpit' || camera === 'bunk' || (camera === 'deck' && state.goggles === 'worn');
+    const aboard = camera === 'cockpit' || camera === 'bunk' || camera === 'deck' || camera === 'service';
+    const faults = canvas.dataset.faults ?? '';
+    if (faults !== previousFaults) {
+      previousFaults = faults;
+      const acknowledged = canvas.dataset.acknowledgedFaults;
+      if (acknowledged) {
+        canvas.dataset.acknowledgedFaults = acknowledged.split(' ').filter(id => faults.includes(id)).join(' ');
+      }
+    }
+    button.toggleAttribute('data-unread-fault', aboard && hasUnreadFaults(canvas));
     const hidden = canvas.dataset.droneRemote === 'true' || wreckScene === 'playing' || canvas.inert;
     const danger = outside && !injured && (onWorms === 'true' || (peak && Number(healthExposure) > 0));
     edge.hidden = hidden || (!injured && !danger);
@@ -38,7 +54,7 @@ export function createAdvisory(ctx: Voyage, open: () => void) {
       : Number(wear) >= 70 && !state.faults.includes('throttle') ? 'Drive hot · Ease throttle' : '';
     const first = injured ? 'health' : state.faults.find(id => id !== 'goggles') ?? state.faults[0] ?? (state.goggles === 'broken' ? 'goggles' : undefined);
     const failure = first ? warning[first] + (state.faults.length>1 ? ' +'+(state.faults.length-1) : '') : '';
-    const canRepair = !!first && aboard && periscope !== 'active';
+    const canRepair = !!first && aboard && ctx.drive !== 'parking' && (!periscope || periscope === 'stowed');
     const action = first ? (canRepair ? 'Resonance ↗' : 'Use cockpit Resonance') : '';
     const text = part ? part.label + ' ↗' : [alert,failure,action].filter(Boolean).join('  /  ');
     const hud = document.getElementById('survey-goggles');

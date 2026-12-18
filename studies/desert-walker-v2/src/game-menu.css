@@ -318,6 +318,24 @@ body.game.quiet #hide-strip { display: none; }
 body.game #voyage-nav { gap: .35rem; justify-content: flex-end; }
 body.game #voyage-nav button { background: #25241ded; color: #f2ddc1; min-height: 2.5rem; }
 body.game #voyage-nav button:hover { background: #493b2e; }
+#landfall-checkpoint {
+  position: absolute;
+  z-index: 4;
+  top: calc(8rem + env(safe-area-inset-top));
+  left: 50%;
+  width: max-content;
+  max-width: min(calc(100% - 2rem), 26rem);
+  transform: translateX(-50%);
+  margin: 0;
+  padding: .4rem .65rem;
+  border: 1px solid #886947;
+  border-radius: .25rem;
+  background: #25241ded;
+  color: #f2ddc1;
+  text-align: center;
+  font-size: .78rem;
+  pointer-events: none;
+}
 body.game main .viewport,
 body.game.quiet main .viewport {
   width: 100%;
@@ -461,7 +479,7 @@ body.game.drone-expanded .view-controls { display: none; }
 
 /* The physical selectors are mouse and touch controls. Keep native buttons
    available to keyboard users and expose the label when one receives focus. */
-body.game :is(#drone-tab, #rear-status, #rear-faults button):not(:focus-visible) {
+body.game :is(#drone-tab, #rear-status, #rear-objectives, #rear-faults button):not(:focus-visible) {
   position: absolute;
   width: 1px;
   height: 1px;

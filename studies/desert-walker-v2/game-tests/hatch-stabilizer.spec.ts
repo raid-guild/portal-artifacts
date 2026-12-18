@@ -1,3 +1,4 @@
+import { boardPilotSeat } from './embark';
 import { expect, test } from '@playwright/test';
 import { clock } from './field-trial';
 import { resolve } from 'node:path';
@@ -9,6 +10,7 @@ test('the hatch stabilizer works from the aisle and keeps the open hatch interlo
   await page.click('#new-journey');
   await page.fill('#journey-name', 'Hatch stabilizer');
   await page.click('#start-journey');
+  await boardPilotSeat(page);
   const canvas = page.locator('#walker');
   await expect(canvas).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
   const tick = await clock(page);
