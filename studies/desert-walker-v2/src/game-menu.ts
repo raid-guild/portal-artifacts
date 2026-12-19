@@ -139,25 +139,9 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
   let saveError = '';
   let pausedSound = false;
   let checkpointExport: Slot | undefined;
-  let checkpointTimer = 0;
-  let checkpointMessage = '';
-
-  const checkpointNotice = text('p', '');
-  checkpointNotice.id = 'landfall-checkpoint';
-  checkpointNotice.setAttribute('role', 'status');
-  checkpointNotice.hidden = true;
-  canvas.after(checkpointNotice);
   new MutationObserver(() => {
-    if (!session || !active) return;
-    if (canvas.dataset.arrived === 'true') {
-      saveCurrent();
-      return;
-    }
-    checkpointNotice.hidden = canvas.dataset.landfallApproach !== 'true';
-    if (!checkpointNotice.hidden) {
-      checkpointNotice.textContent = 'Sirocco ahead. The Walker will park at the shore.';
-    }
-  }).observe(canvas, { attributes: true, attributeFilter: ['data-landfall-approach', 'data-arrived'] });
+    if (session && active && canvas.dataset.arrived === 'true') saveCurrent();
+  }).observe(canvas, { attributes: true, attributeFilter: ['data-arrived'] });
 
   document.title = 'The Long Crossing';
   document.body.classList.add('game', 'quiet');
@@ -282,14 +266,7 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
   const saveBeforeLandfall: LandfallCheckpoint = pose => {
     if (!session || !active) return 'unavailable';
     const current = listSaves();
-    if (active.checkpointFor) {
-      showCheckpointNotice('Sirocco · Your original crossing remains in Saved Journeys.');
-      return 'saved';
-    }
-    if (current.some(slot => slot.checkpointFor === active?.id)) {
-      showCheckpointNotice('Sirocco · Return checkpoint already available.');
-      return 'saved';
-    }
+    if (active.checkpointFor || current.some(slot => slot.checkpointFor === active?.id)) return 'saved';
     const angle = Math.atan2(pose.z - oasisZ, pose.x - oasisX);
     const point = shorePoint(angle, parkClearance + 11);
     const journey = session.capture();
@@ -308,34 +285,16 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
     };
     if (current.length >= MAX_SAVES - Number(!current.some(slot => slot.id === active?.id))) {
       checkpointExport = checkpoint;
-      showCheckpointNotice('Sirocco · Slots full. Export the return checkpoint from the menu.');
       return 'full';
     }
     try {
       writeSave(checkpoint);
-      showCheckpointNotice('Sirocco · Return checkpoint saved to Saved Journeys.');
       return 'saved';
     } catch {
       checkpointExport = checkpoint;
-      showCheckpointNotice('Sirocco · Export the return checkpoint from the menu.');
       return 'unavailable';
     }
   };
-
-  // The first shoreline flyby hides the HUD. Start the notice again on return.
-  new MutationObserver(() => {
-    if (checkpointMessage && canvas.dataset.wreckScene !== 'playing') {
-      showCheckpointNotice(checkpointMessage);
-    }
-  }).observe(canvas, { attributes: true, attributeFilter: ['data-wreck-scene'] });
-
-  function showCheckpointNotice(message: string) {
-    checkpointMessage = message;
-    checkpointNotice.textContent = message;
-    checkpointNotice.hidden = false;
-    window.clearTimeout(checkpointTimer);
-    checkpointTimer = window.setTimeout(() => { checkpointNotice.hidden = true; }, 9_000);
-  }
 
   async function embark(slot?: Slot, newName = 'First crossing') {
     if (starting || session) return;
@@ -489,6 +448,11 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
     }
     dialogBody.append(text('p', active.name + ' · ' + clock(session?.capture().hour ?? startHour), 'game-note'),
       actions, text('p', 'Saved journeys resume parked in the pilot seat. Live progress stays paused while this menu is open.', 'game-note'));
+    if (checkpointExport) {
+      dialogBody.append(text('p', canvas.dataset.returnCheckpoint === 'full'
+        ? 'Save slots are full. Export the return checkpoint above.'
+        : 'Export the return checkpoint to keep it.', 'game-note'));
+    }
     if (active.journey.arrived && listSaves().some(s => s.checkpointFor === active?.id)) {
       dialogBody.append(text('p', 'To explore again, open the Before Sirocco checkpoint in Saved Journeys.', 'game-note'));
     }
@@ -712,7 +676,7 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
     definitions.className = 'game-control-reference';
     for (const [control, description] of [
       ['Drive', 'Use the Walk / Park switch or press W or S. Drag the top of the steering wheel or hold A or D to steer. Q and E adjust the throttle.'],
-      ['Periscope', 'Pull the cockpit handle or press P. Drag or use the arrow keys to look, and scroll or use the zoom buttons. Press Escape to stow.'],
+      ['Periscope', 'Pull the cockpit handle or press P. Drag or use the arrow keys to look, and scroll or use the zoom buttons. Mark sighting pins the ground under the reticle. Press Escape to stow.'],
       ['Camera', 'Use the shutter on the drone or scope. Press J and open Photos to caption or download a picture. Photos stay on this device and are separate from exported journey files.'],
       ['Field papers', 'Check both sides of the pilot’s page. File a paper on foot, then open Filed papers on the clipboard to follow its bearings.'],
       ['Wells', 'With a harvester fitted, park by a well and launch the drone. Harvest a load and mark your position. Regrowth takes 20 minutes of journey time.'],
@@ -722,7 +686,7 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
       ['Goggles', 'Recover them with the pilot’s log at Walker 17. Calibrate them with Resonance, then use G to wear or stow them. Take photos on foot or call up the drone.'],
       ['Weather', 'Time passes naturally. When the wind rises, park and stabilize to avoid damage. Stay inside during sandstorms and keep clear of black worm beds.'],
       ['Look', 'Drag, swipe, or use the arrow keys. Right-click or press Shift+F10 for nearby actions. Enable click-to-look there, then click empty space. Esc releases the cursor.'],
-      ['Orders', 'Press ORDERS on the rear monitor for your assignment and the latest dispatch. STATUS shows any repairs.'],
+      ['Orders', 'Click the rear monitor. A lit ORDERS key signals an update. STATUS shows repairs. Use COLOR and NIGHT beside the zoom dial, then Step back to leave.'],
       ['Survey clipboard', 'Click the paper chart or press J to check bearings, write notes and revisit discoveries. Investigate a wreck on foot to recover its log.'],
       ['Explore', 'Stand up to walk with WASD or the touch direction pad. Click the seat to sit.'],
       ['Interact', 'Click switches and instruments, or use Inspect and I to find nearby actions.'],

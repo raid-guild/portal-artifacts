@@ -237,7 +237,7 @@ test('the discovery needs an on-foot visit and persists across reload',async({pa
 
 test('old journeys, malformed logs and vehicle clearance',async()=>{
   const {parseSave}=await import('../src/saves');
-  const {avoidWreck,WRECK,canWalkPastWreck}=await import('../src/discovery');
+  const {avoidWreck,WRECK,canWalkPastWreck,contactKnown,targetFor}=await import('../src/discovery');
   const old={version:1,id:'before',name:'Before',savedAt:0,journey:{
     pose:{x:0,z:0,yaw:0},distance:0,throttle:.29,arrived:false,stable:false,
     cabinLights:true,hour:15.5,flow:false,storm:0,headlights:0,battery:1,
@@ -252,6 +252,12 @@ test('old journeys, malformed logs and vehicle clearance',async()=>{
     const fieldLog={seen:false,recovered:false,notes:'',waypoint};
     expect(parseSave(JSON.stringify({...old,journey:{...old.journey,fieldLog}})).journey.fieldLog).toEqual(fieldLog);
   }
+  const preRelay = {seen:false,recovered:false,notes:'',relayReceived:false,waypoint:'oasis'} as const;
+  expect(contactKnown(preRelay)).toBe(false);
+  expect(contactKnown({...preRelay, seen:true})).toBe(true);
+  expect(contactKnown({...preRelay, waypoint:undefined})).toBe(true);
+  expect(contactKnown({...preRelay, waypoint:'contact'})).toBe(true);
+  expect(targetFor({...preRelay, waypoint:undefined})?.name).toBe('Possible contact');
   const start={x:0,z:0};
   const {walkOutside}=await import('../src/outside');
   for(const direction of [1,-1]) {
@@ -433,9 +439,10 @@ test('tracked waypoint updates at rest, switches off and persists per journey',a
   await start(page);
   const canvas=page.locator('#walker');
   const selector=page.locator('#track-waypoint');
-  await expect(canvas).toHaveAttribute('data-gyro-target','024');
+  await expect(canvas).toHaveAttribute('data-gyro-target','001');
   await page.keyboard.press('j');
-  await expect(selector).toHaveValue('contact');
+  await expect(selector).toHaveValue('oasis');
+  await expect(selector.locator('option[value=contact]')).toHaveCount(0);
   await selector.selectOption('off');
   await expect(canvas).toHaveAttribute('data-gyro-target','off');
   await page.keyboard.press('Escape');
@@ -469,11 +476,54 @@ async function loadTrial(page:Page,name:string,measure=false,full=false) {
   await expect(page.locator('#walker')).toHaveAttribute('data-ready','true',{timeout:60000});
 }
 
+test('the muted warning reveals an optional contact without changing the selected route', async ({page}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('walker:game-settings:v1', JSON.stringify({ sound: false, volume: .5 }));
+  });
+  await start(page);
+  const canvas = page.locator('#walker');
+  const select = page.locator('#track-waypoint');
+  const contact = select.locator('option[value=contact]');
+  const advance = await clock(page);
+  await page.keyboard.press('j');
+  await expect(contact).toHaveCount(0);
+  await expect(select).toHaveValue('oasis');
+  await page.keyboard.press('Escape');
+
+  const heading = await canvas.getAttribute('data-heading');
+  const oasisBearing = await canvas.getAttribute('data-gyro-target');
+  await page.keyboard.press('w');
+  await advance(1, 14);
+  await expect(canvas).toHaveAttribute('data-relay', 'received');
+  await expect(canvas).toHaveAttribute('data-sound', 'off');
+  await expect(canvas).toHaveAttribute('data-heading', heading!);
+  await expect(canvas).toHaveAttribute('data-gyro-target', oasisBearing!);
+
+  await page.keyboard.press('j');
+  await expect(contact).toHaveText('Possible contact');
+  await expect(select).toHaveValue('oasis');
+  await select.selectOption('contact');
+  await expect(canvas).not.toHaveAttribute('data-gyro-target', oasisBearing!);
+  await page.keyboard.press('Escape');
+  await page.click('#game-menu');
+  await page.click('#save-journey');
+  const log = (await saved(page)).journey.fieldLog;
+  expect(log?.relayReceived).toBe(true);
+  expect(log?.waypoint).toBe('contact');
+
+  await page.reload();
+  await page.click('#continue-journey');
+  await expect(canvas).toHaveAttribute('data-ready', 'true', {timeout:60000});
+  await page.keyboard.press('j');
+  await expect(contact).toHaveText('Possible contact');
+  await expect(select).toHaveValue('contact');
+});
+
 test('the ordinary crossing passes behind the ridge without forcing an encounter',async({page})=>{
   await start(page);
   const advance=await clock(page);
   const canvas=page.locator('#walker');
-  await expect(canvas).toHaveAttribute('data-gyro-target','024');
+  await expect(canvas).toHaveAttribute('data-gyro-target','001');
   await page.keyboard.press('w');
   await advance(650);
   expect(Number(await canvas.getAttribute('data-world-x'))).toBeLessThan(-195);
@@ -501,9 +551,11 @@ test('first approach parks at full throttle, shows the wreck once and resumes',a
   const docked=await droneState();
   await page.keyboard.press('w');
   await advance(7);
-  await expect(page.locator('#wreck-sighting')).toContainText('stay aboard');
+  await expect(page.locator('#orders-message')).toContainText('Move closer and stay aboard.');
+  await expect(page.locator('#rear-objectives')).toHaveAttribute('data-alert', '');
+  await expect(page.locator('#wreck-sighting')).toHaveCount(0);
   await capture('sighting');
-  await click('wreck-sighting');
+  await page.keyboard.press('j');
   await expect(page.locator('#clipboard-record')).toContainText('launch the survey drone');
   await page.keyboard.press('Escape');
   await advance(47);
@@ -546,7 +598,7 @@ test('first approach parks at full throttle, shows the wreck once and resumes',a
   await expect(canvas).toHaveAttribute('data-wreck-scene','complete');
   await expect(canvas).toHaveAttribute('data-camera','cockpit');
   await capture('returned');
-  await expect(page.locator('#wreck-sighting')).toBeHidden();
+  await expect(page.locator('#orders-message')).not.toContainText('Move closer and stay aboard.');
   await page.keyboard.press('j');
   await expect(page.locator('#clipboard-record')).toContainText('exposed cab');
   await page.keyboard.press('Escape');
@@ -668,7 +720,8 @@ test('a glancing pass shows blossoms without interrupting drive',async({page},in
   console.log('cockpit',await canvas.getAttribute('data-frame-metrics'));
   await page.screenshot({path:info.outputPath('ridge.jpg'),quality:94});
   await advance(17);
-  await expect(page.locator('#flower-survey-hint')).toContainText('rear monitor');
+  await expect(page.locator('#orders-message')).toContainText('Blood blossoms sighted.');
+  await expect(page.locator('#flower-survey-hint')).toHaveCount(0);
   await page.screenshot({path:info.outputPath('lee.jpg'),quality:95});
   await advance(49);
   await expect(canvas).toHaveAttribute('data-drive','walking');
@@ -717,7 +770,7 @@ for (const flowers of [true,false]) {
     await advance(.22,23);
     await page.keyboard.up('w');
     await advance(.1);
-    await expect(page.locator('#rear-monitor')).toBeVisible();
+    await expect(page.locator('#rear-monitor')).toHaveCSS('clip-path', 'inset(50%)');
     await click('rear-monitor');
     await advance(.5);
     await click('drone-tab');

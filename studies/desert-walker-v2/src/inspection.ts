@@ -7,11 +7,11 @@ import { createSpecimens, type SampleSite } from './specimens';
 import { createFieldwork } from './fieldwork';
 import type { WellId } from './chapter';
 import { createResonance } from './resonance';
-import { surveyGuidance } from './discovery';
 import * as THREE from 'three';
 import { clockPanel, dialTime, type Action, type Voyage } from './voyage';
 import { makeCab } from './instruments';
 import type { Journey } from './saves';
+import type { PointToMark } from './clipboard';
 
 type Deck = ReturnType<typeof import('./deck-controls').setupDeck>;
 type Base = Pick<Voyage, 'model'|'camera'|'scene'|'canvas'|'render'|'fieldLog'|'waypointPosition'|'pilotScope'>;
@@ -71,24 +71,6 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
   const advise = __GAME__ && field ? createAdvisory(ctx,openRepairs) : undefined;
   const maintenance = __GAME__ && field ? createMaintenance(ctx, target => resonance?.open(target, true)) : undefined;
   const clock:Action = {label:'Clock & weather',run:ctx.clock};
-  const sighting = __GAME__ ? document.createElement('button') : null;
-  if (sighting) {
-    const message = document.createElement('div');
-    message.setAttribute('role', 'status');
-    sighting.id = 'wreck-sighting';
-    sighting.type = 'button';
-    sighting.hidden = true;
-    const title = document.createElement('strong');
-    title.textContent = 'Wreck sighted · Clipboard updated';
-    sighting.append(title, surveyGuidance);
-    sighting.onclick = () => {
-      sighting.hidden = true;
-      cab.actions()[3].run();
-    };
-    message.append(sighting);
-    canvas.parentElement!.append(message);
-  }
-
   function pilotControls() {
     const sourceDrive = get('walk-toggle') as HTMLButtonElement;
     const sourceThrottle = get('throttle') as HTMLInputElement;
@@ -154,6 +136,8 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     const sourceActions: HTMLButtonElement[] = [];
     for (const b of buttons) {
       const name=b.textContent!.trim();
+      if (__GAME__ && b.id === 'rear-monitor') continue;
+      if (__GAME__ && b.id === 'leave-window' && actions.some(action => action.label === 'Step back')) continue;
       if (actions.some(a=>a.label.toLowerCase()===name.toLowerCase())) continue;
       if (!document.body.classList.contains('quiet') && (b.closest('.presets') || b.id==='walk-toggle')) continue;
       if (__GAME__ && seated) {
@@ -169,12 +153,6 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
   function contextActions() {
     const { actions, sourceActions, seated } = availableActions();
     if (seated) actions.push({ label: 'Throttle and drive', run: showThrottle });
-    if (canvas.dataset.camera === 'monitor') {
-      for (const id of ['rear-objectives', 'rear-status', 'drone-tab']) {
-        const button = document.getElementById(id) as HTMLButtonElement | null;
-        if (button && !button.disabled) actions.unshift({label: button.textContent!.trim(), run: () => button.click()});
-      }
-    }
     for (const source of sourceActions) {
       if (!source.disabled && !source.closest('[hidden]')) actions.push({
         label: source.textContent!.trim(), run: () => source.click(),
@@ -235,6 +213,7 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     const quiet=document.body.classList.toggle('quiet');
     get('hide-strip').textContent=quiet?'Show controls':'Hide controls';
     get('hide-strip').setAttribute('aria-pressed',String(quiet));
+    if (__GAME__) base.render();
   };
   get('hide-strip').onclick=toggleStrip;
   window.addEventListener('keydown',e=>{
@@ -302,7 +281,6 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     if (__GAME__ && ctx.fieldLog && !document.hidden) {
       ctx.fieldLog.journeySeconds = (ctx.fieldLog.journeySeconds ?? 0) + dt;
     }
-    if (sighting && !sighting.hidden && ctx.fieldLog?.approachShown) sighting.hidden = true;
     ctx.drive=drive; ctx.throttle=Number(canvas.dataset.throttle);ctx.pose=pose;
     ctx.grade=Number(canvas.dataset.grade)||0;ctx.phase=Number(canvas.dataset.phase)||0;
     ctx.sound=canvas.dataset.sound==='on';ctx.reduced=reduced;
@@ -330,14 +308,10 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     ...controls,
     ...(__GAME__ ? {
       showThrottle, contextActions,
+      markWaypoint: cab.markWaypoint,
       recoverGoggles() { return goggles?.recover() ?? false; },
       stopResonance() { resonance?.stop(); },
       repairAtMonitor(target: Fault) { resonance?.open(target, true); },
-      notifyWreck() {
-        if (!sighting || ctx.fieldLog?.approachShown) return;
-        sighting.hidden = false;
-        window.setTimeout(() => { sighting.hidden = true; }, 12000);
-      },
       refreshDrive() { refreshDriveControls?.(); },
       captureInstruments: cab.captureInstruments,
       restoreInstruments: cab.restoreInstruments,
@@ -356,8 +330,8 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     repairAtMonitor(target: Fault): void;
     showThrottle(): void;
     contextActions(): Action[];
+    markWaypoint?(point: PointToMark): boolean;
     recoverGoggles(): boolean;
-    notifyWreck(): void;
     refreshDrive(): void;
     captureInstruments(): Pick<Journey, 'radio' | 'route'>;
     restoreInstruments(save: Journey): void;

@@ -14,6 +14,7 @@
   box-shadow: inset 3px 0 #ffc577;
 }
 #cruise-cancel:disabled { opacity: 1; cursor: default; }
+body.game.quiet #walker[data-cruise="blocked"] ~ #cruise-cancel { display: none; }
 #walker-fps:not([hidden]) ~ #cruise-cancel { top: calc(3rem + env(safe-area-inset-top)); }
 @media (max-width: 700px) {
   #cruise-cancel { top: calc(3rem + env(safe-area-inset-top)); font-size: .67rem; padding: .4rem; min-height: 2.25rem; }

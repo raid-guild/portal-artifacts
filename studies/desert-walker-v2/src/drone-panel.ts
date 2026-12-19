@@ -165,6 +165,17 @@ export function createDronePanel(
   const labels = { docked: 'Docked', launching: 'Launching', survey: 'Surveying', returning: 'Returning' };
   return {
     open, close,
+    ...(__GAME__ ? {
+      prepareSurvey() {
+        if (!active) {
+          drone.recall();
+          return;
+        }
+        const restoreFocus = panel.contains(document.activeElement);
+        close();
+        if (restoreFocus) canvas.focus({ preventScroll: true });
+      },
+    } : {}),
     get active() { return active; },
     toggleRemote,
     get remote() { return remote; },

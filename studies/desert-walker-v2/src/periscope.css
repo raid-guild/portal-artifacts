@@ -71,7 +71,15 @@
 }
 .scope-readings output { color: #fff0c5; font-size: .82rem; }
 #scope-range { display: inline-block; min-width: 5ch; }
-.scope-controls { bottom: clamp(3.5rem, 10%, 6rem); gap: .25rem; pointer-events: auto; }
+.scope-controls {
+  bottom: clamp(3.5rem, 10%, 6rem);
+  gap: .25rem;
+  width: max-content;
+  max-width: calc(100% - 1.5rem);
+  flex-wrap: wrap;
+  justify-content: center;
+  pointer-events: auto;
+}
 .scope-controls button {
   min-height: 2.6rem;
   min-width: 2.6rem;
@@ -84,6 +92,14 @@
 }
 .scope-controls button:hover { background: #493723; }
 .scope-controls button:disabled { opacity: .6; }
+#scope-mark-status { position: absolute; }
+#scope-mark-status:not(:empty) {
+  top: calc(100% + .35rem);
+  padding: .3rem .5rem;
+  background: #241a10ee;
+  text-align: center;
+  white-space: normal;
+}
 #scope-stow { color: #241a10; background: #dfb485; }
 @media (max-height: 530px) {
   .scope-controls { bottom: 2.95rem; }

@@ -184,8 +184,8 @@ export function createFieldwork(ctx: Voyage, access: Access): Module {
       chapter.papers.push(id);
       if (!chapter.visited.includes(id)) chapter.visited.push(id);
       (chapter.paperTimes ??= {})[id] = log.journeySeconds ?? 0;
+      message(id === 'oasis' ? 'Sirocco intake log filed. Survey complete.' : site.lead ? 'Paper filed. New bearing on the clipboard.' : 'Paper filed on the clipboard.');
       ctx.close();
-      message(id === 'oasis' ? 'Sirocco intake log filed. Survey ready to report.' : site.lead ? 'Paper filed. New bearing on the clipboard.' : 'Paper filed on the clipboard.');
     });
     file.disabled = filed;
     page.append(file);

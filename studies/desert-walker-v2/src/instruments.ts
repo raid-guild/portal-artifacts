@@ -3,7 +3,7 @@ import type { Journey } from './saves';
 import { clockMount, oilGauge, radioKnobs, radioKnobX, radioKnobY, radioMount } from './cockpit';
 import { cabRandom } from './cab-textures';
 import { createClipboard, markWreck, type PointToMark } from './clipboard';
-import { availableSites, bearingTo, targetFor, trackedPin } from './discovery';
+import { availableSites, bearingTo, contactKnown, targetFor, trackedPin } from './discovery';
 import { sites } from './chapter';
 import { approachGap, oasisX, oasisZ, shorePoint } from './shore';
 import { createSpotSchedule } from './radio-spots';
@@ -714,7 +714,7 @@ function createChart(ctx: Voyage) {
     }
     if (__GAME__ && ctx.fieldLog) {
       const { seen, recovered } = ctx.fieldLog;
-      markWreck(ink, projectX, projectY, seen, recovered);
+      if (contactKnown(ctx.fieldLog)) markWreck(ink, projectX, projectY, seen, recovered);
       ink.save();
       ink.font = 'bold 9px monospace';
       for (const id of visibleSites) {
@@ -781,7 +781,8 @@ function createChart(ctx: Voyage) {
     if (!log) return 0;
     // Reserve one digit group per count so adding a paper always redraws the chart.
     return Number(log.seen) + 2 * Number(log.recovered) + 4 * Number(!!log.chapter?.pumpLead)
-      + 8 * (log.chapter?.visited.length ?? 0) + 128 * (log.chapter?.papers.length ?? 0);
+      + 8 * (log.chapter?.visited.length ?? 0) + 128 * (log.chapter?.papers.length ?? 0)
+      + 2048 * Number(contactKnown(log));
   }
   return {
     chart, sheet, texture, draw,

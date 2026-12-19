@@ -76,8 +76,7 @@ for (const [name,from,to,minimum] of [['Six',WRECK,'pump',25],['Hollow',sites.pu
     await tick(60,9);
     await tick(.2,3);
     await expect(canvas).toHaveAttribute('data-drive','parked');
-    const log=await page.evaluate(()=>document.getElementById('wreck-survey-waiting')?.textContent);
-    if (log && await page.locator('#wreck-survey-waiting').isVisible()) expect(log).toContain(target.name);
+    if (await canvas.getAttribute('data-survey-hold')) await expect(page.locator('#orders-message')).toContainText(target.name);
     else await expect(page.locator('#wreck-scene')).toHaveAttribute('data-site',to);
     expect(errors).toEqual([]);
   });

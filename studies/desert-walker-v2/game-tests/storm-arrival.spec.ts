@@ -29,14 +29,14 @@ test('a sandstorm defers Walker 17 through save and reload, then launches once',
   await page.reload();
   let advance = await continueJourney(page);
   const canvas = page.locator('#walker');
-  const wait = page.locator('#wreck-survey-waiting');
+  const wait = page.locator('#orders-message');
   const scene = page.locator('#wreck-scene');
   await expect(canvas).toHaveAttribute('data-storm-stage', 'peak');
   await page.keyboard.press('w');
   await advance(.5, 15);
   await expect(canvas).toHaveAttribute('data-drive', 'parked');
   await expect(scene).toBeHidden();
-  await expect(wait).toContainText('Waiting for the sand to clear');
+  await expect(wait).toContainText('Wait for the sand to clear');
   await page.screenshot({ path: info.outputPath('storm-arrival.jpg'), quality: 92 });
   await page.click('#game-menu');
   await page.click('#save-journey');
@@ -46,7 +46,7 @@ test('a sandstorm defers Walker 17 through save and reload, then launches once',
 
   await page.reload();
   advance = await continueJourney(page);
-  await expect(wait).toBeVisible();
+  await expect(wait).toContainText('Wait for the sand to clear');
   await page.keyboard.press('t');
   await expect(page.locator('#instrument')).toBeVisible();
   await advance(90);
@@ -58,7 +58,7 @@ test('a sandstorm defers Walker 17 through save and reload, then launches once',
   await advance(.1, 3);
   await expect(scene).toBeVisible();
   await expect(scene).toHaveAttribute('data-site', 'wreck');
-  await expect(wait).toBeHidden();
+  await expect(wait).not.toContainText('Wait for the sand to clear');
   await page.keyboard.press('Escape');
   await advance(.4, 3);
   await expect(scene).toBeHidden();
@@ -80,7 +80,7 @@ test('a grounded drone leaves the survey pending until Resonance repairs it', as
   await page.evaluate(({ storage, slot }) => localStorage.setItem(storage, JSON.stringify([slot])), { storage, slot });
   await page.reload();
   const advance = await continueJourney(page);
-  await expect(page.locator('#wreck-survey-waiting')).toContainText('Repair it with Resonance');
+  await expect(page.locator('#orders-message')).toContainText('Repair the drone with Resonance');
   await page.keyboard.press('r');
   await page.selectOption('#resonance-target', 'drone');
   await page.check('#resonance-assist');

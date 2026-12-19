@@ -112,7 +112,7 @@ test('the expanded drone feed offers a shutter while the Walker holds its course
   try { await advance(.22, 23); }
   finally { await page.keyboard.up('w'); }
   await advance(.1);
-  await expect(page.locator('#rear-monitor')).toBeVisible();
+  await expect(page.locator('#rear-monitor')).toHaveCSS('clip-path', 'inset(50%)');
   await click('rear-monitor');
   await advance(.5);
   await click('drone-tab');

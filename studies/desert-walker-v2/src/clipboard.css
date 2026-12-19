@@ -196,38 +196,6 @@
   .field-specimen { width: 7rem; }
 }
 
-body.game #wreck-sighting {
-  position: absolute;
-  z-index: 5;
-  left: max(.7rem, env(safe-area-inset-left));
-  top: max(.7rem, env(safe-area-inset-top));
-  min-height: 44px;
-  max-width: min(37ch, 70vw);
-  padding: .37rem .65rem;
-  border: 1px solid #ba8f61;
-  border-radius: .22rem;
-  background: #30271bf5;
-  color: #f2d1a5;
-  font: 700 .8rem/1.25 Georgia, serif;
-  text-align: left;
-  box-shadow: 0 .16rem .55rem #20130bb0;
-}
-
-body.game:not(.quiet) #wreck-sighting { top: calc(6.2rem + env(safe-area-inset-top)); }
-
-body.game #wreck-sighting strong {
-  display: block;
-  margin-bottom: .18rem;
-  color: #ffc98c;
-}
-body.game #wreck-sighting { font-weight: 400; line-height: 1.35; }
-
-body.game #wreck-sighting:hover { background: #4d3625; }
-
-@media (max-width: 600px) {
-  body.game #wreck-sighting { top: calc(4.1rem + env(safe-area-inset-top)); }
-}
-
 .field-paper-record {
   margin-block: .95rem;
   padding-top: .65rem;

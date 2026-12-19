@@ -176,13 +176,15 @@ After an intentional visual change, update the snapshots with `npm run baseline:
 
 ## Immersion pass
 
+New contracts initially track Sirocco. The first transmission or a visual sighting adds a contact without changing the selected bearing. Use **Mark sighting** through the scope to pin terrain without identifying an unknown site. An automatic survey recalls a deployed drone. Look for a lit Orders key at the rear monitor for approach instructions and survey holds.
+
 Right-click or press Shift+F10 to open nearby actions and opt into click-to-look. Escape returns the cursor. A first clear crossing receives a short offline dispatch. The voice in `src/survey-relay.mp3` is synthetic, generated locally with Kokoro and filtered for the cabin receiver. The arrival branch is stored separately as Before Sirocco when space permits. See the [playtest guide](docs/chapter-playtest.md) for storage fallback and new approaches.
 
 Run `WALKER_LIGHTING=all npm run verify:game -- sightlines.spec.ts` to capture the four bearings from the seat, pilot scope and aerial periscope at noon, dusk and night.
 
 ## Rendering budgets
 
-The game build reserves 36 KB of JavaScript for the game shell and another 30 KB for the clipboard, wreck, hatch control, waypoint gyro, arrival scene and blood blossoms. Pilot optics and graphics settings have 16 KB above those allowances, and fieldwork plus Resonance have another 56 KB. Equipment, weather and repairs reserve 30 KB. Chapter One adds 48 KB. The immersion pass adds 16 KB for controls, signals, the relay, rear orders and checkpoints, bringing the game cap to 992 KB. The opening sequence shares that JavaScript budget and has a separate 96 KB allowance for its recording. The study retains its 760 KB budget. The game scales the shared hull emblem to 768 pixels to offset new textures. The gyro uses the existing dial atlas.
+The game build reserves 36 KB of JavaScript for the game shell and another 30 KB for the clipboard, wreck, hatch control, waypoint gyro, arrival scene and blood blossoms. Pilot optics and graphics settings have 16 KB above those allowances, and fieldwork plus Resonance have another 56 KB. Equipment, weather and repairs reserve 30 KB. Chapter One adds 48 KB. The immersion pass adds 16 KB for controls, signals, the relay, rear orders and checkpoints, bringing the game cap to 992 KB. The opening sequence shares that JavaScript budget and has a separate 96 KB allowance for its recording. Ground sightings, contact discovery and survey recall add 3 KB, bringing the game limit to 995 KB. The study retains its 760 KB budget. The game scales the shared hull emblem to 768 pixels to offset new textures. The gyro uses the existing dial atlas.
 
 The static study measures peak work across five camera presets plus a standing deck frame at 1100 × 750. Separate samples cover the Walker in motion and the view from underneath it. Porthole, side access, rear monitor and mobile checks cover appearance and interaction. Phase 2 raises the complexity caps for the additional model detail. The triangle cap accounts for the crew deck. The size cap measures the original GLB response.
 

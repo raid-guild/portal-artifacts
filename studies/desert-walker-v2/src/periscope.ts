@@ -12,6 +12,8 @@ type Options = {
   render(): void;
   sound(open: boolean): void;
   reduced(): boolean;
+  markSighting(x: number, z: number): boolean;
+  sightingBlocked(distance: number | null): string;
 };
 
 const homePitch = -.11;
@@ -147,7 +149,7 @@ function makeInstrument(model: Object3D) {
   return { slide, prism, grip, bar, mast };
 }
 
-export function createPeriscope({ model, canvas, groundHeight, render, sound, reduced }: Options) {
+export function createPeriscope({ model, canvas, groundHeight, render, sound, reduced, markSighting, sightingBlocked }: Options) {
   const { slide, prism, grip, bar, mast } = makeInstrument(model);
   const camera = new PerspectiveCamera(51, 1, .04, 650);
   const position = new Vector3();
@@ -170,7 +172,9 @@ export function createPeriscope({ model, canvas, groundHeight, render, sound, re
       <button type="button" id="scope-zoom-out" aria-label="Zoom out">−</button>
       <button type="button" id="scope-zoom-in" aria-label="Zoom in">+</button>
       <button type="button" id="scope-reset">Forward</button>
+      <button type="button" id="scope-mark" aria-describedby="scope-mark-status" disabled>Mark sighting</button>
       <button type="button" id="scope-stow">Stow</button>
+      <span id="scope-mark-status" role="status"></span>
     </div>`;
   canvas.parentElement!.append(panel);
   const bearingReadout = panel.querySelector<HTMLOutputElement>('#scope-bearing')!;
@@ -186,6 +190,8 @@ export function createPeriscope({ model, canvas, groundHeight, render, sound, re
   let lastCompassBearing = -1;
   const zoomOut = panel.querySelector<HTMLButtonElement>('#scope-zoom-out')!;
   const zoomIn = panel.querySelector<HTMLButtonElement>('#scope-zoom-in')!;
+  const mark = panel.querySelector<HTMLButtonElement>('#scope-mark')!;
+  const markStatus = panel.querySelector<HTMLSpanElement>('#scope-mark-status')!;
 
   let open = false;
   let deployed = 0;
@@ -193,6 +199,7 @@ export function createPeriscope({ model, canvas, groundHeight, render, sound, re
   let motionStart = 0;
   let moving = false;
   let lastRange = -Infinity;
+  let groundDistance: number | null = null;
   let azimuth = 0;
   let pitch = homePitch;
   let magnification = 1;
@@ -269,13 +276,14 @@ export function createPeriscope({ model, canvas, groundHeight, render, sound, re
   controls('#scope-zoom-in', () => zoom(Math.log(1.5)));
   controls('#scope-zoom-out', () => zoom(-Math.log(1.5)));
 
-  function rangeToGround() {
+  function distanceToGround() {
     if (direction.y >= 0) return null;
     function clearance(distance: number) {
       const x = position.x + distance * direction.x;
       const z = position.z + distance * direction.z;
       return position.y + distance * direction.y - groundHeight(x, z);
     }
+    if (clearance(0) <= 0) return null;
     let near = 0;
     for (let far = .5; far < 450; far = far * 1.07 + .6) {
       if (clearance(far) > 0) {
@@ -287,10 +295,27 @@ export function createPeriscope({ model, canvas, groundHeight, render, sound, re
         if (clearance(middle) > 0) near = middle;
         else far = middle;
       }
-      return Math.round(far * 1.5);
+      return far;
     }
     return null;
   }
+
+  function setMarkStatus(reason: string) {
+    if (mark.disabled !== !!reason) mark.disabled = !!reason;
+    if (markStatus.textContent !== reason) markStatus.textContent = reason;
+  }
+
+  mark.onclick = () => {
+    if (!open || moving) return;
+    const distance = distanceToGround();
+    const blocked = sightingBlocked(distance);
+    if (blocked || distance === null) {
+      setMarkStatus(blocked);
+      return;
+    }
+    const point = target.copy(position).addScaledVector(direction, distance);
+    if (markSighting(point.x, point.z)) deploy(false);
+  };
 
   placeInstrument();
   setState();
@@ -318,6 +343,7 @@ export function createPeriscope({ model, canvas, groundHeight, render, sound, re
       if (!open) return;
       azimuth = MathUtils.euclideanModulo(azimuth - horizontal, turn);
       pitch = MathUtils.clamp(pitch - vertical, -.79, .5);
+      lastRange = -Infinity;
       render();
     },
     zoom,
@@ -369,11 +395,13 @@ export function createPeriscope({ model, canvas, groundHeight, render, sound, re
         zoomOut.disabled = magnification <= 1;
       }
       if (now - lastRange >= 120) {
-        const range = rangeToGround();
+        groundDistance = distanceToGround();
+        const range = groundDistance === null ? null : Math.round(groundDistance * 1.5);
         rangeReadout.value = range === null ? '—' : range + ' m';
         canvas.dataset.scopeRange = range === null ? 'none' : String(range);
         lastRange = now;
       }
+      setMarkStatus(sightingBlocked(groundDistance));
     },
   };
 }

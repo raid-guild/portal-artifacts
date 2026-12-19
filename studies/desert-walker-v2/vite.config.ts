@@ -74,8 +74,9 @@ function enforceOutputBudgets(game: boolean): Plugin {
   // Equipment, atmospheric hazards and the repair controls share 30 KB.
   // Chapter one adds 48 KB for the pump yard, archive, recurring wells, chart and recovery.
   // Game-only immersion controls, cabin signals, dispatch and return checkpoint add 16 KB.
+  // Scope pins, staged contact discovery and survey recall add 3 KB in game mode.
   // The study retains its original 760 KB limit.
-  const limits = { ...outputBudgets, javascript: outputBudgets.javascript + (game ? 36_000 + 30_000 + 16_000 + 56_000 + 30_000 + 48_000 + 16_000 : 0) };
+  const limits = { ...outputBudgets, javascript: outputBudgets.javascript + (game ? 36_000 + 30_000 + 16_000 + 56_000 + 30_000 + 48_000 + 16_000 + 3_000 : 0) };
   return {
     name: 'walker-build-budgets',
     apply: 'build',

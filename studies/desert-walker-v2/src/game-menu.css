@@ -314,27 +314,18 @@ body.game > main > header {
   margin: 0;
 }
 body.game > main > header > :is(h1,p),
-body.game.quiet #hide-strip { display: none; }
+body.game.quiet #hide-strip,
+body.game.quiet #chronos { display: none; }
 body.game #voyage-nav { gap: .35rem; justify-content: flex-end; }
 body.game #voyage-nav button { background: #25241ded; color: #f2ddc1; min-height: 2.5rem; }
 body.game #voyage-nav button:hover { background: #493b2e; }
-#landfall-checkpoint {
+#orders-message {
   position: absolute;
-  z-index: 4;
-  top: calc(8rem + env(safe-area-inset-top));
-  left: 50%;
-  width: max-content;
-  max-width: min(calc(100% - 2rem), 26rem);
-  transform: translateX(-50%);
-  margin: 0;
-  padding: .4rem .65rem;
-  border: 1px solid #886947;
-  border-radius: .25rem;
-  background: #25241ded;
-  color: #f2ddc1;
-  text-align: center;
-  font-size: .78rem;
-  pointer-events: none;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 body.game main .viewport,
 body.game.quiet main .viewport {
@@ -347,15 +338,7 @@ body.game #status { background: #26241b; color: #e8cfab; }
 body.game #walker.over-wheel { cursor: grab; }
 body.game #walker.steering-wheel { cursor: grabbing; }
 body.game .drive-control { top: 3.8rem; }
-body.game.quiet .drive-control:has(#walk-toggle:not([hidden])) { display: flex; }
-body.game.quiet .viewport:has(#walker[data-camera="cockpit"]) .drive-control {
-  top: calc(3.8rem + env(safe-area-inset-top));
-  right: max(.7rem, env(safe-area-inset-right));
-  max-width: calc(100vw - 1.4rem);
-}
-body.game.quiet .viewport:has(#walker[data-camera="cockpit"]) #walk-toggle {
-  display: none;
-}
+body.game.quiet .drive-control { display: none; }
 body.game .view-controls {
   position: fixed;
   inset: auto max(.7rem, env(safe-area-inset-right)) max(.72rem, env(safe-area-inset-bottom)) max(.7rem, env(safe-area-inset-left));
@@ -479,7 +462,8 @@ body.game.drone-expanded .view-controls { display: none; }
 
 /* The physical selectors are mouse and touch controls. Keep native buttons
    available to keyboard users and expose the label when one receives focus. */
-body.game :is(#drone-tab, #rear-status, #rear-objectives, #rear-faults button):not(:focus-visible) {
+body.game :is(#rear-monitor, #rear-color, #rear-night, #drone-tab, #rear-status, #rear-objectives, #rear-faults button):not(:focus-visible),
+body.game.quiet :is(#descend, #board, #find-stairs):not(:focus-visible) {
   position: absolute;
   width: 1px;
   height: 1px;

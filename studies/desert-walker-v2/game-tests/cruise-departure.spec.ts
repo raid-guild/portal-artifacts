@@ -58,9 +58,17 @@ test('a storm suspends charged cruise, then clear weather releases it', async ({
   await page.keyboard.press('w');
   await tick(1, 12);
   await expect(canvas).toHaveAttribute('data-cruise', 'held');
-  await tick(1, 53);
+  // Observe the transition itself. Time spent loading the scene can move
+  // the storm forward before the test clock starts controlling frames.
+  for (let elapsed = 0; elapsed < 53; elapsed++) {
+    await tick(1);
+    if (await canvas.getAttribute('data-cruise') === 'active') break;
+  }
   await expect(canvas).toHaveAttribute('data-cruise', 'active');
-  await expect(charge).toContainText(/4× cruise · (5\d|60)s/);
+  await expect(charge).toContainText(/4× cruise · (59|60)s/);
+  const secondsAtRelease = Number((await charge.textContent())?.match(/(\d+)s/)?.[1]);
+  await tick(1, 5);
+  await expect(charge).toContainText(`4× cruise · ${secondsAtRelease - 5}s`);
   expect(errors).toEqual([]);
 });
 
@@ -74,7 +82,11 @@ test('a throttle fault reports the limit and prevents cruise', async ({ page }, 
   const charge = page.locator('#cruise-cancel');
   await expect(canvas).toHaveAttribute('data-throttle', '0.25');
   await expect(canvas).toHaveAttribute('data-cruise', 'blocked');
+  await expect(charge).toBeHidden();
+  await page.keyboard.press('h');
   await expect(charge).toContainText('Throttle fault');
+  await expect(charge).toBeVisible();
+  await page.keyboard.press('h');
   await page.screenshot({path: info.outputPath('throttle-warning.jpg'),quality:92});
   await page.keyboard.press('r');
   await expect(page.locator('#resonance-target')).toHaveValue('throttle');
