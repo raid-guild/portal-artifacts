@@ -33,9 +33,25 @@ A pilot reached Sirocco before reading the guide, then stayed to watch the sunse
 3. A containment mistake let the trial spread beyond the lab. The outbreak killed the colony. The player finds remains, including altered skeletons in the lab. Keep the present-day crossing solitary.
 4. The employer supplied a chart with the research perimeter removed. How much the employer knows remains open. Decide that before writing the report choices.
 
-The archive’s missing line encloses the research sites. The pressure anomaly at Six and the contradictory intake readings at Sirocco are two records of the same event. Use the existing 04:13–04:17 interval to tie the shutdown to the failed containment attempt. The ordinary worms and flowers are native to the basin. A natural bed alone is no evidence of a weapons test.
+The field papers connect the greenhouse tray at White Ridge, the return line at Six, the survey master sheet and Sirocco’s intake with a single batch number, C6-41. The archive’s missing line encloses the research sites. The pressure anomaly at Six and the contradictory intake readings at Sirocco are two records of the same event. The ordinary worms and flowers are native to the basin. The trial involved a separate strain.
 
-**Writing gate.** Draft one greenhouse record, one trial order and one shutdown log before building more places. Each should change how the preceding evidence reads. Test them in reverse order too. If a clue needs a new faction, mystery or interaction to explain it, cut it. Keep project names provisional.
+### Records for later sites
+
+**Greenhouse bench · C6-41**
+
+> Bare sand at the start of the watch. One red patch in the left tray. A dark thread in the right. Where they met, the first leaf reached the glass in five minutes. I moved my chair closer because I thought I’d missed it happening.
+
+**Annex transfer order · C6-41**
+
+> Transfer all remaining cultures to the annex. Suspend greenhouse trials. The next test will use live tissue under the weapons authorization. Retain C6-41 on all paperwork and equipment. The transfer date may be left blank on the public record.
+
+**Containment shutdown log · C6-41**
+
+> 04:13 · Intake shut. Six reports pressure on the return.
+>
+> 04:17 · Isolation failed. Return still reading 2.41. Venn says the dry reservoir has passed the upper mark. He wants me to check his gauge. I’m leaving mine here.
+
+Reading from the greenhouse makes the annex order feel like a betrayal of the work. Finding the shutdown first leaves an anomaly to explain. The later records should make either order worth following. File each through the same clipboard interaction, with the three full texts available only at their respective sites.
 
 ## 8.2 · Give each journey its own wells
 
@@ -61,7 +77,10 @@ Draw a tiny research tree on one page of the clipboard. Two observations converg
 
 Either specimen can come first. Record each observation once. Keep the jars intact and save the result with the journey. Skip research points, recipes, extra currencies and a separate inventory screen. Defer pouch transfers until carrying something creates a meaningful choice.
 
-**Optional visual test.** After the first successful culture, let the pilot choose one short field trial on bare sand. A few steps later a fringe of green breaks through the oldest footprint. The rear camera catches it first. The drone can reveal a short green line crossing the dunes. Leave gaps, keep the prints readable and let the pilot photograph it. Reuse a bounded set of recent footprints. No permanent world painting, spreading simulation or repeat harvest. Keep this a contained demonstration of plant growth. The weapons strain was engineered separately.
+**First culture cutscene.** On the first successful calibration, save the result and cut to the glass dish. Let the cabin fall quiet enough to hear the Walker through the bench. Hold on bare sand for a beat, then watch one green shoot open under the lamp. End on the shoot before returning control. Offer Skip and Esc. With reduced motion, show a still close-up of the sprout. Save the discovery before playback so skipping, reloading or repeating the experiment leaves the result on the bench without replaying the scene.
+
+**8.3.1 · Propagation.** Keep the jars for research. After the first shoot, the bench can run a separate Resonance circuit with one harvested load of each species. The first eligible landing spends the pair. Each batch plants 24 footfalls on bare sand. Repeat as supplies permit. Save the resulting patches independently of disappearing footprints. Preserve old trial patches without charging for them.
+
 
 **Playtest gate.** Can someone connect the shoot to the greenhouse without explanatory dialogue? Do they turn around to look at the trail? If the effect overwhelms the desert or suggests a new farming task, keep the shoot in the jar. Test interrupted calibration, reload, both collection orders and a journey with no samples.
 
@@ -77,6 +96,8 @@ Build one place at a time. These are candidate scenes, not six mandatory stops. 
 | 8.5 · Research annex | The same irrigation hardware feeding sealed rooms | An order redirects the work to a weapons trial. |
 | 8.5 · Containment lab | A split tank lit by an emergency lamp | A flyby lingers on altered skeletal remains. The trial worked. |
 | 8.5 · Breach | A ruptured return line leads back toward the basin | The shutdown log connects the failed isolation to Six and Sirocco. Combine with the lab if the walk adds little. |
+
+**The first hidden greenhouse.** Scout from the archive along the old perimeter. A few dark ribs break the skyline before the green shows through roof glass. Use the scope to see the colour from a distance. On first approach, use the familiar skippable drone flyby. Start against the dry outside wall and follow a line of broken panes until the living patch fills the frame. Keep the opening in reach on foot. A bench holds the C6-41 greenhouse record and a small rooted specimen in a sealed dish. Let the player file the paper, collect the sealed sample and take a photograph with the existing interactions. Keep both finds available after skipping the flyby. Use a still view with reduced motion. The pilot can leave with only one find and continue straight to Sirocco.
 
 **The empty Walker.** Keep its role simple. Its last delivery route is still running.
 

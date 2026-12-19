@@ -15,7 +15,7 @@ export type Session = {
 };
 
 type Settings = GraphicsSettings & { sound: boolean; volume: number };
-type Page = 'pause' | 'new' | 'saves' | 'settings' | 'controls' | 'credits' | 'rename' | 'delete';
+type Page = 'pause' | 'new' | 'saves' | 'settings' | 'controls' | 'notes' | 'credits' | 'rename' | 'delete';
 
 const settingsKey = 'walker:game-settings:v1';
 const startHour = 15.5;
@@ -120,7 +120,7 @@ function titleWind() {
 
 export type LandfallCheckpoint = (pose: Journey['pose']) => 'saved' | 'full' | 'unavailable';
 
-export function bootGame(start: (restore: Journey | undefined, id: string, checkpoint?: LandfallCheckpoint) => Promise<Session | undefined>) {
+export function bootGame(start: (restore: Journey | undefined, id: string, checkpoint?: LandfallCheckpoint, persist?: () => boolean) => Promise<Session | undefined>) {
   const main = document.querySelector('main')!;
   const canvas = document.querySelector<HTMLCanvasElement>('#walker')!;
   const instrument = document.querySelector<HTMLDialogElement>('#instrument')!;
@@ -171,11 +171,15 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
   const continueButton = button('Continue Journey', () => saves[0] && void embark(saves[0]), 'continue-journey');
   continueButton.setAttribute('aria-describedby', 'title-save-detail');
   const newButton = button('New Journey', () => show('new'), 'new-journey');
+  const notes = document.querySelector<HTMLTemplateElement>('#playtest-notes')!.content;
+  const log = button('Playtest Notes', () => show('notes'), 'game-notes');
+  log.append(text('span', notes.querySelector('article')!.dataset.version!, 'log-badge'));
   titleActions.append(
     continueButton,
     newButton,
     button('Saved Journeys', () => show('saves'), 'saved-journeys'),
     button('Settings', () => show('settings'), 'game-settings'),
+    log,
     button('Credits', () => show('credits'), 'game-credits'),
   );
 
@@ -306,7 +310,7 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
     main.hidden = false;
     try {
       const id = slot?.id ?? slotId();
-      const live = await start(slot?.journey, id, saveBeforeLandfall);
+      const live = await start(slot?.journey, id, saveBeforeLandfall, () => saveCurrent());
       if (!live) throw new Error('Walker did not initialize.');
       session = live;
       active = slot ?? { version: 1, id, name: newName, savedAt: Date.now(), journey: live.capture() };
@@ -401,6 +405,10 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
       case 'controls':
         heading.textContent = 'Controls';
         drawControls();
+        break;
+      case 'notes':
+        heading.textContent = 'Playtest Notes';
+        dialogBody.append(notes.cloneNode(true));
         break;
       case 'credits':
         heading.textContent = 'Credits';
@@ -699,7 +707,8 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
   }
 
   function drawCredits() {
-    dialogBody.append(text('p', 'The Long Crossing is a Desert Walker game.'),
+    dialogBody.append(text('p', 'Built by RaidGuild', 'guild-credit'),
+      text('p', 'The Long Crossing is a Desert Walker game.'),
       text('p', 'The Walker, the Sirocco Oasis, and the survey voyage were developed for this project.'),
       text('p', 'Diesel recording by DAVESTALKER, CC0. Radio announcements by RaidGuild.'));
   }
@@ -729,7 +738,7 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
     if (event.key !== 'Escape' || !session || event.repeat || instrument.open || canvas.dataset.droneRemote === 'true' ||
         canvas.dataset.periscope === 'active' || canvas.dataset.periscope === 'deploying') return;
     const camera = canvas.dataset.camera;
-    if (camera && ['bunk', 'hatch', 'porthole', 'monitor', 'outside', 'service'].includes(camera)) return;
+    if (camera && ['bunk', 'hatch', 'porthole', 'monitor', 'outside', 'service', 'culture'].includes(camera)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     openPause();

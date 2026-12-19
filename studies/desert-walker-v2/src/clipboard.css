@@ -222,3 +222,52 @@
 #contract-page .contract-copy { margin-top: 0; }
 .contract-relay { border-left: 2px solid #925030; padding-left: .65rem; }
 .field-note-sheet p, .field-paper-record .field-report-copy, #contract-page .field-report-copy { white-space: pre-line; overflow-wrap: anywhere; }
+
+.culture-tree {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.42rem .52rem;
+  margin: .85rem auto;
+  max-width: 34rem;
+  text-align: center;
+}
+
+.culture-branch, .culture-result {
+  position: relative;
+  border: 1px solid #80573c90;
+  padding: .6rem .38rem;
+  border-radius: .16rem 1% .08rem 2%;
+  background: #b48b5225;
+}
+
+.culture-branch[data-observed="true"][data-specimen="flower"] { border-color: #954f41; }
+.culture-branch[data-observed="true"][data-specimen="worm"] { border-color: #4c4335; }
+.culture-branch::after {
+  position: absolute;
+  inset: 100% -.26rem auto 50%;
+  height: .74rem;
+  border: solid #80573c;
+  border-width: 0 0 1px 1px;
+  border-radius: 0 0 0 35%;
+  content: '';
+}
+.culture-branch:nth-child(2)::after {
+  inset-inline: -.26rem 50%;
+  border-width: 0 1px 1px 0;
+  border-radius: 0 0 35% 0;
+}
+.culture-result {
+  grid-column: 1 / -1;
+  margin-inline: .65rem;
+}
+.culture-result::before {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  height: .7rem;
+  border-left: 1px solid #80573c;
+  content: '';
+}
+.culture-result[data-growth="true"] { border-color: #64704c; }
+.culture-result .field-status { margin: .46rem 0 0; }
+.culture-sketch { display: block; width: 6.75rem; height: auto; margin: .55rem auto 0; }

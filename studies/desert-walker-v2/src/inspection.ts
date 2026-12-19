@@ -5,6 +5,8 @@ import { createMaintenance } from './maintenance';
 import { tickCondition, devControls, type Fault } from './condition';
 import { createSpecimens, type SampleSite } from './specimens';
 import { createFieldwork } from './fieldwork';
+import { createCultureBench, type BenchPart } from './culture-bench';
+import { observe, canCalibrate, completeCulture, canPropagate, armPropagation, propagationStatus, type Culture } from './culture';
 import type { WellId } from './chapter';
 import { createResonance } from './resonance';
 import * as THREE from 'three';
@@ -24,6 +26,10 @@ type FieldSystems = {
   toggleDrone(): void;
   onWorms(): boolean;
   refreshEquipment(): void;
+  cultureTime(): number;
+  cultureBlocked(): boolean;
+  revealCulture(): boolean;
+  persistCulture(): boolean;
 };
 export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:PointerEvent)=>Action | undefined, field?: FieldSystems) {
   const { canvas, camera } = base;
@@ -55,6 +61,130 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
   const cab = makeCab(ctx);
   const specimens = __GAME__ && field ? createSpecimens(ctx, field.near, field.tapFieldwork) : undefined;
   const resonance = __GAME__ && field ? createResonance(ctx, field.charge) : undefined;
+  const bench = __GAME__ && field ? createCultureBench(ctx.model) : undefined;
+  const emptyCulture: Culture = {};
+  const cultureState = () => ctx.fieldLog?.chapter?.culture ?? emptyCulture;
+  let observation: { kind: 'flower' | 'worm'; start: number } | undefined;
+  let observationFrame: number | undefined;
+  const saveWarning = 'Save unavailable · Export from Menu';
+  let warning = '';
+  let benchNote = '';
+  const focusedAtBench = () => canvas.dataset.camera === 'culture';
+  const atBench = () => canvas.dataset.camera === 'deck' &&
+    Math.hypot(Number(canvas.dataset.deckX) + .2, Number(canvas.dataset.deckZ) - .49) < .85;
+  const hint = bench ? document.createElement('output') : undefined;
+  if (hint) {
+    hint.id = 'culture-note';
+    hint.setAttribute('role', 'status');
+    canvas.parentElement!.append(hint);
+  }
+
+  function benchMessage(message: string) {
+    if (focusedAtBench()) benchNote = message;
+  }
+
+  function focusBench() {
+    if (!atBench() || field?.cultureBlocked()) return;
+    warning = '';
+    benchNote = '';
+    deck.inspectCulture?.();
+  }
+
+  function dishAction(kind: 'flower' | 'worm'): Action {
+    const name = kind === 'flower' ? 'blossom' : 'worm';
+    const collected = ctx.fieldLog?.samples?.includes(kind);
+    const recorded = !!cultureState()[kind];
+    return {
+      label: recorded ? 'Examine ' + name + ' trace'
+        : collected ? 'Observe ' + name + ' dish' : 'Missing ' + name + ' specimen',
+      run() {
+        if (!focusedAtBench() || field?.cultureBlocked() || !ctx.fieldLog || !field) return;
+        const learned = observe(ctx.fieldLog, kind);
+        if (learned) {
+          observation = ctx.reduced ? undefined : { kind, start: field.cultureTime() };
+          field.tapFieldwork?.();
+        }
+        const message = recorded || collected
+          ? kind === 'flower' ? 'Red pigment spreads in the sand.' : 'Black filament moves through sand.'
+          : 'Collect a ' + name + ' specimen first.';
+        const saved = !learned || field.persistCulture();
+        benchMessage(saved ? message : saveWarning);
+        base.render();
+      },
+    };
+  }
+
+  function switchAction(): Action {
+    const culture = cultureState();
+    const log = ctx.fieldLog;
+    const ready = !!ctx.fieldLog && canCalibrate(ctx.fieldLog);
+    const missing = !culture.flower && !culture.worm ? 'both dishes' : culture.flower ? 'worm dish' : 'blossom dish';
+    return {
+      label: culture.shoot && log ? canPropagate(log) ? 'Propagation' : propagationStatus(log)
+        : ready ? 'Calibrate culture' : 'Observe ' + missing + ' first',
+      run() {
+        if (!focusedAtBench() || field?.cultureBlocked() || !log || !field) return;
+        if (ctx.drive === 'parking') {
+          benchMessage('Wait for the Walker to settle.');
+          return;
+        }
+        if (cultureState().shoot) {
+          if (!canPropagate(log)) return;
+          field.tapFieldwork?.();
+          resonance?.openBench('propagation', () => {
+            if (!armPropagation(log)) return;
+            warning = field.persistCulture() ? '' : saveWarning;
+            base.render();
+          });
+          return;
+        }
+        if (!canCalibrate(log)) {
+          benchMessage('Observe ' + missing + ' first.');
+          return;
+        }
+        observation = undefined;
+        field.tapFieldwork?.();
+        resonance?.openBench('culture', () => {
+          if (!completeCulture(log)) return;
+          benchNote = '';
+          bench?.setNote('');
+          const saved = field.revealCulture();
+          warning = saved ? '' : saveWarning;
+        });
+      },
+    };
+  }
+
+  const labAction: Action = { label: 'Culture bench', run: focusBench };
+
+  function cultureAction(part: BenchPart): Action | undefined {
+    if (atBench()) return labAction;
+    if (!focusedAtBench()) return;
+    if (part === 'flower' || part === 'worm') return dishAction(part);
+    if (part === 'calibrate' || part === 'trial') return switchAction();
+  }
+
+  function renderBench(reveal?: number) {
+    if (!bench || !field) return;
+    const log = ctx.fieldLog;
+    const culture = cultureState();
+    const note = focusedAtBench() && reveal === undefined
+      ? warning || (culture.shoot && log && ctx.drive !== 'parking' ? propagationStatus(log) : benchNote)
+      : '';
+    bench.setNote(note);
+    if (hint && hint.value !== note) hint.value = note;
+    const progress = observation ? (field.cultureTime() - observation.start) / 960 : undefined;
+    if (progress !== undefined && progress >= 1) observation = undefined;
+    bench.setState(culture, reveal,
+      observation && { kind: observation.kind, progress: Math.max(0, progress!) });
+    if (observation && ctx.drive === 'parked' && observationFrame === undefined && !document.hidden) {
+      observationFrame = requestAnimationFrame(() => {
+        observationFrame = undefined;
+        if (observation && !document.hidden) base.render();
+      });
+    }
+  }
+
   const work = __GAME__ && field ? createFieldwork(ctx, {
     harvestTarget: field.harvestTarget,
     markWaypoint: point => cab.markWaypoint?.(point) ?? false,
@@ -124,6 +254,8 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     const actions = seated ? [...cab.actions()] : deck.isActive() ? [...deck.actions()] : [];
     if (__GAME__ && seated && base.pilotScope) actions.push(base.pilotScope());
     if (__GAME__ && seated && resonance) actions.push(...resonance.actions());
+    if (__GAME__ && bench && atBench()) actions.unshift(labAction);
+    if (__GAME__ && bench && focusedAtBench()) actions.unshift(dishAction('flower'), dishAction('worm'), switchAction());
     if (__GAME__ && !seated && specimens) actions.push(...specimens.actions());
     if (__GAME__ && goggles) actions.push(...goggles.actions());
     if (__GAME__ && work) actions.push(...work.actions());
@@ -217,7 +349,7 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
   };
   get('hide-strip').onclick=toggleStrip;
   window.addEventListener('keydown',e=>{
-    if (__GAME__ && canvas.dataset.droneRemote === 'true') return;
+    if (__GAME__ && (canvas.inert || canvas.dataset.droneRemote === 'true')) return;
     if(dialog.open) {
       if(e.key==='Escape'){ e.preventDefault();close(); }
       e.stopImmediatePropagation();
@@ -249,6 +381,13 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
       const monitor = (includeMonitorTap ? field?.monitorHit?.(event) : undefined) ?? deck.hit(ray);
       if (monitor?.label === 'Step back' && canvas.dataset.rearPage) return;
       return monitor;
+    }
+    if (__GAME__ && bench && (atBench() || focusedAtBench())) {
+      const part = bench.pick(ray);
+      const action = part && cultureAction(part);
+      if (action) return action;
+      // The focused worktop has one exit prompt. Empty space stays inert.
+      if (focusedAtBench()) return;
     }
     if (deck.isActive()) return maintenance?.hit(ray) ?? goggles?.hit(ray) ?? specimens?.hit(ray) ?? work?.hit(ray) ?? deck.hit(ray) ?? (deck.nearPilot() ? cab.hit(ray) : undefined);
     if(canvas.dataset.camera==='cockpit')return resonance?.hit(ray) ?? systemHit(event) ?? cab.hit(ray);
@@ -307,7 +446,7 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
   return {
     ...controls,
     ...(__GAME__ ? {
-      showThrottle, contextActions,
+      showThrottle, contextActions, bench, renderBench,
       markWaypoint: cab.markWaypoint,
       recoverGoggles() { return goggles?.recover() ?? false; },
       stopResonance() { resonance?.stop(); },
@@ -326,6 +465,8 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
       },
     } : {}),
   } as typeof controls & {
+    bench?: ReturnType<typeof createCultureBench>;
+    renderBench(reveal?: number): void;
     stopResonance(): void;
     repairAtMonitor(target: Fault): void;
     showThrottle(): void;

@@ -475,3 +475,53 @@ body.game.quiet :is(#descend, #board, #find-stairs):not(:focus-visible) {
   pointer-events: none;
 }
 body.game #rear-faults:not(:focus-within) { position: absolute; }
+
+.log-badge {
+  display: inline-block;
+  margin-left: .65em;
+  padding: .08em .32em;
+  border: 1px solid currentColor;
+  border-radius: .15rem;
+  font-size: .74em;
+  vertical-align: .1em;
+}
+.game-dialog[data-page="notes"] { line-height: 1.45; }
+.game-dialog-body .log-version {
+  margin: 0 0 .32rem;
+  font: 700 .92rem var(--game-mono);
+  color: #f7b677;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+}
+.game-dialog-body article h3 {
+  margin: 0 0 .6rem;
+  font: 700 1.36rem/1.15 var(--game-heading);
+}
+.log-question {
+  padding-left: .75rem;
+  border-left: 2px solid #c88753;
+  color: #f7c593;
+}
+.game-dialog-body details { border-top: 1px solid #8c745451; }
+.game-dialog-body summary {
+  padding: .85rem 0;
+  cursor: pointer;
+  font: 700 1rem var(--game-mono);
+}
+.game-dialog-body summary:hover { color: #f7b677; }
+.game-dialog-body .guild-credit {
+  display: flex;
+  align-items: center;
+  gap: .9rem;
+  padding-block: .5rem 1rem;
+  border-bottom: 1px solid #8c745451;
+  font: 750 1.3rem/1.2 var(--game-heading);
+}
+.guild-credit::before {
+  content: '';
+  flex: 0 0 3.6rem;
+  aspect-ratio: 112 / 105;
+  background: #f7b677;
+  /* Official artwork from https://brand.raidguild.org/assets/logos/symbol-black.svg */
+  mask: url('./assets/raidguild-symbol.svg') center / contain no-repeat;
+}

@@ -45,33 +45,31 @@ function wormPigment() {
   return texture;
 }
 
-export function tintWormSand(floor: THREE.MeshBasicMaterial, saltWidth: number) {
+export function tintWormSand(floor: THREE.MeshBasicMaterial) {
   const pigment = wormPigment();
   const centers = wormIds.map(id => new THREE.Vector2(sites[id].x, sites[id].z));
   Object.assign(floor, { wormPigment: pigment });
+  // The blossom shader supplies the shared basin coordinates.
   const lightSand = floor.onBeforeCompile;
+  const programKey = floor.customProgramCacheKey();
   floor.onBeforeCompile = (shader, renderer) => {
     lightSand(shader, renderer);
     shader.uniforms.wormPigment = { value: pigment };
     shader.uniforms.wormCenters = { value: centers };
-    shader.vertexShader = 'varying vec2 wormSand;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
-      #include <begin_vertex>
-      wormSand = (uv - .5) * vec2(${saltWidth.toFixed(1)}, -${saltWidth.toFixed(1)});`);
     shader.fragmentShader = `
       uniform sampler2D wormPigment;
       uniform vec2 wormCenters[${centers.length}];
-      varying vec2 wormSand;
     ` + shader.fragmentShader.replace('#include <map_fragment>', `
       #include <map_fragment>
       for (int i = 0; i < ${centers.length}; i++) {
-        vec2 stainUV = (wormSand - wormCenters[i]) / vec2(${bedRadiusX * 2.5}, -${bedRadiusZ * 2.55}) + .5;
+        vec2 stainUV = (basinSand - wormCenters[i]) / vec2(${bedRadiusX * 2.5}, -${bedRadiusZ * 2.55}) + .5;
         if (all(greaterThan(stainUV, vec2(0.))) && all(lessThan(stainUV, vec2(1.)))) {
           vec4 stain = texture2D(wormPigment, stainUV);
           diffuseColor.rgb *= mix(vec3(1.), stain.rgb, stain.a);
         }
       }`);
   };
-  floor.customProgramCacheKey = () => 'walker-headlights-with-blossom-and-worm-stains';
+  floor.customProgramCacheKey = () => `${programKey}-worm-stains-${centers.length}`;
 }
 
 type Ground = (x: number, z: number) => number;

@@ -1,7 +1,12 @@
 import type { FieldLog } from './discovery';
+import type { Culture } from './culture';
+import { fieldEvidence } from './field-evidence';
+import { seededWellIds, wellLayout, type Layout, type SeededWellId } from './well-layout';
 
-export type SiteId = 'pump' | 'hollow' | 'archive' | 'oasis' | 'ridge' | 'flower2' | 'flower3' | 'flower4' | 'worm1' | 'worm2';
-export type WellId = 'hollow' | 'ridge' | 'flower2' | 'flower3' | 'flower4' | 'worm1' | 'worm2';
+type FixedWellId = 'hollow' | 'ridge' | 'flower2' | 'flower3' | 'flower4' | 'worm1' | 'worm2';
+type FixedSiteId = 'pump' | 'archive' | 'oasis' | FixedWellId;
+export type WellId = FixedWellId | SeededWellId;
+export type SiteId = FixedSiteId | SeededWellId;
 export type ChapterSample = 'mineral' | 'foil' | 'water';
 export type SampleId = 'glass' | 'flower' | 'worm' | ChapterSample;
 export type Site = {
@@ -15,6 +20,7 @@ export type Site = {
   sample?: SampleId;
 };
 export type Chapter = {
+  layout?: Layout;
   visited: SiteId[];
   surveyed: SiteId[];
   papers: SiteId[];
@@ -23,32 +29,33 @@ export type Chapter = {
   pumpLead?: true;
   harvests?: Partial<Record<WellId, { at: number; count: number }>>;
   paperTimes?: Partial<Record<SiteId, number>>;
+  culture?: Culture;
 };
 
-export const sites: Record<SiteId, Site> = {
+export const fixedSites: Record<FixedSiteId, Site> = {
   pump: {
     x: -464, z: -270, name: 'Pump House Six', radius: 21,
-    note: '04:13   DISCHARGE   0.00   /   RETURN   2.41 · 04:17   RETURN   2.41. We pulled the drive belt yesterday. I can still hear the gauge. Check the stake at Black Hollow.',
+    note: fieldEvidence.pump,
     lead: 'hollow', sample: 'mineral',
   },
   hollow: {
     x: -619, z: -385, name: 'Black Hollow', radius: 14, kind: 'worm',
-    note: 'The birds came back this morning. None of them landed. We moved the stake twice. Both times the sand turned black by dawn. See the boundary sheet in the survey archive.',
+    note: fieldEvidence.hollow,
     lead: 'archive', sample: 'worm',
   },
   archive: {
     x: -764, z: -190, name: 'Survey archive', radius: 21,
-    note: 'Settlement grid 06. A red line encloses the entire basin on the old sheet. On the copy they sent us, the seal is in exactly the same place. The line is gone.',
+    note: fieldEvidence.archive,
     sample: 'foil',
   },
   oasis: {
     x: -625, z: -12, name: 'Sirocco Oasis', radius: 38,
-    note: '04:13   Intake closed. Reservoir dry.   — Venn\n\n04:17   Water at the upper mark. No flow through the pipe. Who signed the line above this one?',
+    note: fieldEvidence.oasis,
     sample: 'water',
   },
   ridge: {
     x: -245, z: -102, name: 'White ridge', radius: 14, kind: 'flower',
-    note: '9 Frost · First bloom, four days after the pumps stopped. Sand red to the depth of a thumb.',
+    note: fieldEvidence.ridge,
     sample: 'flower',
   },
   flower2: { x: -168, z: 111, name: 'Blood blossoms', radius: 14, kind: 'flower', sample: 'flower' },
@@ -59,10 +66,42 @@ export const sites: Record<SiteId, Site> = {
 };
 
 export const landmarkIds = ['pump', 'archive'] as const;
-export const siteIds = Object.keys(sites) as SiteId[];
-export const wellIds = siteIds.filter((id): id is WellId => !!sites[id].kind);
-export const flowerIds = ['ridge', 'flower2', 'flower3', 'flower4'] as const satisfies readonly WellId[];
-export const wormIds = ['worm1', 'worm2', 'hollow'] as const satisfies readonly WellId[];
+export const fixedSiteIds = Object.keys(fixedSites) as FixedSiteId[];
+export const fixedWellIds = fixedSiteIds.filter((id): id is FixedWellId => !!fixedSites[id].kind);
+export const fixedFlowerIds = ['ridge', 'flower2', 'flower3', 'flower4'] as const;
+const fixedWormIds = ['worm1', 'worm2', 'hollow'] as const;
+
+// Session lookups use this catalogue after the layout has been installed.
+// Save parsing uses the fixed catalogue and version-specific ID lists.
+export const sites = { ...fixedSites } as Record<SiteId, Site>;
+export const siteIds: SiteId[] = [...fixedSiteIds];
+export const wellIds: WellId[] = [...fixedWellIds];
+export const flowerIds: WellId[] = [...fixedFlowerIds];
+export const wormIds: WellId[] = [...fixedWormIds];
+
+export const seededSiteIds: readonly SiteId[] = [...fixedSiteIds, ...seededWellIds];
+export const seededWellCatalogue: readonly WellId[] = [...fixedWellIds, ...seededWellIds];
+
+export function fixedSite(id: SiteId): Site | undefined {
+  return fixedSites[id as FixedSiteId];
+}
+
+export function activateLayout(layout?: Layout) {
+  for (const id of seededWellIds) delete sites[id];
+  siteIds.splice(fixedSiteIds.length);
+  wellIds.splice(fixedWellIds.length);
+  flowerIds.splice(fixedFlowerIds.length);
+  wormIds.splice(fixedWormIds.length);
+  if (!layout) return;
+  for (const { id, x, z } of wellLayout(layout.seed)) {
+    const kind = id === 'flower5' || id === 'flower6' ? 'flower' : 'worm';
+    const flower = kind === 'flower';
+    sites[id] = { x, z, kind, name: flower ? 'Blood blossoms' : 'Worm bed', radius: flower ? 14 : 10, sample: kind };
+    siteIds.push(id);
+    wellIds.push(id);
+    (flower ? flowerIds : wormIds).push(id);
+  }
+}
 
 export function chapterFor(log: FieldLog): Chapter {
   return log.chapter ??= { visited: [], surveyed: [], papers: [] };

@@ -38,7 +38,7 @@ export function installLookControls(canvas: HTMLCanvasElement, access: LookAcces
   }
   const locked = () => document.pointerLockElement === canvas;
   const contextAllowed = () => !canvas.inert && !document.hidden && !document.querySelector('dialog[open]') &&
-    canvas.dataset.wreckScene !== 'playing' && ['cockpit', 'deck', 'outside', 'bunk', 'monitor', 'hatch', 'porthole', 'service'].includes(canvas.dataset.camera ?? '') &&
+    canvas.dataset.wreckScene !== 'playing' && ['cockpit', 'deck', 'outside', 'bunk', 'monitor', 'hatch', 'porthole', 'service', 'culture'].includes(canvas.dataset.camera ?? '') &&
     canvas.dataset.droneRemote !== 'true' && canvas.dataset.droneExpanded !== 'true' &&
     !['active', 'deploying'].includes(canvas.dataset.periscope ?? '');
   const available = () => contextAllowed() && ['cockpit', 'deck', 'outside', 'bunk'].includes(canvas.dataset.camera ?? '');

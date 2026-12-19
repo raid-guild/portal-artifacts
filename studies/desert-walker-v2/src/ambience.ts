@@ -886,6 +886,7 @@ export function createAmbience(
   let progressing = false;
   let sound = false;
   let volume = 1;
+  let sceneLevel = 1;
   let paused = false;
   let walking = false;
   let engineRunning = false;
@@ -912,11 +913,12 @@ export function createAmbience(
 
   const isCabin = (view: string | undefined) => (
     view === 'cockpit' || view === 'deck' || view === 'porthole' || view === 'hatch' || view === 'monitor' ||
-    view === 'bunk' || view === 'service'
+    view === 'bunk' || view === 'service' || (__GAME__ && view === 'culture')
   );
   const transition = (view: string | undefined) => view === 'stairs' || view === 'outside';
 
   function renderInterval() {
+    if (__GAME__ && sceneLevel < 1) return Infinity;
     const view = canvas.dataset.camera;
     if (canvas.dataset.gaitSampling === 'manual') return Infinity;
     if (!reduceMotion.matches && (isCabin(view) || transition(view) || weather > .03)) return 85;
@@ -1024,7 +1026,7 @@ export function createAmbience(
   }
 
   document.addEventListener('visibilitychange', () => {
-    audio?.level(sound && !document.hidden, __GAME__ ? volume : 1);
+    audio?.level(sound && !document.hidden, __GAME__ ? volume * sceneLevel : 1);
     if (document.hidden) {
       audio?.dronePower(0);
       clearTimeout(timer);
@@ -1063,7 +1065,11 @@ export function createAmbience(
       },
       setVolume(value: number) {
         volume = value;
-        audio?.level(sound && !document.hidden, volume);
+        audio?.level(sound && !document.hidden, volume * sceneLevel);
+      },
+      setSceneLevel(value: number) {
+        sceneLevel = value;
+        audio?.level(sound && !document.hidden, volume * sceneLevel);
       },
       pause(value: boolean) {
         paused = value;
@@ -1161,7 +1167,7 @@ export function createAmbience(
           canvas.dataset.audioState = 'unavailable';
         });
       }
-      audio?.level(on && !document.hidden, __GAME__ ? volume : 1);
+      audio?.level(on && !document.hidden, __GAME__ ? volume * sceneLevel : 1);
       update(false);
     },
     hitSwitch(event: PointerEvent): Switch | null {

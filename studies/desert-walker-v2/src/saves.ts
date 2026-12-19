@@ -1,5 +1,9 @@
 import { condition, faultIds, fullThrottleSeconds, stormDamageSeconds, type Condition, type Fault } from './condition';
-import { flowerIds, sites, siteIds, wellIds, type Chapter, type SiteId, type WellId } from './chapter';
+import { fixedFlowerIds, fixedSite, fixedSiteIds, fixedWellIds, seededSiteIds, seededWellCatalogue,
+  type Chapter, type SampleId, type SiteId, type WellId } from './chapter';
+import { cultureTrailSteps, maxCultureContacts, type Culture } from './culture';
+import { harvestedTotals } from './harvest';
+import type { Layout } from './well-layout';
 import { availableSites, isWaypoint, MAX_FIELD_NOTES, MAX_WAYPOINT_NAME, MAX_WAYPOINT_NOTES, MAX_WAYPOINTS, type FieldLog } from './discovery';
 
 export type Journey = {
@@ -32,10 +36,12 @@ export type Slot = {
 
 export const MAX_SAVES = 12;
 export const MAX_SAVE_NAME = 48;
-export const MAX_SAVE_BYTES = 128 * 1024;
+// Allow an indented export with a full route, footprints, notes and growth map.
+export const MAX_SAVE_BYTES = 256 * 1024;
 const storageKey = 'the-long-crossing.journeys.v1';
 const worldLimit = 1_000_000;
 const headingLimit = Math.PI * 2;
+const maxPrints = 96;
 
 function object(value: unknown): Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
@@ -78,8 +84,66 @@ function readCondition(value: unknown, recovered: boolean): Condition {
   };
 }
 
-function readChapter(value: unknown, journeySeconds: number): Chapter {
+function readLayout(value: unknown): Layout {
+  const layout = object(value);
+  if (layout.version !== 1) throw new Error('This survey layout is unsupported.');
+  const seed = number(layout.seed, 0, 0xffffffff);
+  if (!Number.isInteger(seed)) throw new Error('The survey seed is invalid.');
+  return { version: 1, seed };
+}
+
+function readCulture(value: unknown, journeySeconds: number, samples?: SampleId[]): Culture {
   const source = object(value);
+  const culture: Culture = {};
+  for (const key of ['flower', 'worm', 'shoot', 'trial', 'armed'] as const) {
+    if (source[key] === undefined) continue;
+    if (source[key] !== true) throw new Error('The culture record is invalid.');
+    culture[key] = true;
+  }
+  if ((culture.flower && !samples?.includes('flower')) ||
+      (culture.worm && !samples?.includes('worm')) ||
+      (culture.shoot && !(culture.flower && culture.worm)) ||
+      ((culture.trial || culture.armed) && !culture.shoot)) throw new Error('The culture record is incomplete.');
+  if (source.pairsUsed !== undefined) {
+    culture.pairsUsed = number(source.pairsUsed, 1, maxCultureContacts / cultureTrailSteps);
+    if (!culture.shoot || !Number.isInteger(culture.pairsUsed)) throw new Error('The vat ledger is invalid.');
+  }
+  if (source.remaining !== undefined) {
+    culture.remaining = number(source.remaining, 1, cultureTrailSteps - 1);
+    if (!culture.pairsUsed || culture.armed || !Number.isInteger(culture.remaining)) {
+      throw new Error('The Propagation charge is invalid.');
+    }
+  }
+  if (source.trail !== undefined) {
+    if (!culture.trial && !culture.pairsUsed) throw new Error('The culture trail is invalid.');
+    let lastPlanting = 0;
+    culture.trail = array(source.trail, maxCultureContacts).map(value => {
+      const contact = object(value);
+      const at = number(contact.at, lastPlanting, journeySeconds);
+      lastPlanting = at;
+      return {
+        worldX: number(contact.worldX, -worldLimit, worldLimit),
+        worldZ: number(contact.worldZ, -worldLimit, worldLimit),
+        yaw: heading(contact.yaw),
+        at,
+      };
+    });
+  }
+  const contacts = culture.trail?.length ?? 0;
+  const planted = (culture.pairsUsed ?? 0) * cultureTrailSteps - (culture.remaining ?? 0);
+  if (contacts < planted || contacts > planted + (culture.trial ? cultureTrailSteps : 0) ||
+      culture.armed && contacts + cultureTrailSteps > maxCultureContacts ||
+      contacts + (culture.remaining ?? 0) > maxCultureContacts) {
+    throw new Error('The culture trail does not match the Propagation charge.');
+  }
+  return culture;
+}
+
+function readChapter(value: unknown, journeySeconds: number, samples?: SampleId[]): Chapter {
+  const source = object(value);
+  const layout = source.layout === undefined ? undefined : readLayout(source.layout);
+  const siteIds: readonly SiteId[] = layout ? seededSiteIds : fixedSiteIds;
+  const wellIds: readonly WellId[] = layout ? seededWellCatalogue : fixedWellIds;
   function list(values: unknown) {
     const ids = array(values, siteIds.length).map(value => {
       if (!siteIds.includes(value as SiteId)) throw new Error('Unknown chapter site.');
@@ -95,7 +159,7 @@ function readChapter(value: unknown, journeySeconds: number): Chapter {
   if (pending !== undefined && (!siteIds.includes(pending) || surveyed.includes(pending))) {
     throw new Error('The pending chapter survey is invalid.');
   }
-  if (papers.some(id => !sites[id].note)) throw new Error('The field paper is unknown.');
+  if (papers.some(id => !fixedSite(id)?.note)) throw new Error('The field paper is unknown.');
   if (source.harvester !== undefined && source.harvester !== true ||
       source.pumpLead !== undefined && source.pumpLead !== true) {
     throw new Error('The chapter equipment or leads are invalid.');
@@ -120,14 +184,25 @@ function readChapter(value: unknown, journeySeconds: number): Chapter {
       paperTimes[id] = number(value, 0, journeySeconds);
     }
   }
-  return {
+  const culture = source.culture === undefined ? undefined : readCulture(source.culture, journeySeconds, samples);
+  const chapter: Chapter = {
     visited, surveyed, papers,
+    ...(layout === undefined ? {} : { layout }),
     ...(pending === undefined ? {} : { pending }),
     ...(source.harvester ? { harvester: true } : {}),
     ...(source.pumpLead ? { pumpLead: true } : {}),
     ...(source.harvests === undefined ? {} : { harvests }),
     ...(source.paperTimes === undefined ? {} : { paperTimes }),
+    ...(culture === undefined ? {} : { culture }),
   };
+  if (culture?.armed || culture?.pairsUsed) {
+    const loads = harvestedTotals(chapter);
+    const required = (culture.pairsUsed ?? 0) + (culture.armed ? 1 : 0);
+    if (!chapter.harvester || loads.flower < required || loads.worm < required) {
+      throw new Error('The Propagation charge needs material from both vats.');
+    }
+  }
+  return chapter;
 }
 
 function readFieldLog(value: unknown): FieldLog {
@@ -151,6 +226,16 @@ function readFieldLog(value: unknown): FieldLog {
     // Versions before the goggles had no equipment record. Preserve their recovered gear.
     ? recovered ? { ...condition({ seen, recovered, notes: '' }), goggles: 'broken' as const } : undefined
     : readCondition(log.condition, recovered);
+  const journeySeconds = log.journeySeconds === undefined ? undefined : number(log.journeySeconds, 0, Number.MAX_SAFE_INTEGER);
+  const samples = log.samples === undefined ? undefined : array(log.samples, 6).map((item): SampleId => {
+    if (item !== 'glass' && item !== 'flower' && item !== 'worm' &&
+        item !== 'mineral' && item !== 'foil' && item !== 'water') throw new Error('Unknown specimen.');
+    return item;
+  });
+  if (samples && new Set(samples).size !== samples.length) throw new Error('Duplicate specimen.');
+  const chapter = log.chapter === undefined ? undefined : readChapter(log.chapter, journeySeconds ?? 0, samples);
+  const siteIds: readonly SiteId[] = chapter?.layout ? seededSiteIds : fixedSiteIds;
+  const wellIds: readonly WellId[] = chapter?.layout ? seededWellCatalogue : fixedWellIds;
   const ids = new Set<number>();
   const pins = log.pins === undefined ? undefined : array(log.pins, MAX_WAYPOINTS).map(value => {
     const pin = object(value);
@@ -166,17 +251,9 @@ function readFieldLog(value: unknown): FieldLog {
     if (wellId !== undefined && !wellIds.includes(wellId)) throw new Error('The marked well is invalid.');
     return { ...point(pin), id, name: pin.name.trim(), notes: pin.notes, ...(wellId === undefined ? {} : { wellId }) };
   });
-  const samples = log.samples === undefined ? undefined : array(log.samples, 6).map((item): NonNullable<FieldLog['samples']>[number] => {
-    if (item !== 'glass' && item !== 'flower' && item !== 'worm' &&
-        item !== 'mineral' && item !== 'foil' && item !== 'water') throw new Error('Unknown specimen.');
-    return item;
-  });
-  if (samples && new Set(samples).size !== samples.length) throw new Error('Duplicate specimen.');
   const waypoint = log.waypoint;
-  const journeySeconds = log.journeySeconds === undefined ? undefined : number(log.journeySeconds, 0, Number.MAX_SAFE_INTEGER);
-  const chapter = log.chapter === undefined ? undefined : readChapter(log.chapter, journeySeconds ?? 0);
   if (chapter?.pumpLead && !recovered) throw new Error('Missing survey page.');
-  if (waypoint !== undefined && (!isWaypoint(waypoint, pins) ||
+  if (waypoint !== undefined && (!isWaypoint(waypoint, pins, siteIds) ||
       (siteIds.includes(waypoint as SiteId) && !availableSites({ seen, recovered, notes: '', chapter }).includes(waypoint as SiteId)))) {
     throw new Error('The survey waypoint is invalid.');
   }
@@ -242,7 +319,7 @@ export function migratedPoint<T extends BasinPoint>(point: T, arrival = false, l
     }
   }
   if (!local?.id) return point;
-  const target = sites[local.id];
+  const target = fixedSite(local.id)!;
   return {
     ...point, x: point.x + target.x - local.old.x, z: point.z + target.z - local.old.z,
     ...(linkWell && local.id !== 'oasis' ? { wellId: local.id } : {}),
@@ -256,7 +333,7 @@ function migrateBasin(journey: Journey) {
   if (fieldLog && !chapter && (fieldLog.flowerSurveyPending !== undefined || fieldLog.wormSurveyPending)) {
     fieldLog.chapter = {
       visited: [], surveyed: [], papers: [],
-      pending: fieldLog.wormSurveyPending ? 'worm1' : flowerIds[fieldLog.flowerSurveyPending!],
+      pending: fieldLog.wormSurveyPending ? 'worm1' : fixedFlowerIds[fieldLog.flowerSurveyPending!],
     };
   }
   journey.pose = migratedPoint(journey.pose, arrived);
@@ -321,7 +398,7 @@ function readSlot(value: unknown): Slot {
       },
       route: array(journey.route, 1200).map(point),
       ...(journey.fieldLog === undefined ? {} : { fieldLog: readFieldLog(journey.fieldLog) }),
-      prints: array(journey.prints, 96).map(value => {
+      prints: array(journey.prints, maxPrints).map(value => {
         const p = object(value);
         const id = number(p.id, 0, Number.MAX_SAFE_INTEGER);
         if (!Number.isInteger(id)) throw new Error('A footprint ID is invalid.');

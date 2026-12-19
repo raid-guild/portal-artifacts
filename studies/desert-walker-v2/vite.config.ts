@@ -75,8 +75,9 @@ function enforceOutputBudgets(game: boolean): Plugin {
   // Chapter one adds 48 KB for the pump yard, archive, recurring wells, chart and recovery.
   // Game-only immersion controls, cabin signals, dispatch and return checkpoint add 16 KB.
   // Scope pins, staged contact discovery and survey recall add 3 KB in game mode.
+  // The additional field records, seeded basin layout and portable harvest validation share 4 KB.
   // The study retains its original 760 KB limit.
-  const limits = { ...outputBudgets, javascript: outputBudgets.javascript + (game ? 36_000 + 30_000 + 16_000 + 56_000 + 30_000 + 48_000 + 16_000 + 3_000 : 0) };
+  const limits = { ...outputBudgets, javascript: outputBudgets.javascript + (game ? 36_000 + 30_000 + 16_000 + 56_000 + 30_000 + 48_000 + 16_000 + 3_000 + 4_000 + 24_000 + 5_000 : 0) };
   return {
     name: 'walker-build-budgets',
     apply: 'build',
@@ -113,15 +114,17 @@ function voyageEntry(game: boolean): Plugin {
       const licenses = ['Venture-OFL.txt', 'Ubuntu-UFL.txt']
         .map(file => readFileSync(new URL('./src/assets/' + file, import.meta.url), 'utf8'))
         .join('\n\n');
+      const notes = readFileSync(new URL('./src/playtest-notes.html', import.meta.url), 'utf8');
       return html.replace('The Long Crossing · Walker study', 'The Long Crossing')
         .replace('</head>', '<!--\n' + licenses + '\n-->\n</head>')
-        .replace('<body>', '<body class="game"><style>body.game:not(:has(#game-title)):not(.voyage) main{visibility:hidden}</style>');
+        .replace('<body>', '<body class="game">' + notes + '<style>body.game:not(:has(#game-title)):not(.voyage) main{visibility:hidden}</style>');
     },
     transform(code, id) {
       if (game && id.endsWith('/src/game-menu.ts')) return "import './game-type.css'; import './periscope.css'; import './photos.css'; import './specimens.css'; import './resonance.css'; import './cruise.css'; import './goggles.css'; import './advisory.css';\n" + code;
     },
     load(id) {
       // Never load the game-only illustrated field journal or derelict in the study.
+      if (!game && id.endsWith('/src/field-evidence.ts')) return 'export const fieldEvidence = {}';
       if (!game && id.endsWith('/src/landing-intro.ts')) return 'export function createLandingIntro() {}';
       if (!game && id.endsWith('/src/survey-relay.ts')) return 'export function createSurveyRelay() {}';
       if (!game && id.endsWith('/src/look-controls.ts')) return 'export function installLookControls() {}';
@@ -130,6 +133,9 @@ function voyageEntry(game: boolean): Plugin {
       if (!game && id.endsWith('/src/goggles.ts')) return 'export function createGoggles() {}';
       if (!game && id.endsWith('/src/worms.ts')) return 'export const WORM_BED = {}; export function tintWormSand() {} export function createWormBed() {} export function onWormBed() {}';
       if (!game && id.endsWith('/src/photos.ts')) return 'export function createPhotos() {} export function deleteAlbum() {}';
+      if (!game && id.endsWith('/src/culture-scene.ts')) return 'export function createCultureScene() {}';
+      if (!game && id.endsWith('/src/culture-trail.ts')) return 'export function createCultureTrail() {}';
+      if (!game && id.endsWith('/src/culture-bench.ts')) return 'export function createCultureBench() {}';
       if (!game && id.endsWith('/src/specimens.ts')) return 'export function createSpecimens() {}';
       if (!game && id.endsWith('/src/resonance.ts')) return 'export function createResonance() {}';
       if (!game && id.endsWith('/src/clipboard.ts')) return 'export function createClipboard() {} export function markWreck() {} export function showRecoveredPage() {}';

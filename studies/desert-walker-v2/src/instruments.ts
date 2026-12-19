@@ -1101,7 +1101,8 @@ export function makeCab(ctx: Voyage) {
     const selected = bank[station - 1];
     const stationId = liveMode ? liveIds[station - 1] : station;
     const interference = __GAME__ && ctx.sound && level && !document.hidden ? radioStormInterference(ctx.storm, ctx.time) : 0;
-    const state = `${frequency}|${level}|${ctx.sound}|${document.hidden}|${stationId}` + (__GAME__ ? '|' + interference : '');
+    const mixLevel = __GAME__ ? ctx.sceneRadioLevel ?? 1 : 1;
+    const state = `${frequency}|${level}|${ctx.sound}|${document.hidden}|${stationId}` + (__GAME__ ? '|' + interference + '|' + mixLevel : '');
     if (radioState === state && !gesture) return;
     radioState = state;
     const followingPlayer = !['threeQuarter', 'bow', 'leg', 'profile', 'trail'].includes(canvas.dataset.camera ?? '');
@@ -1141,7 +1142,7 @@ export function makeCab(ctx: Voyage) {
     tuningNeedle.position.set(.013, .073, .03 - (frequency - 1) * .09).applyMatrix4(radioMount);
     tuningLight.color.set(level && ctx.sound ? '#fa9f4d' : '#793e26');
     receiver.adjust(frequency, signal, selected, stationId,
-      liveMode, level / 100, audible, gesture, click, squelch, interference);
+      liveMode, level / 100 * mixLevel, audible, gesture, click, squelch, interference);
     renderStationName();
   }
   for (const slider of [tuner.range, volume.range]) slider.addEventListener('input', () => {
