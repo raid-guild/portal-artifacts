@@ -24,6 +24,9 @@ import { createPeriscope } from './periscope';
 import { createQuality } from './quality';
 import { createAmbience } from './ambience';
 import { inspection } from './inspection';
+import { installLookControls } from './look-controls';
+import { createSurveyRelay } from './survey-relay';
+import { createLandingIntro } from './landing-intro';
 import { bootGame, type Session } from './game-menu';
 import type { Journey } from './saves';
 import { WRECK, canWalkPastLandmarks, canWalkPastWreck, landmarkClearance, copyFieldLog, wreckVehicleClearance, type FieldLog } from './discovery';
@@ -97,7 +100,8 @@ const exteriorViews = {
 } as const;
 type View = keyof typeof exteriorViews | 'cockpit';
 
-async function start(saved?: Journey, slotId = ''): Promise<Session | undefined> {
+async function start(saved?: Journey, slotId = '',
+  beforeLandfall?: (pose: Journey['pose']) => 'saved' | 'full' | 'unavailable'): Promise<Session | undefined> {
   const params = new URLSearchParams(window.location.search);
   const shorePreview = !__GAME__ && params.has('shore');
   const dunes = __GAME__ || params.has('dunes') || shorePreview;
@@ -157,6 +161,8 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
   const fieldLog: FieldLog | undefined = __GAME__
     ? copyFieldLog(saved?.fieldLog ?? { seen: false, recovered: false, notes: '' })
     : undefined;
+  if (__GAME__) delete canvas.dataset.acknowledgedFaults;
+  let relayVolume = .5;
   const wreckSite = __GAME__ ? createWreck(model) : undefined;
   const wreck = wreckSite?.wreck;
   if (__GAME__ && wreckSite) scene.getObjectByName('Basin coordinates')!.add(wreckSite.wreck, wreckSite.plume);
@@ -252,13 +258,28 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
   }
 
   const ambience = createAmbience(model, scene, camera, canvas, deckLights, render, dunes);
+  const relay = __GAME__ && fieldLog
+    ? createSurveyRelay(fieldLog, canvas, ambience.audioContext!) : undefined;
+
+  function renderCinematic(shot: THREE.PerspectiveCamera, now: number) {
+    quality?.frame(now, true);
+    const startMs = measure ? performance.now() : 0;
+    renderer.render(scene, shot);
+    if (measure) measure(performance.now() - startMs);
+  }
 
   function render() {
     if (__GAME__ && pausedAt !== null) return;
     const now = performance.now();
     if (__GAME__) {
+      const openingShot = landing?.shot(now, camera.aspect);
+      if (openingShot) {
+        renderCinematic(openingShot, now);
+        return;
+      }
       const shot = arrivalScene?.shot(camera.aspect);
       if (shot) {
+        relay?.pause();
         if (instruments) {
           instruments.update(drive, dunePose, reducedMotion.matches);
           const { hour, storm, headlights, time } = instruments.ctx;
@@ -266,11 +287,8 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
         }
         const visible = model.visible;
         model.visible = visible && arrivalScene!.showWalker;
-        quality?.frame(now, true);
-        const startMs = measure ? performance.now() : 0;
-        try { renderer.render(scene, shot); }
+        try { renderCinematic(shot, now); }
         finally { model.visible = visible; }
-        if (measure) measure(performance.now() - startMs);
         return;
       }
     }
@@ -294,7 +312,11 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
     if (instruments) {
       if (instruments.update(drive, dunePose, reducedMotion.matches)) renderer.shadowMap.needsUpdate = true;
       const {hour, storm, headlights, time} = instruments.ctx;
-      if (__GAME__) rearConsole?.update(time, reducedMotion.matches);
+      if (__GAME__) {
+        relay?.update({ time: gameTime(now), walking: drive === 'walking', storm, sound: canvas.dataset.sound === 'on',
+          volume: relayVolume, paused: pausedAt !== null || document.hidden || !!arrivalScene?.active });
+        rearConsole?.update(time, reducedMotion.matches);
+      }
       const localStorm = view === 'outside' ? Number(canvas.dataset.dust) * .92 : 0;
       effectiveStorm = Math.max(storm, localStorm);
       environment.setAtmosphere(hour, effectiveStorm, headlights, time);
@@ -304,7 +326,7 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
       const droneState = drone?.snapshot;
       const useDrone = view === 'monitor' && !!dronePanel?.active && droneState?.phase !== 'docked';
       if (__GAME__ && rearConsole?.active) {
-        if (measure || params.has('export')) canvas.dataset.monitorFeed = 'status';
+        if (measure || params.has('export')) canvas.dataset.monitorFeed = canvas.dataset.rearPage;
         // Force a fresh frame when the console switches back to either camera.
         lastRearSky = '';
         droneFeed = false;
@@ -332,7 +354,7 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
       }
     }
     ambience.update();
-    if (__GAME__) quality?.frame(now, drive !== 'parked');
+    if (__GAME__) quality?.frame(now, drive !== 'parked', drive === 'parked' && !!dronePanel?.active && drone?.snapshot.phase !== 'docked' ? (drone?.expanded ? 18 : 10) : 0);
     const startMs = measure ? performance.now() : 0;
     if (drone?.expanded && dronePanel?.active && (view === 'monitor' || (__GAME__ && dronePanel.remote))) {
       drone.craft.visible = false;
@@ -385,6 +407,9 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
   let hatchOpen = false;
   let hatchFrame: number | null = null;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const landing = __GAME__ && !saved && !reducedMotion.matches
+    ? createLandingIntro(model, canvas, render, () => instruments?.resetTimer())
+    : undefined;
   const arrivalScene = __GAME__ && wreck
     ? createArrivalScene(canvas, wreck, gameTime, render, () => pausedAt !== null, reducedMotion,
       () => drone, event => ambience.droneSound(event), flowers)
@@ -608,6 +633,11 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
       cadence += (target - cadence) * blend;
       do {
         const shoreGap = approachGap(dunePose.x, dunePose.z);
+        if (__GAME__) {
+          if (shoreGap <= 35 && shoreGap > 0) {
+            if (!canvas.dataset.landfallApproach) canvas.dataset.landfallApproach = 'true';
+          } else if (canvas.dataset.landfallApproach) delete canvas.dataset.landfallApproach;
+        }
         const firstWreck = __GAME__ && fieldLog && !fieldLog.approachShown &&
           !fieldLog.wreckSurveyPending && !fieldLog.recovered;
         const approach = __GAME__ && fieldLog ? nextSurvey(fieldLog, dunePose) : undefined;
@@ -627,6 +657,10 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
         state = sampleGait(elapsed, elapsed === next, stopAt, turn, throttle, elapsed === next ? frameSeconds : 0);
         const shoreReached = approachGap(state.pose.x, state.pose.z) <= 0;
         if (shoreReached) {
+          if (__GAME__ && !arrived && beforeLandfall) {
+            delete canvas.dataset.landfallApproach;
+            canvas.dataset.returnCheckpoint = beforeLandfall(state.pose);
+          }
           arrived = true;
           canvas.dataset.arrived = 'true';
           if (__GAME__ && fieldLog && !fieldLog.chapter?.surveyed.includes('oasis')) {
@@ -681,7 +715,7 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
   function toggleDrive() {
     if (drive === 'walking') {
       drive = 'parking';
-      if (__GAME__) cruise?.setMoving(false);
+      if (__GAME__) { delete canvas.dataset.landfallApproach; cruise?.setMoving(false); }
       stopAt = elapsed;
       ambience.setEngine(false);
       clearSteering();
@@ -698,6 +732,7 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
       cadence = 1;
       lastRunDistance = 0;
       lastTick = performance.now();
+      if (__GAME__) relay?.beginWalk(gameTime(lastTick));
       stopAt = Infinity;
       stride.value = '0';
       if (!dunes) exterior.setLegPose(0);
@@ -1165,7 +1200,7 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
     } : undefined);
     if (__GAME__) {
       rearConsole = createRearConsole(canvas, camera, rearCamera, dronePanel,
-        target => instruments?.repairAtMonitor(target), render);
+        target => instruments?.repairAtMonitor(target), render, fieldLog!);
       scope = createPeriscope({
         model, canvas, groundHeight, render,
         sound(open) {
@@ -1277,6 +1312,8 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
         }
       },
     } : undefined);
+    if (__GAME__) installLookControls(canvas, { look: lookAround, actions: instruments.contextActions,
+      hit: event => instruments?.hit(event), empty: event => !overThrottle(event) && !overWheel(event), render });
     if (__GAME__) createPhotos(instruments.ctx, slotId, mode => {
       if (pausedAt !== null || (mode === 'survey') !== !!arrivalScene?.active) return;
       const aerial = mode === 'drone';
@@ -1347,6 +1384,10 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
     setThrottle(.29);
   }
   showView(dunes || params.has('pilot') ? 'cockpit' : 'threeQuarter');
+  if (__GAME__ && !saved) {
+    deck.startAtMonitor!();
+    rearConsole?.openBrief();
+  }
   refreshRear();
   new ResizeObserver(resize).observe(canvas);
   controls.addEventListener('change', render);
@@ -1693,6 +1734,7 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
   document.addEventListener('visibilitychange', () => {
     if (__GAME__ && pausedAt !== null) return;
     if (document.hidden) {
+      if (__GAME__) relay?.pause();
       clearSteering();
       if (driveFrame !== null) cancelAnimationFrame(driveFrame);
       if (droneFrame !== null) cancelAnimationFrame(droneFrame);
@@ -1810,6 +1852,7 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
       render();
     }
     return {
+      intro() { landing?.begin(ambience.audioContext!(), resumeSound ? relayVolume : 0); },
       capture() {
         const { hour, flow, storm, headlights } = instruments!.ctx;
         return {
@@ -1842,6 +1885,7 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
           if (driveFrame !== null) cancelAnimationFrame(driveFrame);
           if (droneFrame !== null) cancelAnimationFrame(droneFrame);
           driveFrame = droneFrame = lastTick = null;
+          relay?.pause();
           ambience.pause!(true);
           ambience.setSound(false);
           instruments!.setSound(false);
@@ -1868,6 +1912,7 @@ async function start(saved?: Journey, slotId = ''): Promise<Session | undefined>
         render();
       },
       volume(value) {
+        relayVolume = value;
         ambience.setVolume!(value);
         instruments!.setVolume(value);
       },

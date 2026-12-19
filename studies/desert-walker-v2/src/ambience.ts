@@ -373,6 +373,16 @@ function buildAudio(canvas: HTMLCanvasElement) {
       }
     }
   }) : undefined;
+  const faultChime = __GAME__ ? makeSoundBuffer(context, .42, (samples, rate) => {
+    const tau = 2 * Math.PI;
+    for (let i = 0; i < samples.length; i++) {
+      const time = i / rate;
+      const age = time < .132 ? time : time - .132;
+      const pitch = time < .132 ? 780 : 531;
+      samples[i] = Math.min(1, age * 540) * Math.exp(-22 * age) *
+        (.55 * Math.sin(tau * pitch * age) + .15 * Math.sin(tau * pitch * 2.08 * age));
+    }
+  }) : undefined;
   const air = loopSource(context, 7, () => random() * 2 - 1);
   const strain = loopSource(context, 5, () => random() * 2 - 1);
   engineTone.connect(rumble).connect(engine);
@@ -519,6 +529,12 @@ function buildAudio(canvas: HTMLCanvasElement) {
       fieldTap(inside: boolean) {
         if (fieldTap) playLegSound(fieldTap, { name: '', z: 1, id: 0 }, inside, 2650, .19, 1);
       },
+      faultChime() {
+        if (faultChime) playLegSound(faultChime, { name: '', z: .6, id: 0 }, true, 1950, .36, 1);
+      },
+      cruiseRelay() {
+        playLegSound(grateLatch, { name: '', z: .6, id: 0 }, true, 2400, .34, 1.9);
+      },
       driveClick(walking: boolean, inside: boolean) {
         playLegSound(grateLatch, { name: '', z: .71, id: 0 }, inside,
           2200, .46, walking ? 1.72 : 1.48);
@@ -529,17 +545,19 @@ function buildAudio(canvas: HTMLCanvasElement) {
       playLegSound(lockBuffer, { name: '', z: -.45, id: 0 }, inside,
         inside ? 1850 : 3650, locked ? .73 : .45, locked ? 1.25 : 1.72, .071);
     },
-    mix(exposure: number, range: number, dust: number, stable: boolean, inside: boolean, load = 0, storm = 0) {
+    mix(exposure: number, range: number, dust: number, stable: boolean, inside: boolean, load = 0, storm = 0, governed = false) {
       const t = context.currentTime;
       const gust = .78 + .15 * Math.sin(t * .63) + .07 * Math.sin(t * 1.31 + .9);
       const starting = t - truckStartedAt < truckLoopStart / engineRate;
       // Keep the starter clear and let the bass build as the legs take the load.
       rumble.gain.setTargetAtTime(starting ? 0 : .6 + 7.5 * load, t, .19);
       const mixLevel = __GAME__ ? mechanicalLevel(inside) : 1;
-      engine.gain.setTargetAtTime(mixLevel * (lerp(1.14, 1.25, exposure) + load * .17) / (1 + (range / 6) ** 2), t, .14);
+      // The damaged governor hunts under load even after the weather clears.
+      const hunt = __GAME__ && governed && !starting && load ? Math.sin(t * 6.9) : 0;
+      engine.gain.setTargetAtTime(mixLevel * (lerp(1.14, 1.25, exposure) + load * .17 + hunt * .13) / (1 + (range / 6) ** 2), t, .14);
       const cutoff = starting ? lerp(1650, 4800, exposure) : lerp(720, 2800, exposure) + load * 240;
       engineTone.frequency.setTargetAtTime(cutoff, t, .15);
-      if (!starting && truck) truck.playbackRate.setTargetAtTime(engineRate * (1 + load * .064), t, .30);
+      if (!starting && truck) truck.playbackRate.setTargetAtTime(engineRate * (1 + load * .064 + hunt * .054), t, .30);
       wind.gain.setTargetAtTime((lerp(.032, .20, exposure) + dust * .15 + storm * .34) * gust, t, .22);
       windTone.frequency.setTargetAtTime(lerp(170 + storm * 210, 550 + dust * 430, exposure), t, .21);
       // Fine grit rattles the glazing in short bursts inside each gust.
@@ -879,6 +897,8 @@ export function createAmbience(
   let lastRender = -Infinity;
   let hatch = canvas.dataset.hatch;
   let lastMix = -Infinity;
+  let observedFaults = '';
+  let priorCruise: string | undefined;
   let gait: GaitState | undefined;
   let lastContact = -Infinity;
   let lastSwing = -Infinity;
@@ -929,6 +949,10 @@ export function createAmbience(
     }
   }
 
+  function signalling() {
+    return sound && audio?.context.state === 'running';
+  }
+
   function update(rendering = true) {
     if (rendering) lastRender = performance.now();
     const view = canvas.dataset.camera;
@@ -966,6 +990,18 @@ export function createAmbience(
     updateDust(camera, reduceMotion.matches ? 0 : t, Math.max(dust, weatherVeil),
       outdoor || !inside && weather > .13, weather, grit);
 
+    const faults = __GAME__ ? canvas.dataset.faults ?? '' : '';
+    const cruise = __GAME__ ? canvas.dataset.cruise : undefined;
+    if (__GAME__ && inside && !paused && !document.hidden) {
+      if (signalling()) {
+        if (faults && faults !== observedFaults && faults.split(' ').some(id => !observedFaults.includes(id))) {
+          audio?.faultChime?.();
+        }
+        if (priorCruise === 'held' && cruise === 'active') audio?.cruiseRelay?.();
+      }
+      observedFaults = faults;
+    }
+    if (__GAME__) priorCruise = cruise;
     if (audio && sound && audio.context.state === 'running' && !document.hidden) {
       if (hatchState !== hatch && (hatchState === 'opening' || hatchState === 'closing')) {
         audio.groan(.55, 560);
@@ -978,7 +1014,7 @@ export function createAmbience(
             + (gait.throttle - .29) * .45 + Math.max(0, gait.grade) * .95, 0, 1.25)
           : 0;
         audio.mix(inside || stairs || outside ? exposure : .86,
-          outside ? Math.hypot(x - 2.2, z) : 0, dust, stable, inside, load, weather);
+          outside ? Math.hypot(x - 2.2, z) : 0, dust, stable, inside, load, weather, __GAME__ && faults.includes('throttle'));
         lastMix = now;
       }
     }
@@ -1011,6 +1047,7 @@ export function createAmbience(
   return {
     update,
     ...(__GAME__ ? {
+      audioContext() { return audio?.context; },
       fieldTap() {
         if (!paused && sound && !document.hidden && audio?.context.state === 'running') {
           audio.fieldTap?.(isCabin(canvas.dataset.camera));

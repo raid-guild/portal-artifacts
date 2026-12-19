@@ -241,4 +241,16 @@ body.game #wreck-sighting:hover { background: #4d3625; }
 #contract-page .field-status {
   margin-top: .85rem;
 }
+.contract-carbon {
+  position: relative;
+  clip-path: polygon(0 0, 100% 0, 100% 9%, 97% 12%, 99% 15%, 96% 19%, 100% 25%, 100% 100%, 0 100%);
+  background-image:
+    linear-gradient(168deg, transparent 47%, #8f382666 48% 52%, transparent 53%),
+    linear-gradient(148deg, #d4b888, #e7cda3 50%, #d0ac78);
+  background-repeat: no-repeat;
+  background-size: 3.5rem .8rem, 100% 100%;
+  background-position: right 11%, center;
+}
+#contract-page .contract-copy { margin-top: 0; }
+.contract-relay { border-left: 2px solid #925030; padding-left: .65rem; }
 .field-note-sheet p, .field-paper-record .field-report-copy, #contract-page .field-report-copy { white-space: pre-line; overflow-wrap: anywhere; }

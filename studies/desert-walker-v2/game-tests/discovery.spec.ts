@@ -1,3 +1,4 @@
+import { boardPilotSeat } from './embark';
 import { expect, test, type Page } from '@playwright/test';
 import { pathToFileURL } from 'node:url';
 import { PNG } from 'pngjs';
@@ -12,10 +13,11 @@ async function start(page: Page, measure=false) {
   await page.click('#new-journey');
   await page.fill('#journey-name', 'Dry channel');
   await page.click('#start-journey');
+  await boardPilotSeat(page);
   await expect(page.locator('#walker')).toHaveAttribute('data-ready','true',{timeout:60000});
 }
 async function saved(page: Page): Promise<Slot> {
-  return page.evaluate(key=>JSON.parse(localStorage.getItem(key)!)[0],storage);
+  return page.evaluate(key=>JSON.parse(localStorage.getItem(key)!).find((slot: Slot) => !slot.checkpointFor),storage);
 }
 async function clock(page: Page) {
   await page.evaluate(() => {
@@ -857,6 +859,7 @@ test('cockpit and deck damp engine, servo and footfall levels under course hold'
   await expect(canvas).toHaveAttribute('data-audio-state','running',{timeout:30000});
   const advance=await clock(page);
   await advance(.15,2);
+  await expect(page.locator("html")).toHaveAttribute("data-cockpit-engine", /\d/);
   const idle=await page.evaluate(()=>document.documentElement.dataset.cockpitEngine);
   expect(idle?.split(',').map(Number)).toContain(Number(((1.14 + .11 * .025) * .68).toFixed(3)));
   await page.keyboard.press('w');

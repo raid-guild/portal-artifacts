@@ -4,7 +4,13 @@ You’ve been hired to update the survey chart for a failed settlement. Verify s
 
 Open **Walker-Game.html** in a desktop browser with WebGL enabled. Choose **New Journey** for the full crossing. For a shorter session, choose **Saved Journeys → Import save** and load one of the JSON files below. Each is a separate journey. Export any saves you want to keep before moving the game to another browser or location. Photos stay in this browser. Download favorites from the clipboard.
 
-**Already at Sirocco?** The Walker stays parked at the lake. To visit a missed site, keep your current journey and import a short approach below as a separate save. Filing the intake log completes this chapter. There is no transmission step.
+**Already at Sirocco?** The Walker stays parked at the lake. For a new arrival, look under **Saved Journeys** for a second save ending in **Before Sirocco**. It points away from the lake and leaves your shore visit intact. If storage fills up, use **Export return checkpoint** in the pause menu before leaving. For an older arrival, import one of the short approaches below. Filing the intake log completes this chapter. There is no transmission step.
+
+## Try the immersion pass
+
+Start a fresh journey to hear Tyrell Control call the Walker. Choose **Skip opening** or press **Esc** to go straight to the rear monitor. Reduced motion also opens directly there. Read the employer contract on **ORDERS**, then choose **Step back · Pilot seat ahead**. Hold **W** or the forward arrow on the walk pad until **Sit down** appears. Take the seat and start the Walker. On a clear stretch, listen for Survey Control’s warning. The rear monitor’s **ORDERS** page records the bearing, and **J → Contract** has the full transcript. The message is recorded even with the sound off.
+
+Right-click the view or press **Shift+F10** for nearby actions. To look around without holding the trackpad, select **Enable click-to-look** and click empty space. Press **Esc** to release the cursor. If a browser blocks mouse capture, you can still drag or use the arrow keys. Touch controls are unchanged.
 
 ## First trip
 
@@ -22,12 +28,14 @@ Lie down and open Resonance from the bunk handset or press **R**. If you have th
 
 ## Rear monitor
 
-Walk to the back of the cabin and inspect the screen. **Drone** and **Status** are the two brass keys on the lower left of the bezel. Tap Status to see the fault list on the monitor itself. Select a fault on the glass to begin its Resonance repair. Press Status again or use Esc to return to the previous feed. The goggles have their own shortcut.
+Walk to the back of the cabin and inspect the screen. **Drone**, **Status** and **Orders** sit along the lower left of the bezel. Orders shows your assignment and the latest transmission. Tap Status to see the fault list on the monitor itself. Select a fault on the glass to begin its Resonance repair. Press Status again or use Esc to return to the previous feed. The goggles have their own shortcut.
 
 ## Short approaches
 
 | Import | Try this |
 | --- | --- |
+| Walker-8-Ridge | Look toward White Ridge from the seat, then use the scope and the drone to find the stain. |
+| Walker-8-Archive | Look for the glint of the archive. Take a photo from the air and follow the same bearing from the seat. |
 | Walker-752-Repairs | Walk to the rear monitor with three faults. Try switching between Drone and Status, then repair a system. |
 | Walker-17-Approach | Follow the smoke. Look for the pilot’s equipment and the reverse of the recovered page. |
 | Walker-7-Six | Start walking toward the twin stacks. Look around the working side of the pump house. Find a paper, a tool and a mineral sample. |

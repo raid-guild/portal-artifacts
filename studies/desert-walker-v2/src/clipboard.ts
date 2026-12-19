@@ -320,9 +320,16 @@ function showContract(ctx: Voyage, back: () => void) {
   const { board, page } = fieldBoard('contract-page');
   page.append(
     element('h3', 'field-report-title', 'Basin survey contract'),
-    element('p', 'field-report-copy', 'Update the basin chart. Verify surface water at Sirocco. Advise on the next settlement window.'),
+    element('p', 'field-report-copy', 'Survey from the landing zone to Sirocco Oasis. Update the basin chart, verify surface water and advise on the next settlement window.'),
+    element('p', 'field-report-copy', 'Do not stray from your course. All observations are company property under your original NDA.'),
   );
   const log = ctx.fieldLog;
+  page.classList.add('contract-carbon');
+  page.prepend(element('p', 'field-status contract-copy', 'Tyrell Corporation · Carbon copy'));
+  if (log?.relayReceived) {
+    page.append(element('p', 'field-report-copy contract-relay',
+      '“Survey Control. Please disregard the smoke plume at bearing zero two five from the landing zone. Straying off course may result in early retrieval and termination.”'));
+  }
   if (log?.chapter?.papers.includes('oasis')) {
     const papers = log.chapter.papers.map(id => sites[id].name);
     if (log.recovered) papers.unshift('Walker 17');
@@ -333,8 +340,7 @@ function showContract(ctx: Voyage, back: () => void) {
       element('p', 'field-report-copy', log.notes));
     page.append(element('p', 'field-report-copy', 'Survey complete. The report stays on your clipboard. Transmission and the settlement decision are outside this chapter.'));
   } else {
-    page.append(element('p', 'field-status', 'Open · Sirocco intake unverified'),
-      element('p', 'field-report-copy', 'File the intake log at the lakeside pump. On the way, look for smoke and circling birds. File recovered papers to uncover optional bearings.'));
+    page.append(element('p', 'field-status', 'Filed by Survey Control · Basin division'));
   }
   const button = fieldButton('back-from-contract', 'Back to clipboard');
   button.onclick = back;

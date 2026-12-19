@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "id": "sightline-archive",
+  "savedAt": 1797446400000,
+  "name": "8.0 · Survey archive approach",
+  "journey": {
+    "pose": {
+      "x": -654,
+      "z": -190,
+      "yaw": 0
+    },
+    "distance": 681.04,
+    "throttle": 0.29,
+    "arrived": false,
+    "stable": false,
+    "cabinLights": true,
+    "hour": 16.8,
+    "flow": true,
+    "storm": 0,
+    "headlights": 0,
+    "battery": 1,
+    "radio": {
+      "live": false,
+      "tune": 1,
+      "volume": 50
+    },
+    "route": [
+      {
+        "x": 0,
+        "z": 0
+      },
+      {
+        "x": -654,
+        "z": -190
+      }
+    ],
+    "prints": [],
+    "fieldLog": {
+      "seen": true,
+      "recovered": true,
+      "approachShown": true,
+      "waypoint": "archive",
+      "notes": "",
+      "journeySeconds": 15,
+      "samples": [
+        "glass",
+        "mineral",
+        "flower"
+      ],
+      "condition": {
+        "faults": [],
+        "goggles": "worn",
+        "wear": 0,
+        "exposure": 0,
+        "stormRisk": 0,
+        "lastStrike": -1
+      },
+      "chapter": {
+        "visited": [
+          "pump",
+          "ridge",
+          "hollow"
+        ],
+        "surveyed": [
+          "pump",
+          "ridge",
+          "hollow"
+        ],
+        "papers": [
+          "pump",
+          "ridge",
+          "hollow"
+        ],
+        "harvester": true,
+        "pumpLead": true
+      }
+    },
+    "basinVersion": 2
+  }
+}

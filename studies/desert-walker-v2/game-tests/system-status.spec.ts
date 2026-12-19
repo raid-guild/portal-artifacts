@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { load } from './field-trial';
 
 async function pointOnMonitor(page: Page, target: string, row?: number) {
@@ -162,4 +163,24 @@ test('portrait monitor keys handle repeated taps, small finger motion and cancel
   await expect(canvas).toHaveAttribute('data-drone-phase', 'survey');
   await touch.detach();
   expect(errors).toEqual([]);
+});
+
+test('physical Orders key displays the live assignment on the CRT and returns to the feed', async ({page}, info) => {
+  const slot = JSON.parse(readFileSync('game-tests/fixtures/Walker-7-Wells.json', 'utf8'));
+  slot.journey.fieldLog.relayReceived = true;
+  const field = await load(page, '7-Wells', slot);
+  await viewRearMonitor(page, field);
+  const key = page.locator('#rear-objectives');
+  await tapMonitor(page, 'Objectives selector key');
+  await expect(field.canvas).toHaveAttribute('data-monitor-feed','objectives');
+  await expect(key).toHaveAccessibleDescription(/Verify water at Sirocco.*Ignore plume at 025° from landing.*Off course risks termination/);
+  await expect(page.locator('#instrument')).toBeHidden();
+  await page.screenshot({ path: info.outputPath('survey-orders.jpg'), quality: 95 });
+  await tapMonitor(page, 'Status selector key');
+  await expect(field.canvas).toHaveAttribute('data-monitor-feed','status');
+  await tapMonitor(page, 'Objectives selector key');
+  await expect(field.canvas).toHaveAttribute('data-monitor-feed','objectives');
+  await page.keyboard.press('Escape');
+  await expect(field.canvas).toHaveAttribute('data-monitor-feed','rear');
+  expect(field.errors).toEqual([]);
 });

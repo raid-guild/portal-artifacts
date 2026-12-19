@@ -109,7 +109,7 @@ export function addRearCamera(model: THREE.Object3D, scene: THREE.Scene, rendere
   const housing = cameraHousing();
   model.add(screen, housing);
   const knobIndex = new THREE.Group();
-  const selectors = __GAME__ ? (['Drone', 'Status'] as const).map((label, index) => {
+  const selectors = __GAME__ ? (['Drone', 'Status', 'Objectives'] as const).map((label, index) => {
     const ink = document.createElement('canvas');
     ink.width = 128;
     ink.height = 44;
@@ -121,7 +121,7 @@ export function addRearCamera(model: THREE.Object3D, scene: THREE.Scene, rendere
     face.fillStyle = '#221910';
     face.font = 'bold 25px monospace';
     face.textAlign = 'center';
-    face.fillText(label.toUpperCase(), 64, 31);
+    face.fillText(label === 'Objectives' ? 'ORDERS' : label.toUpperCase(), 64, 31);
     const lettering = new THREE.CanvasTexture(ink);
     lettering.colorSpace = THREE.SRGBColorSpace;
     const key = new THREE.Mesh(new THREE.BoxGeometry(.016, .046, .113),
@@ -135,6 +135,8 @@ export function addRearCamera(model: THREE.Object3D, scene: THREE.Scene, rendere
     model.add(key);
     return { label, key, cap };
   }) : undefined;
+  let objectiveRows: readonly string[] | undefined;
+  let landingBrief = false;
   let statusRows: readonly Fault[] | undefined;
   let statusSignature = '';
   if (far > 210) {
@@ -161,6 +163,34 @@ export function addRearCamera(model: THREE.Object3D, scene: THREE.Scene, rendere
   function drawDisplay() {
     phosphorMode.value = !feedLabel && (night || !hasSignal) ? 1 : 0;
     context.clearRect(0, 0, width, height);
+    if (__GAME__ && objectiveRows) {
+      context.fillStyle = '#102720';
+      context.fillRect(0, 0, width, height);
+      context.textAlign = 'left';
+      if (landingBrief) {
+        const positions = [22, 42, 68, 87, 113, 138, 157];
+        for (const [i, line] of objectiveRows.entries()) {
+          const highlight = i < 2 || i === 4;
+          context.font = highlight ? 'bold 15px monospace' : '15px monospace';
+          context.fillStyle = highlight ? '#efbe78' : '#dbebc6';
+          context.fillText(line, 12, positions[i], 296);
+        }
+        map.needsUpdate = true;
+        return;
+      }
+      for (const [i, title] of ['04 / SURVEY ORDERS', 'CONTROL  /  RELAY'].entries()) {
+        const y = 23 + 83 * i;
+        context.font = 'bold 14px monospace';
+        context.fillStyle = '#efbe78';
+        context.fillText(title, 12, y);
+        context.fillStyle = '#dbebc6';
+        context.font = '15px monospace';
+        context.fillText(objectiveRows[i*2], 12, y+24, 296);
+        context.fillText(objectiveRows[i*2+1], 12, y+44, 296);
+      }
+      map.needsUpdate = true;
+      return;
+    }
     if (__GAME__ && statusRows) {
       context.fillStyle = '#11231d';
       context.fillRect(0, 0, width, height);
@@ -262,11 +292,14 @@ export function addRearCamera(model: THREE.Object3D, scene: THREE.Scene, rendere
   return {
     refresh,
     ...(__GAME__ ? {
-      status(rows: readonly Fault[] | undefined, alerted: boolean, drone: boolean, time: number, reduced: boolean) {
-        const signature = rows ? rows.join('/') + '/' : '';
+      status(rows: readonly Fault[] | undefined, alerted: boolean, drone: boolean, time: number, reduced: boolean, orders?: readonly string[], brief = false) {
+        const signature = orders ? orders.join('/') : rows ? rows.join('/') + '/' : '';
         if (statusSignature !== signature) {
           statusSignature = signature;
           statusRows = rows;
+          objectiveRows = orders;
+          landingBrief = brief;
+          selectors![2].cap.material.color.set(orders ? '#ffe6b6' : '#d0baa0');
           drawDisplay();
         }
         selectors![0].cap.material.color.set(drone ? '#ffe6b6' : '#d0baa0');
@@ -277,7 +310,7 @@ export function addRearCamera(model: THREE.Object3D, scene: THREE.Scene, rendere
       selector(view: THREE.Camera, rect: DOMRect, event: PointerEvent) {
         view.updateMatrixWorld();
         const pad = event.pointerType === 'touch' ? 17 : 5;
-        let label: 'Drone' | 'Status' | undefined;
+        let label: 'Drone' | 'Status' | 'Objectives' | undefined;
         let distance = Infinity;
         model.updateWorldMatrix(true, false);
         for (const { key, label: choice } of selectors!) {

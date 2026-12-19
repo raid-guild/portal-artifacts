@@ -1,3 +1,4 @@
+import { boardPilotSeat } from './embark';
 import { test, expect } from '@playwright/test';
 import { clock, load } from './field-trial';
 import { pathToFileURL } from 'node:url';
@@ -9,6 +10,7 @@ test('direct contract drive reaches Sirocco in the default throttle window', asy
   await page.click('#new-journey');
   await page.fill('#journey-name','The straight crossing');
   await page.click('#start-journey');
+  await boardPilotSeat(page);
   const walker=page.locator('#walker');
   await expect(walker).toHaveAttribute('data-ready','true',{timeout:60000});
   const tick=await clock(page);
@@ -118,7 +120,7 @@ for (const [name,site,sample] of [['Six','pump','mineral'],['Uncharted','archive
     await page.keyboard.press('Escape');
     await click('game-menu');
     await click('save-journey');
-    const log=parseSave(await page.evaluate(()=>JSON.stringify(JSON.parse(localStorage.getItem('the-long-crossing.journeys.v1')!)[0]))).journey.fieldLog!;
+    const log=parseSave(await page.evaluate(()=>JSON.stringify(JSON.parse(localStorage.getItem('the-long-crossing.journeys.v1')!).find((entry: { checkpointFor?: string }) => !entry.checkpointFor)))).journey.fieldLog!;
     expect(log.chapter?.papers).toContain(site);
     expect(log.samples).toContain(sample);
     if(site==='pump') expect(log.chapter?.harvester).toBe(true);

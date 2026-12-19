@@ -3,8 +3,10 @@ import { listSaves, MAX_SAVE_BYTES, MAX_SAVE_NAME, MAX_SAVES, parseSave, removeS
 import { graphicsPresets, isGraphicsPreset, type GraphicsSettings } from './quality';
 import './game-menu.css';
 import { deleteAlbum } from './photos';
+import { oasisX, oasisZ, parkClearance, shorePoint } from './shore';
 
 export type Session = {
+  intro(): void;
   capture(): Journey;
   pause(value: boolean): void;
   sound(value: boolean): void;
@@ -116,7 +118,9 @@ function titleWind() {
   };
 }
 
-export function bootGame(start: (restore: Journey | undefined, id: string) => Promise<Session | undefined>) {
+export type LandfallCheckpoint = (pose: Journey['pose']) => 'saved' | 'full' | 'unavailable';
+
+export function bootGame(start: (restore: Journey | undefined, id: string, checkpoint?: LandfallCheckpoint) => Promise<Session | undefined>) {
   const main = document.querySelector('main')!;
   const canvas = document.querySelector<HTMLCanvasElement>('#walker')!;
   const instrument = document.querySelector<HTMLDialogElement>('#instrument')!;
@@ -134,6 +138,26 @@ export function bootGame(start: (restore: Journey | undefined, id: string) => Pr
   let saves = listSaves();
   let saveError = '';
   let pausedSound = false;
+  let checkpointExport: Slot | undefined;
+  let checkpointTimer = 0;
+  let checkpointMessage = '';
+
+  const checkpointNotice = text('p', '');
+  checkpointNotice.id = 'landfall-checkpoint';
+  checkpointNotice.setAttribute('role', 'status');
+  checkpointNotice.hidden = true;
+  canvas.after(checkpointNotice);
+  new MutationObserver(() => {
+    if (!session || !active) return;
+    if (canvas.dataset.arrived === 'true') {
+      saveCurrent();
+      return;
+    }
+    checkpointNotice.hidden = canvas.dataset.landfallApproach !== 'true';
+    if (!checkpointNotice.hidden) {
+      checkpointNotice.textContent = 'Sirocco ahead. The Walker will park at the shore.';
+    }
+  }).observe(canvas, { attributes: true, attributeFilter: ['data-landfall-approach', 'data-arrived'] });
 
   document.title = 'The Long Crossing';
   document.body.classList.add('game', 'quiet');
@@ -255,6 +279,64 @@ export function bootGame(start: (restore: Journey | undefined, id: string) => Pr
     }
   }
 
+  const saveBeforeLandfall: LandfallCheckpoint = pose => {
+    if (!session || !active) return 'unavailable';
+    const current = listSaves();
+    if (active.checkpointFor) {
+      showCheckpointNotice('Sirocco · Your original crossing remains in Saved Journeys.');
+      return 'saved';
+    }
+    if (current.some(slot => slot.checkpointFor === active?.id)) {
+      showCheckpointNotice('Sirocco · Return checkpoint already available.');
+      return 'saved';
+    }
+    const angle = Math.atan2(pose.z - oasisZ, pose.x - oasisX);
+    const point = shorePoint(angle, parkClearance + 11);
+    const journey = session.capture();
+    journey.pose = { x: oasisX + point.x, z: oasisZ + point.z, yaw: Math.atan2(point.z, -point.x) };
+    const { x, z } = journey.pose;
+    journey.route.splice(Math.max(0, journey.route.length - 1), 1, { x, z });
+    journey.arrived = false;
+    journey.stable = false;
+    if (journey.fieldLog) journey.fieldLog.cruiseSeconds = 0;
+    const label = ' · Before Sirocco';
+    let id = slotId();
+    while (id === active.id || current.some(slot => slot.id === id)) id = slotId();
+    const checkpoint: Slot = {
+      version: 1, id, name: active.name.slice(0, MAX_SAVE_NAME - label.length) + label,
+      savedAt: Math.max(0, Date.now() - 1), checkpointFor: active.id, journey,
+    };
+    if (current.length >= MAX_SAVES - Number(!current.some(slot => slot.id === active?.id))) {
+      checkpointExport = checkpoint;
+      showCheckpointNotice('Sirocco · Slots full. Export the return checkpoint from the menu.');
+      return 'full';
+    }
+    try {
+      writeSave(checkpoint);
+      showCheckpointNotice('Sirocco · Return checkpoint saved to Saved Journeys.');
+      return 'saved';
+    } catch {
+      checkpointExport = checkpoint;
+      showCheckpointNotice('Sirocco · Export the return checkpoint from the menu.');
+      return 'unavailable';
+    }
+  };
+
+  // The first shoreline flyby hides the HUD. Start the notice again on return.
+  new MutationObserver(() => {
+    if (checkpointMessage && canvas.dataset.wreckScene !== 'playing') {
+      showCheckpointNotice(checkpointMessage);
+    }
+  }).observe(canvas, { attributes: true, attributeFilter: ['data-wreck-scene'] });
+
+  function showCheckpointNotice(message: string) {
+    checkpointMessage = message;
+    checkpointNotice.textContent = message;
+    checkpointNotice.hidden = false;
+    window.clearTimeout(checkpointTimer);
+    checkpointTimer = window.setTimeout(() => { checkpointNotice.hidden = true; }, 9_000);
+  }
+
   async function embark(slot?: Slot, newName = 'First crossing') {
     if (starting || session) return;
     starting = true;
@@ -265,7 +347,7 @@ export function bootGame(start: (restore: Journey | undefined, id: string) => Pr
     main.hidden = false;
     try {
       const id = slot?.id ?? slotId();
-      const live = await start(slot?.journey, id);
+      const live = await start(slot?.journey, id, saveBeforeLandfall);
       if (!live) throw new Error('Walker did not initialize.');
       session = live;
       active = slot ?? { version: 1, id, name: newName, savedAt: Date.now(), journey: live.capture() };
@@ -282,6 +364,7 @@ export function bootGame(start: (restore: Journey | undefined, id: string) => Pr
       title.inert = false;
       document.body.classList.add('game-playing');
       canvas.focus({ preventScroll: true });
+      live.intro();
       saveCurrent();
       window.setInterval(() => { if (!paused && !document.hidden) saveCurrent(); }, 15_000);
     } catch (error) {
@@ -399,8 +482,16 @@ export function bootGame(start: (restore: Journey | undefined, id: string) => Pr
         }
       }, 'return-to-title'),
     );
+    if (checkpointExport) {
+      actions.append(button('Export return checkpoint', () => {
+        if (checkpointExport) exportSlot(checkpointExport);
+      }, 'export-landfall-checkpoint'));
+    }
     dialogBody.append(text('p', active.name + ' · ' + clock(session?.capture().hour ?? startHour), 'game-note'),
       actions, text('p', 'Saved journeys resume parked in the pilot seat. Live progress stays paused while this menu is open.', 'game-note'));
+    if (active.journey.arrived && listSaves().some(s => s.checkpointFor === active?.id)) {
+      dialogBody.append(text('p', 'To explore again, open the Before Sirocco checkpoint in Saved Journeys.', 'game-note'));
+    }
     if (saveError) {
       dialogBody.append(button('Return without saving', () => {
         dialogBody.replaceChildren(
@@ -630,7 +721,8 @@ export function bootGame(start: (restore: Journey | undefined, id: string) => Pr
       ['Repairs', 'Click a fault under the engine cover or either floor grate. You can also choose its circuit in Resonance or use a goggles shortcut. Recover aboard with Resonance or rest on the bunk for 35 seconds while parked. Ease below 90% to cool the drive. Full throttle still causes wear during 4× cruise.'],
       ['Goggles', 'Recover them with the pilot’s log at Walker 17. Calibrate them with Resonance, then use G to wear or stow them. Take photos on foot or call up the drone.'],
       ['Weather', 'Time passes naturally. When the wind rises, park and stabilize to avoid damage. Stay inside during sandstorms and keep clear of black worm beds.'],
-      ['Look', 'Drag, swipe, or use the arrow keys.'],
+      ['Look', 'Drag, swipe, or use the arrow keys. Right-click or press Shift+F10 for nearby actions. Enable click-to-look there, then click empty space. Esc releases the cursor.'],
+      ['Orders', 'Press ORDERS on the rear monitor for your assignment and the latest dispatch. STATUS shows any repairs.'],
       ['Survey clipboard', 'Click the paper chart or press J to check bearings, write notes and revisit discoveries. Investigate a wreck on foot to recover its log.'],
       ['Explore', 'Stand up to walk with WASD or the touch direction pad. Click the seat to sit.'],
       ['Interact', 'Click switches and instruments, or use Inspect and I to find nearby actions.'],
@@ -669,6 +761,7 @@ export function bootGame(start: (restore: Journey | undefined, id: string) => Pr
       event.stopImmediatePropagation();
       return;
     }
+    if (document.pointerLockElement === canvas || document.querySelector('#context-wheel:not([hidden])')) return;
     if (event.key !== 'Escape' || !session || event.repeat || instrument.open || canvas.dataset.droneRemote === 'true' ||
         canvas.dataset.periscope === 'active' || canvas.dataset.periscope === 'deploying') return;
     const camera = canvas.dataset.camera;

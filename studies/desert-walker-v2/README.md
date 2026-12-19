@@ -6,7 +6,7 @@
 
 [Chapter playtest and approach saves](docs/chapter-playtest.md) · [Development plan](docs/development-plan.md)
 
-The chapter build extends the survey to Pump House Six, Black Hollow, the archive and Sirocco’s intake. A direct crossing is possible. Field papers unlock bearings, while physical tools and specimens can be recovered independently. The clipboard retains evidence and the contract status. The ending remains open.
+The chapter build extends the survey to Pump House Six, Black Hollow, the archive and Sirocco’s intake. A direct crossing is possible. Field papers unlock bearings, while physical tools and specimens can be recovered independently. The rear monitor’s Orders key shows the assignment. The clipboard keeps your evidence and a paper copy of the dispatch. The ending remains open.
 
 The expanded chart uses basin revision 2 inside the existing journey format. Importing an older journey translates positions around relocated sites along with tracks and linked pins. Keep a backup before importing. The browser photo album stays local.
 
@@ -90,7 +90,7 @@ For short approaches, import `game-tests/fixtures/Walker-First-Bloom.json` or `g
 
 Run `npm run dev:game` for the title and game. Run `npm run build:game` to create a standalone `dist-game/Walker-Game.html`, then `npm run verify:game` to test the packaged file. The standard dev, build and verify commands still target the study.
 
-On a first visit, the Salt Sea opens in afternoon light. The most recent journey sets the clock, title painting and blowing sand on subsequent visits. The title uses day, twilight and night treatments. Sound defaults to on at 50% master volume. The radio starts at 50% on a new journey. Loading a journey restores its radio volume, including zero. Title wind starts on first interaction. Saved preferences take precedence. Start a named crossing, use **W** to walk and **S** to park. Flip the amber Walk / Park switch beside the wheel to start or stop. The throttle handle and **Inspect** also provide drive and speed controls. Drag the handle to change speed directly. When walking, drag the upper rim of the steering wheel left or right. Release to hold the new bearing. Use the seat prompt to stand or sit while the Walker holds course. **Menu** pauses the simulation. Escape closes an inspection first. **H** toggles the control strip.
+On a first visit, the Salt Sea opens in afternoon light. The most recent journey sets the clock, title painting and blowing sand on subsequent visits. The title uses day, twilight and night treatments. Sound defaults to on at 50% master volume. The radio starts at 50% on a new journey. Loading a journey restores its radio volume, including zero. Title wind starts on first interaction. Saved preferences take precedence. New journeys begin at the rear monitor. Read the Tyrell contract on **Orders**, step back, walk forward and sit in the pilot seat. Use **W** to start the Walker and **S** to park. Flip the amber Walk / Park switch beside the wheel to start or stop. The throttle handle and **Inspect** also provide drive and speed controls. Drag the handle to change speed directly. When walking, drag the upper rim of the steering wheel left or right. Release to hold the new bearing. Use the seat prompt to stand or sit while the Walker holds course. **Menu** pauses the simulation. Escape closes an inspection first. **H** toggles the control strip.
 
 The game keeps up to 12 named journeys in this browser. It saves on departure, every 15 seconds during play, on pause and when leaving. Use **Save & Return to Title** to switch journeys. **Saved Journeys** supports load, rename, export, import and confirmed deletion. Export JSON before moving a standalone file, switching browsers or clearing site data. If local storage is blocked, export directly from the pause menu.
 
@@ -174,9 +174,15 @@ The initial captures use Linux, Google Chrome 158 and SwiftShader. The verifier 
 After an intentional visual change, update the snapshots with `npm run baseline:update`. Inspect the changed images under `tests/baselines/` and run `npm run verify` again before accepting them. The regular verifier leaves the approved baselines alone.
 
 
+## Immersion pass
+
+Right-click or press Shift+F10 to open nearby actions and opt into click-to-look. Escape returns the cursor. A first clear crossing receives a short offline dispatch. The voice in `src/survey-relay.mp3` is synthetic, generated locally with Kokoro and filtered for the cabin receiver. The arrival branch is stored separately as Before Sirocco when space permits. See the [playtest guide](docs/chapter-playtest.md) for storage fallback and new approaches.
+
+Run `WALKER_LIGHTING=all npm run verify:game -- sightlines.spec.ts` to capture the four bearings from the seat, pilot scope and aerial periscope at noon, dusk and night.
+
 ## Rendering budgets
 
-The game build reserves 36 KB of JavaScript for the game shell and another 30 KB for the clipboard, wreck, hatch control, waypoint gyro, arrival scene and blood blossoms. Pilot optics and graphics settings have 16 KB above those allowances, and fieldwork plus Resonance have another 56 KB. Equipment, weather and repairs reserve 30 KB for a total game cap of 928 KB. The study retains its 760 KB budget. The game scales the shared hull emblem to 768 pixels to offset new textures. The gyro uses the existing dial atlas.
+The game build reserves 36 KB of JavaScript for the game shell and another 30 KB for the clipboard, wreck, hatch control, waypoint gyro, arrival scene and blood blossoms. Pilot optics and graphics settings have 16 KB above those allowances, and fieldwork plus Resonance have another 56 KB. Equipment, weather and repairs reserve 30 KB. Chapter One adds 48 KB. The immersion pass adds 16 KB for controls, signals, the relay, rear orders and checkpoints, bringing the game cap to 992 KB. The opening sequence shares that JavaScript budget and has a separate 96 KB allowance for its recording. The study retains its 760 KB budget. The game scales the shared hull emblem to 768 pixels to offset new textures. The gyro uses the existing dial atlas.
 
 The static study measures peak work across five camera presets plus a standing deck frame at 1100 × 750. Separate samples cover the Walker in motion and the view from underneath it. Porthole, side access, rear monitor and mobile checks cover appearance and interaction. Phase 2 raises the complexity caps for the additional model detail. The triangle cap accounts for the crew deck. The size cap measures the original GLB response.
 
@@ -190,7 +196,7 @@ The static study measures peak work across five camera presets plus a standing d
 
 Three.js frame counters include the study floor and shadow pass. Texture bytes sum distinct textures at four bytes per texel with generated mip levels. The model figure covers the vehicle. The scene figure includes the vehicle, horizon and ground. These figures estimate the texture footprint and exclude render targets and browser allocations.
 
-The HTML report attaches static measurements and a separate timing sample. Load-to-ready spans navigation through the first render and enabled controls. Render samples time the CPU-side Three.js render call after one warm-up cycle, three times per camera. SwiftShader and browser load affect these times. They describe the current run and have no pass/fail threshold. Instrumentation is opt-in with `?measure`. The normal viewer renders on demand for static presets and reuses the shadow map while the leg and hatch poses stay fixed. The measurement view redraws it for each sample so the budget includes shadow work.
+The HTML report attaches static measurements and a separate timing sample. Load-to-ready spans navigation through the first render and enabled controls. Render samples time the CPU-side Three.js render call after one warm-up cycle, three times per camera. SwiftShader and browser load affect these times. They describe the current run and have no pass/fail threshold. Instrumentation is opt-in with `?measure`. Game tests measure all three opening shots against the same draw call, triangle and scene texture caps. The normal viewer renders on demand for static presets and reuses the shadow map while the leg and hatch poses stay fixed. The measurement view redraws it for each sample so the budget includes shadow work.
 
 ### Build payload
 

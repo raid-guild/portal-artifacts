@@ -186,15 +186,16 @@ body.game #goggles-systems[data-alert] {
   color: #ffe2b5;
   background: #58311f;
   border-color: #ffb86e;
-  animation: system-alert 1.7s ease-in-out infinite;
 }
+
+body.game #goggles-systems[data-unread-fault] { animation: system-alert 1.7s ease-in-out infinite; }
 
 @keyframes system-alert {
   50% { box-shadow: 0 0 .65rem #ffae69; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  body.game #goggles-systems[data-alert] { animation: none; }
+  body.game #goggles-systems[data-unread-fault] { animation: none; }
 }
 
 #system-status {
