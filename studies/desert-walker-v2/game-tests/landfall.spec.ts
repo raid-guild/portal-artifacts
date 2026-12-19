@@ -77,6 +77,10 @@ for (const [name,site,sample] of [['Six','pump','mineral'],['Uncharted','archive
       await page.screenshot({path:info.outputPath('ridge-paper.jpg'), quality:94});
     }
     await filePaper.click();
+    if (site === 'oasis') {
+      await expect(page.getByRole('status').filter({ hasText: 'Sirocco intake log filed. Survey complete.' })).toBeVisible();
+      await page.screenshot({ path: info.outputPath('oasis-survey-complete.jpg'), quality: 94 });
+    }
     if (site === 'ridge') {
       await page.click('#field-paper');
       await expect(filePaper).toHaveAccessibleName('Filed on the clipboard');

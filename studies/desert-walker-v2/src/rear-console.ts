@@ -16,14 +16,20 @@ const landingBrief = [
   'property under your original NDA.',
 ];
 
-function orders(log: FieldLog, arrived: boolean) {
-  const filed = log.chapter?.papers.includes('oasis');
-  const task = filed ? 'Intake verified. Report ready.' : arrived ? 'File the log by the shore pump.' : 'Verify water at Sirocco Oasis.';
-  const next = arrived ? filed ? 'Report held on clipboard.' : 'Stabilize and take the stairs.'
-    : log.seen && !log.recovered ? 'Survey the wreck from aboard.'
-    : log.recovered ? 'Check filed papers for bearings.' : 'Hold your assigned course.';
-  return [task, next, log.relayReceived ? 'Ignore plume at 025° from landing.' : 'Awaiting survey control.',
-    log.relayReceived ? 'Off course risks termination.' : ''];
+function assignment(log: FieldLog, state: DOMStringMap): string[] | undefined {
+  if (log.chapter?.papers.includes('oasis')) return ['Intake verified. Report ready.', 'Report held on clipboard.'];
+  if (state.surveyHold) return [state.surveySite!, state.surveyHold];
+  if (state.arrived === 'true') {
+    const checkpoint = state.returnCheckpoint === 'saved' ? 'Return checkpoint in Saved Journeys.'
+      : state.returnCheckpoint ? 'Export return checkpoint from Menu.' : '';
+    return ['File the log by the shore pump.', 'Stabilize and take the stairs.', checkpoint];
+  }
+  if (state.landfallApproach) return ['Sirocco ahead.', 'The Walker will park at the shore.'];
+  if (state.flowerNearby) return ['Blood blossoms sighted.', 'Park nearby for a drone survey.'];
+  if (log.seen && !log.approachShown && !log.recovered) {
+    return ['Walker 17 sighted.', 'Move closer and stay aboard.', 'Automatic drone survey.'];
+  }
+  if (log.recovered) return ['Verify water at Sirocco Oasis.', 'Check filed papers for bearings.'];
 }
 
 export function createRearConsole(
@@ -39,8 +45,19 @@ export function createRearConsole(
   droneKey.after(statusKey);
   const objectiveKey = statusKey.cloneNode() as HTMLButtonElement;
   objectiveKey.id = 'rear-objectives';
-  objectiveKey.textContent = 'Objectives';
+  objectiveKey.textContent = 'Orders';
   statusKey.after(objectiveKey);
+  const message = document.createElement('p');
+  message.id = 'orders-message';
+  message.setAttribute('role', 'status');
+  canvas.after(message);
+  const selectorKeys = {
+    Drone: droneKey,
+    Status: statusKey,
+    Orders: objectiveKey,
+    Color: document.querySelector<HTMLButtonElement>('#rear-color')!,
+    Night: document.querySelector<HTMLButtonElement>('#rear-night')!,
+  };
   const faultsGroup = document.createElement('div');
   faultsGroup.role = 'group';
   faultsGroup.id = 'rear-faults';
@@ -53,6 +70,8 @@ export function createRearConsole(
   let resumeDrone = false;
   let briefing = false;
   let signature = '';
+  let announced = '';
+  let unread = false;
   let faults: Fault[] = [];
   const ray = new Raycaster();
   const cursor = new Vector2();
@@ -135,12 +154,32 @@ export function createRearConsole(
           return button;
         }));
       }
-      const lines = active === 'objectives' && !briefing ? orders(log, canvas.dataset.arrived === 'true') : undefined;
+      const task = assignment(log, canvas.dataset);
+      const relay = log.relayReceived ? ['Ignore plume at 025° from landing.', 'Off course risks termination.'] : [];
+      const notice = [...(task ?? []), ...relay].filter(Boolean).join(' ');
+      if (notice !== announced) {
+        announced = notice;
+        unread = !!notice;
+        message.textContent = notice ? 'Orders. ' + notice : '';
+      }
       const brief = active === 'objectives' && briefing;
-      const description = brief ? landingBrief.join(' ') : lines?.join(' ');
+      const current = active === 'objectives' && !brief;
+      if (current) unread = false;
+      objectiveKey.toggleAttribute('data-alert', unread);
+      const orderLabel = unread ? 'Orders · Unread update' : 'Orders';
+      if (objectiveKey.ariaLabel !== orderLabel) objectiveKey.ariaLabel = orderLabel;
+      const lines = brief ? landingBrief : current ? [
+        task?.[0] ?? 'Verify water at Sirocco Oasis.',
+        task?.[1] ?? 'Hold your assigned course.',
+        task?.[2] ?? '',
+        relay[0] ?? 'Awaiting survey control.',
+        relay[1] ?? '',
+      ] : undefined;
+      const description = lines?.filter(Boolean).join(' ');
       if (description && objectiveKey.ariaDescription !== description) objectiveKey.ariaDescription = description;
+      const orderLight = unread ? reduced ? 1 : .85 + .15 * Math.cos(time * 3.7) : 0;
       crt.status!(active === 'status' ? faults : undefined, faults.length > 0,
-        drone.active && !drone.remote, time, reduced || !hasUnreadFaults(canvas), brief ? landingBrief : lines, brief);
+        drone.active && !drone.remote, time, reduced || !hasUnreadFaults(canvas), lines, brief, orderLight);
     },
     hit(event: PointerEvent): Action | undefined {
       if (canvas.dataset.camera !== 'monitor' || canvas.dataset.droneExpanded === 'true') return;
@@ -148,7 +187,7 @@ export function createRearConsole(
       const selector = crt.selector!(camera, rect, event);
       if (selector) return {
         label: selector,
-        run: () => (selector === 'Status' ? statusKey : selector === 'Objectives' ? objectiveKey : droneKey).click(),
+        run: () => selectorKeys[selector].click(),
       };
       if (active !== 'status') return;
       cursor.set((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2);

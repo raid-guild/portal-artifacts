@@ -1,5 +1,5 @@
 import {
-  availableSites, surveyGuidance, bearingTo, contactName, contactPoint, isWaypoint, targetFor, trackedPin, pinTarget,
+  availableSites, surveyGuidance, bearingTo, contactKnown, contactName, contactPoint, isWaypoint, targetFor, trackedPin, pinTarget,
   WHITE_RIDGE, MAX_FIELD_NOTES, MAX_WAYPOINT_NAME, MAX_WAYPOINT_NOTES, MAX_WAYPOINTS, type WaypointPin,
 } from './discovery';
 import { chapterFor, nearestWell, sites, type SiteId, type WellId } from './chapter';
@@ -8,7 +8,7 @@ import { openPhotoAlbum } from './photos';
 import './clipboard.css';
 
 type Project = (value: number) => number;
-export type PointToMark = { x: number; z: number; name?: string; notes?: string; wellId?: WellId };
+export type PointToMark = { x: number; z: number; name?: string; notes?: string; wellId?: WellId | null };
 
 const ink = '#82432c';
 
@@ -76,7 +76,6 @@ export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => v
   const select = element('select', 'field-waypoint');
   select.id = 'track-waypoint';
   const contactOption = new Option(contactName(false), 'contact');
-  select.add(contactOption);
   select.add(new Option('Sirocco Oasis', 'oasis'));
   select.add(new Option('Off', 'off'));
   select.onchange = () => {
@@ -160,7 +159,7 @@ export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => v
   }
 
   function refreshOptions() {
-    while (select.options.length > 3) select.remove(3);
+    while (select.options.length > 2) select.remove(2);
     for (const id of availableSites(ctx.fieldLog)) {
       if (id !== 'oasis') select.add(new Option(sites[id].name, id));
     }
@@ -198,7 +197,8 @@ export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => v
     while (pins.some(pin => pin.id === id)) id++;
     const nearest = nearestWell(point.x, point.z);
     const well = sites[nearest];
-    const wellId = point.wellId ?? (Math.hypot(well.x - point.x, well.z - point.z) <= well.radius ? nearest : undefined);
+    const wellId = point.wellId === undefined && Math.hypot(well.x - point.x, well.z - point.z) <= well.radius
+      ? nearest : point.wellId;
     pins.push({ id, x: point.x, z: point.z, name: (point.name ?? `Waypoint ${id}`).slice(0, MAX_WAYPOINT_NAME),
       notes: (point.notes ?? '').slice(0, MAX_WAYPOINT_NOTES), ...(wellId ? { wellId } : {}) });
     state.waypoint = pinTarget(id);
@@ -248,6 +248,11 @@ export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => v
     if (!state) return;
     const { pose } = ctx;
     const waypoint = state.waypoint ?? 'contact';
+    const showContact = contactKnown(state);
+    if (showContact) {
+      if (!contactOption.parentElement) select.add(contactOption);
+      contactOption.text = contactName(state.seen);
+    }
     if (select.value !== waypoint) select.value = waypoint;
     const pin = trackedPin(state);
     if (pin) {
@@ -266,6 +271,8 @@ export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => v
     }
     const ridge = waypoint === 'ridge' && state.recovered;
     const site = Object.hasOwn(sites, waypoint) ? sites[waypoint as SiteId] : undefined;
+    record.hidden = !site && !showContact;
+    if (record.hidden) return;
     const point = targetFor(state) ?? contactPoint(state.seen);
     const range = Math.hypot(point.x - pose.x, point.z - pose.z) * 1.5;
     const approximate = !site && !state.seen;
@@ -279,7 +286,6 @@ export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => v
     if (record.dataset.state !== phase || record.dataset.site !== recordSite) {
       record.dataset.state = phase;
       record.dataset.site = recordSite;
-      contactOption.text = contactName(state.seen);
       contact.textContent = site?.name ?? (state.seen ? 'Buried Walker' : 'Possible contact');
       status.textContent = filed ? 'Paper on file' : ridge ? 'From the pilot’s log' : site ? 'On survey chart' : state.recovered
         ? 'Recorded' + (state.recoveredHour === undefined ? '' : ' · ' + dialTime(state.recoveredHour))

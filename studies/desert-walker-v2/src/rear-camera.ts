@@ -109,31 +109,37 @@ export function addRearCamera(model: THREE.Object3D, scene: THREE.Scene, rendere
   const housing = cameraHousing();
   model.add(screen, housing);
   const knobIndex = new THREE.Group();
-  const selectors = __GAME__ ? (['Drone', 'Status', 'Objectives'] as const).map((label, index) => {
+  const selectors = __GAME__ ? ([
+    ['Drone', -.263, .113, '#af9061'],
+    ['Status', -.123, .113, '#af9061'],
+    ['Orders', .017, .113, '#af9061'],
+    ['Color', .323, .070, '#b2c294'],
+    ['Night', .399, .070, '#dfb07b'],
+  ] as const).map(([label, z, keyWidth, finish]) => {
     const ink = document.createElement('canvas');
-    ink.width = 128;
+    ink.width = keyWidth > .1 ? 128 : 84;
     ink.height = 44;
     const face = ink.getContext('2d')!;
-    face.fillStyle = '#af9061';
-    face.fillRect(0, 0, 128, 44);
+    face.fillStyle = finish;
+    face.fillRect(0, 0, ink.width, 44);
     face.strokeStyle = '#ebc78a';
-    face.strokeRect(3, 3, 122, 38);
+    face.strokeRect(3, 3, ink.width - 6, 38);
     face.fillStyle = '#221910';
     face.font = 'bold 25px monospace';
     face.textAlign = 'center';
-    face.fillText(label === 'Objectives' ? 'ORDERS' : label.toUpperCase(), 64, 31);
+    face.fillText(label.toUpperCase(), ink.width / 2, 31, ink.width - 11);
     const lettering = new THREE.CanvasTexture(ink);
     lettering.colorSpace = THREE.SRGBColorSpace;
-    const key = new THREE.Mesh(new THREE.BoxGeometry(.016, .046, .113),
+    const key = new THREE.Mesh(new THREE.BoxGeometry(.016, .046, keyWidth),
       new THREE.MeshStandardMaterial({ color: '#7c6040', roughness: .8 }));
     key.name = label + ' selector key';
-    key.position.set(2.025, 3.505, -.263 + index * .14);
-    const cap = new THREE.Mesh(new THREE.PlaneGeometry(.111, .044).rotateY(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ map: lettering }));
+    key.position.set(2.025, 3.505, z);
+    const cap = new THREE.Mesh(new THREE.PlaneGeometry(keyWidth - .002, .044).rotateY(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: lettering, color: label === 'Night' ? '#b8a999' : '#ffffff' }));
     cap.position.x = -.0082;
     key.add(cap);
     model.add(key);
-    return { label, key, cap };
+    return { label, key, cap, keyWidth };
   }) : undefined;
   let objectiveRows: readonly string[] | undefined;
   let landingBrief = false;
@@ -178,16 +184,14 @@ export function addRearCamera(model: THREE.Object3D, scene: THREE.Scene, rendere
         map.needsUpdate = true;
         return;
       }
-      for (const [i, title] of ['04 / SURVEY ORDERS', 'CONTROL  /  RELAY'].entries()) {
-        const y = 23 + 83 * i;
-        context.font = 'bold 14px monospace';
-        context.fillStyle = '#efbe78';
-        context.fillText(title, 12, y);
-        context.fillStyle = '#dbebc6';
-        context.font = '15px monospace';
-        context.fillText(objectiveRows[i*2], 12, y+24, 296);
-        context.fillText(objectiveRows[i*2+1], 12, y+44, 296);
-      }
+      context.font = 'bold 14px monospace';
+      context.fillStyle = '#efbe78';
+      context.fillText('04 / SURVEY ORDERS', 12, 20);
+      context.fillText('CONTROL  /  RELAY', 12, 107);
+      context.font = '15px monospace';
+      context.fillStyle = '#dbebc6';
+      const positions = [43, 62, 81, 130, 149];
+      for (const [index, line] of objectiveRows.entries()) context.fillText(line, 12, positions[index], 296);
       map.needsUpdate = true;
       return;
     }
@@ -292,17 +296,19 @@ export function addRearCamera(model: THREE.Object3D, scene: THREE.Scene, rendere
   return {
     refresh,
     ...(__GAME__ ? {
-      status(rows: readonly Fault[] | undefined, alerted: boolean, drone: boolean, time: number, reduced: boolean, orders?: readonly string[], brief = false) {
+      status(rows: readonly Fault[] | undefined, alerted: boolean, drone: boolean, time: number, reduced: boolean, orders?: readonly string[], brief = false, orderLight = 0) {
         const signature = orders ? orders.join('/') : rows ? rows.join('/') + '/' : '';
         if (statusSignature !== signature) {
           statusSignature = signature;
           statusRows = rows;
           objectiveRows = orders;
           landingBrief = brief;
-          selectors![2].cap.material.color.set(orders ? '#ffe6b6' : '#d0baa0');
           drawDisplay();
         }
         selectors![0].cap.material.color.set(drone ? '#ffe6b6' : '#d0baa0');
+        const ordersLamp = selectors![2].cap.material.color;
+        if (orderLight) ordersLamp.set('#ffc788').multiplyScalar(orderLight);
+        else ordersLamp.set(orders ? '#ffe6b6' : '#d0baa0');
         const lamp = selectors![1].cap.material.color;
         if (alerted) lamp.set('#ffc788').multiplyScalar(reduced ? 1 : .82 + .18 * Math.cos(time * 3.7));
         else lamp.set(rows ? '#ffe6b6' : '#d0baa0');
@@ -310,23 +316,27 @@ export function addRearCamera(model: THREE.Object3D, scene: THREE.Scene, rendere
       selector(view: THREE.Camera, rect: DOMRect, event: PointerEvent) {
         view.updateMatrixWorld();
         const pad = event.pointerType === 'touch' ? 17 : 5;
-        let label: 'Drone' | 'Status' | 'Objectives' | undefined;
+        let label: NonNullable<typeof selectors>[number]['label'] | undefined;
         let distance = Infinity;
+        let onKey = false;
         model.updateWorldMatrix(true, false);
-        for (const { key, label: choice } of selectors!) {
-          key.getWorldPosition(projected).project(view);
+        for (const { key, keyWidth, label: choice } of selectors!) {
+          key.localToWorld(projected.set(-.0082, 0, 0)).project(view);
           if (Math.abs(projected.z) > 1) continue;
           const x = rect.left + (projected.x + 1) * rect.width / 2;
           const y = rect.top + (1 - projected.y) * rect.height / 2;
-          key.localToWorld(projected.set(-.0082, .023, .0565)).project(view);
+          key.localToWorld(projected.set(-.0082, .023, keyWidth / 2)).project(view);
           const halfWidth = Math.abs(rect.left + (projected.x + 1) * rect.width / 2 - x);
           const halfHeight = Math.abs(rect.top + (1 - projected.y) * rect.height / 2 - y);
           const dx = event.clientX - x;
           const dy = event.clientY - y;
           const squared = dx * dx + dy * dy;
-          if (Math.abs(dx) > halfWidth + pad || Math.abs(dy) > halfHeight + pad || squared >= distance) continue;
+          const inside = Math.abs(dx) <= halfWidth && Math.abs(dy) <= halfHeight;
+          if (Math.abs(dx) > halfWidth + pad || Math.abs(dy) > halfHeight + pad ||
+              (onKey && !inside) || (onKey === inside && squared >= distance)) continue;
           label = choice;
           distance = squared;
+          onKey = inside;
         }
         return label;
       },
@@ -346,6 +356,10 @@ export function addRearCamera(model: THREE.Object3D, scene: THREE.Scene, rendere
     setNight(enabled: boolean) {
       if (night === enabled) return;
       night = enabled;
+      if (__GAME__) {
+        selectors![3].cap.material.color.set(enabled ? '#afbaac' : '#ffffff');
+        selectors![4].cap.material.color.set(enabled ? '#ffffff' : '#b8a999');
+      }
       drawDisplay();
     },
     setZoom(value: number) {

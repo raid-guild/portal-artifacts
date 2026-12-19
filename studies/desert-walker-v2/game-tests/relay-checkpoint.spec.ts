@@ -117,10 +117,11 @@ test('a blocked media start uses the unlocked audio context and pauses and resum
 });
 
 test('Sirocco keeps two independent journeys and the return checkpoint faces open sand', async ({ page }, info) => {
-  const { canvas, tick, errors } = await load(page, '7-Landfall');
+  const { canvas, tick, click, errors } = await load(page, '7-Landfall');
   await page.keyboard.press('w');
   await tick(.3);
-  await expect(page.locator('#landfall-checkpoint')).toContainText('The Walker will park');
+  await expect(page.locator('#orders-message')).toContainText('The Walker will park at the shore.');
+  await expect(page.locator('#landfall-checkpoint')).toHaveCount(0);
   await tick(54);
   await tick(.15, 4);
   await expect(canvas).toHaveAttribute('data-arrived', 'true');
@@ -139,7 +140,20 @@ test('Sirocco keeps two independent journeys and the return checkpoint faces ope
   expect(landfall.savedAt).toBeGreaterThanOrEqual(checkpoint.savedAt);
   if (await canvas.getAttribute('data-wreck-scene') === 'playing') await page.keyboard.press('Escape');
   await tick(.2);
-  await expect(page.locator('#landfall-checkpoint')).toBeVisible();
+  const orders = page.locator('#rear-objectives');
+  await expect(orders).toHaveAttribute('data-alert', '');
+  await click('stand');
+  await tick(.4);
+  await page.keyboard.down('w');
+  await tick(.22, 25);
+  await page.keyboard.up('w');
+  await click('rear-monitor');
+  await tick(.4);
+  await expect(orders).toHaveAccessibleName('Orders · Unread update');
+  await click('rear-objectives');
+  await expect(canvas).toHaveAttribute('data-monitor-feed', 'objectives');
+  await expect(orders).toHaveAccessibleDescription(/File the log by the shore pump.*Return checkpoint in Saved Journeys/);
+  await expect(orders).not.toHaveAttribute('data-alert', '');
   await page.screenshot({ path: info.outputPath('landfall-checkpoint.jpg') });
 
   await page.click('#game-menu');
@@ -174,8 +188,9 @@ test('a full save list allows docking and offers a separate checkpoint export', 
   await tick(54);
   await tick(.15, 4);
   await expect(canvas).toHaveAttribute('data-arrived', 'true');
-  await expect(page.locator('#landfall-checkpoint')).toContainText('Slots full');
+  await expect(canvas).toHaveAttribute('data-return-checkpoint', 'full');
   await page.click('#game-menu');
+  await expect(page.locator('#game-dialog')).toContainText('Save slots are full.');
   await expect(page.locator('#export-landfall-checkpoint')).toBeVisible();
   expect((await journeys(page)).map(slot => slot.id).sort()).toEqual([original, ...slots].map(slot => slot.id).sort());
 });

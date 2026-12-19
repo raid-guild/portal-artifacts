@@ -10,15 +10,19 @@ Open **Walker-Game.html** in a desktop browser with WebGL enabled. Choose **New 
 
 Start a fresh journey to hear Tyrell Control call the Walker. Choose **Skip opening** or press **Esc** to go straight to the rear monitor. Reduced motion also opens directly there. Read the employer contract on **ORDERS**, then choose **Step back · Pilot seat ahead**. Hold **W** or the forward arrow on the walk pad until **Sit down** appears. Take the seat and start the Walker. On a clear stretch, listen for Survey Control’s warning. The rear monitor’s **ORDERS** page records the bearing, and **J → Contract** has the full transcript. The message is recorded even with the sound off.
 
+The gyro starts on Sirocco. The warning adds a possible contact to the chart without changing your bearing. Choose it on the clipboard if you want to investigate. The warning carries no automatic penalty.
+
+With **P** open, aim the center of the periscope at a patch of ground. Choose **Mark sighting** to name it and add notes. The gyro follows your new pin. Select Sirocco again to resume your original route. If the range is blank, aim lower or wait for clear weather.
+
 Right-click the view or press **Shift+F10** for nearby actions. To look around without holding the trackpad, select **Enable click-to-look** and click empty space. Press **Esc** to release the cursor. If a browser blocks mouse capture, you can still drag or use the arrow keys. Touch controls are unchanged.
 
 ## First trip
 
 1. Open the clipboard with **J**. Check **Contract** and select a bearing. Bring the marker to the top of the gyro with **A / D**. The Walk switch or **W** starts the engine. At departure throttle, allow about 45 minutes for a direct crossing to Sirocco. The sky and weather keep moving.
 2. Use **P** to check the horizon. **R** opens Resonance. Charge the drive for a burst of 4× cruise. Steer to drop back to ordinary speed. Keep an eye on weather and faults.
-3. On a first approach, let the Walker park. You can take a photo during the flyby or skip it with **Esc**. A storm or a damaged drone can delay launch. Check Status, repair the drone if needed and wait aboard with the hatch closed.
-4. Stand up, stabilize beside the hatch, open it and take the stairs. Use **W A S D** to walk and drag to look. Approach objects on foot. Filing a paper, taking a tool and bringing back a sample are separate choices. Check the clipboard and the cabinet when you return.
-5. At Sirocco, look for the small intake pump on the shore. File its log and check **Contract**. The review ends with the report ready. You can still explore on foot. There’s no transmission or ending choice yet.
+3. On a first approach, let the Walker park. You can take a photo during the flyby or skip it with **Esc**. If your drone is already out, it returns first. Step back from the monitor, get up from the bunk or stow the periscope when prompted. A storm or a damaged drone can delay launch. Check Status, repair the drone if needed and wait aboard with the hatch closed.
+4. Stand up, stabilize beside the hatch and open it. Click or tap the steps to descend. Use **W A S D** or the touch arrows to walk, and drag to look. If you lose sight of the stairs, open **Inspect** and choose **Face the stairs**. Walk up to the steps and click or tap them to climb aboard. Filing a paper, taking a tool and bringing back a sample are separate choices. Check the clipboard and the cabinet when you return.
+5. At Sirocco, look for the small intake pump on the shore. File its log to complete the survey, then find your report under **Contract**. You can still explore on foot.
 
 ## Long hauls
 
@@ -28,12 +32,13 @@ Lie down and open Resonance from the bunk handset or press **R**. If you have th
 
 ## Rear monitor
 
-Walk to the back of the cabin and inspect the screen. **Drone**, **Status** and **Orders** sit along the lower left of the bezel. Orders shows your assignment and the latest transmission. Tap Status to see the fault list on the monitor itself. Select a fault on the glass to begin its Resonance repair. Press Status again or use Esc to return to the previous feed. The goggles have their own shortcut.
+Walk to the back of the cabin and click the screen itself. Use the physical **Color** and **Night** keys beside the zoom dial. **Step back** returns to the aisle. Press **H** to show or hide the extra controls. **Drone**, **Status** and **Orders** sit along the lower left of the bezel. Orders shows your assignment, survey holds, shore instructions and the latest transmission. A lit Orders key means there is a new update. Tap Status to see the fault list on the monitor itself. Select a fault on the glass to begin its Resonance repair. Press Status again or use Esc to return to the previous feed. The goggles have their own shortcut. After you acknowledge a fault, its cabin notification clears from the default view and the fault stays listed under **Status** until repaired.
 
 ## Short approaches
 
 | Import | Try this |
 | --- | --- |
+| Walker-8-Crosswind | Start without the HUD. Find a patch of colour through the glass, mark it, then follow the pin. |
 | Walker-8-Ridge | Look toward White Ridge from the seat, then use the scope and the drone to find the stain. |
 | Walker-8-Archive | Look for the glint of the archive. Take a photo from the air and follow the same bearing from the seat. |
 | Walker-752-Repairs | Walk to the rear monitor with three faults. Try switching between Drone and Status, then repair a system. |

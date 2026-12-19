@@ -52,14 +52,22 @@ export function createAdvisory(ctx: Voyage, open: () => void) {
         ? 'Sandstorm · Legs secured' : 'Sandstorm · Park and stabilize')
       : stormStage === 'warning' ? (canvas.dataset.stable === 'true' ? 'Storm approaching · Legs secured' : 'Storm approaching · Park and stabilize')
       : Number(wear) >= 70 && !state.faults.includes('throttle') ? 'Drive hot · Ease throttle' : '';
-    const first = injured ? 'health' : state.faults.find(id => id !== 'goggles') ?? state.faults[0] ?? (state.goggles === 'broken' ? 'goggles' : undefined);
-    const failure = first ? warning[first] + (state.faults.length>1 ? ' +'+(state.faults.length-1) : '') : '';
+    const acknowledged = document.body.classList.contains('quiet') ? canvas.dataset.acknowledgedFaults ?? '' : '';
+    let first: Fault | undefined;
+    let faultCount = 0;
+    for (const id of state.faults) {
+      if (acknowledged.includes(id) && !(outside && id === 'health')) continue;
+      faultCount++;
+      if (!first || id === 'health' || first === 'goggles') first = id;
+    }
+    if (!first && state.goggles === 'broken' && !acknowledged.includes('goggles')) first = 'goggles';
+    const failure = first ? warning[first] + (faultCount > 1 ? ' +' + (faultCount - 1) : '') : '';
     const canRepair = !!first && aboard && ctx.drive !== 'parking' && (!periscope || periscope === 'stowed');
     const action = first ? (canRepair ? 'Resonance ↗' : 'Use cockpit Resonance') : '';
     const text = part ? part.label + ' ↗' : [alert,failure,action].filter(Boolean).join('  /  ');
     const hud = document.getElementById('survey-goggles');
     const inHud = hud && !hud.hidden;
-    button.hidden = hidden || camera === 'monitor' || !text || !!inHud || (!alert && first === 'goggles');
+    button.hidden = hidden || camera === 'monitor' || !text || !!inHud || (!part && !alert && first === 'goggles');
     button.disabled = !part && !canRepair;
     if (button.textContent !== text) button.textContent = text;
   };

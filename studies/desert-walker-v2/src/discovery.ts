@@ -80,6 +80,11 @@ export function availableSites(log?: FieldLog): SiteId[] {
   return [...result];
 }
 
+export function contactKnown(log: FieldLog) {
+  // Older saves could already track the contact before any transmission.
+  return log.relayReceived !== false || log.seen || log.waypoint === undefined || log.waypoint === 'contact';
+}
+
 export function targetFor(log?: FieldLog): (Point & { name: string }) | undefined {
   const waypoint = log?.waypoint ?? 'contact';
   if (waypoint === 'off') return;

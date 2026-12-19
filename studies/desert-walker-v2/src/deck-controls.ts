@@ -206,11 +206,12 @@ export function setupDeck(
   }
 
   function updateCamera(draw = true) {
+    const portraitHatch = __GAME__ && mode === 'hatch' && camera.aspect < 1;
     if (mode === 'monitor') {
       camera.fov = Math.min(__GAME__ ? 103 : 83, Math.max(43, MathUtils.radToDeg(2 * Math.atan((__GAME__ ? .47 : .42) / camera.aspect))));
     } else if (__GAME__ && mode === 'hatch') {
-      // Keep the button and the far jamb in the portrait hatch view.
-      camera.fov = Math.min(102, Math.max(63, MathUtils.radToDeg(2 * Math.atan(.43 / camera.aspect))));
+      // Keep both wall controls and the full opening in a portrait frame.
+      camera.fov = portraitHatch ? MathUtils.clamp(MathUtils.radToDeg(2 * Math.atan(.57 / camera.aspect)), 63, 115) : 63;
     } else {
       camera.fov = mode === 'bunk' ? 82 : 63 + (camera.aspect < 1 ? 13 : 0);
     }
@@ -223,7 +224,7 @@ export function setupDeck(
       if (mode === 'monitor') eye.set(1.17, 3.79, .04);
       else if (mode === 'bunk') eye.set(1.665, 3.108, .635);
       else if (mode === 'service') eye.set(1.50, 3.32, .052);
-      else if (mode === 'hatch') eye.set(hatchEye.x, hatchEye.y, hatchEye.z);
+      else if (mode === 'hatch') eye.set(portraitHatch ? -.60 : hatchEye.x, hatchEye.y, hatchEye.z);
       else eye.set(x, eyeY, z);
       delete canvas.dataset.porthole;
     }
@@ -332,6 +333,8 @@ export function setupDeck(
           outsideClear, wreck())
         : walk(x, z, forward, strafe, yaw, seconds / substeps, plan.obstacles));
     }
+    // Keep the standing pilot back from the protruding CRT and its controls.
+    if (__GAME__ && mode === 'walking') x = Math.min(x, 1.4);
     const desiredEye = mode === 'outside' ? standingHeight : plan.floorHeight(x) + standingHeight;
     eyeY = MathUtils.lerp(eyeY, desiredEye, 1 - Math.exp(-seconds * 11));
     if (!movement.size && !touchMovement.size && Math.abs(eyeY - desiredEye) < .002) {
@@ -508,10 +511,11 @@ export function setupDeck(
           if (droneActive()) document.querySelector<HTMLButtonElement>('[data-drone-zoom="1"]')?.click();
           else cycleZoom();
         } }, point: [2.00, 3.501, .232], size: [.10, .12, .13] },
-        { action: { label: 'Rear camera color', run: () => rearColor.click() }, point: [2.025, 3.504, .323], size: [.09, .093, .056] },
-        { action: { label: 'Rear camera night vision', run: () => rearNight.click() }, point: [2.025, 3.504, .386], size: [.09, .093, .056] },
-        ...(!__GAME__ ? [{ action: { label: 'Drone controls', run: () => droneTab.click() },
-          point: [2.038, 3.505, -.27], size: [.09, .083, .057] } as Target] : []),
+        ...(!__GAME__ ? [
+          { action: { label: 'Rear camera color', run: () => rearColor.click() }, point: [2.025, 3.504, .323], size: [.09, .093, .056] },
+          { action: { label: 'Rear camera night vision', run: () => rearNight.click() }, point: [2.025, 3.504, .386], size: [.09, .093, .056] },
+          { action: { label: 'Drone controls', run: () => droneTab.click() }, point: [2.038, 3.505, -.27], size: [.09, .083, .057] },
+        ] satisfies Target[] : []),
         { action: droneActive()
           ? { label: 'Expand drone feed', run: () => document.querySelector<HTMLButtonElement>('#drone-expand')?.click() }
           : { label: 'Step back', run: stepBack }, point: [2.013, 3.77, .04], size: [.10, .402, .725] },

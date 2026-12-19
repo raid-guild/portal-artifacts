@@ -29,14 +29,22 @@ async function tapMonitor(page: Page, target: string, row?: number) {
   await page.mouse.click(point.x, point.y);
 }
 
-async function viewRearMonitor(page: Page, { canvas, tick, click }: Awaited<ReturnType<typeof load>>) {
+async function viewRearMonitor(page: Page, { canvas, tick, click }: Awaited<ReturnType<typeof load>>, viaInspect = false) {
   await click('stand');
   await tick(.4);
   await page.keyboard.down('w');
   await tick(.22, 25);
   await page.keyboard.up('w');
   await tick(.1);
-  await click('rear-monitor');
+  if (viaInspect) {
+    await page.click('#inspect');
+    const panel = page.locator('#instrument');
+    await expect(panel.getByRole('button', { name: 'Rear monitor', exact: true })).toHaveCount(0);
+    await panel.getByRole('button', { name: 'Inspect rear monitor', exact: true }).click();
+  } else {
+    await expect(page.locator('#rear-monitor')).toHaveCSS('clip-path', 'inset(50%)');
+    await tapMonitor(page, 'Rear camera monitor display');
+  }
   await tick(.4);
   await expect(canvas).toHaveAttribute('data-camera', 'monitor');
 }
@@ -50,6 +58,12 @@ test('rear monitor shows the live fault list on the CRT and opens the selected R
   const dronePanel = page.locator('#drone-panel');
   const instrument = page.locator('#instrument');
   const systems = page.locator('#system-status');
+  await expect(page.locator('#chronos')).toBeHidden();
+  await expect(page.locator('.drive-control')).toBeHidden();
+  await page.keyboard.press('h');
+  await expect(page.locator('#chronos')).toBeVisible();
+  await expect(page.locator('.drive-control')).toBeVisible();
+  await page.keyboard.press('h');
   await click('goggles-equip');
   await expect(hud).toHaveAccessibleName('Status · 3 faults');
   await hud.click();
@@ -59,10 +73,24 @@ test('rear monitor shows the live fault list on the CRT and opens the selected R
   await page.screenshot({ path: info.outputPath('hud-system-status.jpg'), quality: 94, timeout: 60000 });
   await page.keyboard.press('Escape');
 
-  await viewRearMonitor(page, field);
+  await viewRearMonitor(page, field, true);
   await expect(rear).toHaveAccessibleName('Status · 3 faults');
   await expect(rear).toHaveAttribute('data-alert', '');
   await expect(canvas).toHaveAttribute('data-monitor-feed', 'rear');
+  for (const button of ['rear-color', 'rear-night', 'drone-tab', 'rear-status', 'rear-objectives']) {
+    await expect(page.locator('#' + button)).toHaveCSS('clip-path', 'inset(50%)');
+  }
+  await expect(page.locator('#leave-window')).toBeVisible();
+  await tapMonitor(page, 'Night selector key');
+  await expect(canvas).toHaveAttribute('data-rear-mode', 'night');
+  await page.click('#inspect');
+  const modes = instrument.getByRole('button', { name: 'Color', exact: true });
+  await expect(modes).toHaveCount(1);
+  await modes.click();
+  await expect(canvas).toHaveAttribute('data-rear-mode', 'color');
+  await tapMonitor(page, 'Night selector key');
+  await tapMonitor(page, 'Color selector key');
+  await expect(canvas).toHaveAttribute('data-rear-mode', 'color');
   await page.screenshot({ path: info.outputPath('rear-monitor-keys.jpg'), quality: 94, timeout: 60000 });
 
   await tapMonitor(page, 'Drone selector key');
@@ -128,6 +156,12 @@ test('portrait monitor keys handle repeated taps, small finger motion and cancel
     await touch.send('Input.dispatchTouchEvent', { type: cancel ? 'touchCancel' : 'touchEnd', touchPoints: [] });
   }
 
+  await tap('Night selector key', true);
+  await expect(canvas).toHaveAttribute('data-rear-mode', 'color');
+  await tap('Night selector key');
+  await expect(canvas).toHaveAttribute('data-rear-mode', 'night');
+  await tap('Color selector key');
+  await expect(canvas).toHaveAttribute('data-rear-mode', 'color');
   await expect(rear).toHaveAccessibleName('Status');
   expect(await rear.getAttribute('data-alert')).toBeNull();
   await tap('Drone selector key', true);
@@ -171,14 +205,14 @@ test('physical Orders key displays the live assignment on the CRT and returns to
   const field = await load(page, '7-Wells', slot);
   await viewRearMonitor(page, field);
   const key = page.locator('#rear-objectives');
-  await tapMonitor(page, 'Objectives selector key');
+  await tapMonitor(page, 'Orders selector key');
   await expect(field.canvas).toHaveAttribute('data-monitor-feed','objectives');
   await expect(key).toHaveAccessibleDescription(/Verify water at Sirocco.*Ignore plume at 025° from landing.*Off course risks termination/);
   await expect(page.locator('#instrument')).toBeHidden();
   await page.screenshot({ path: info.outputPath('survey-orders.jpg'), quality: 95 });
   await tapMonitor(page, 'Status selector key');
   await expect(field.canvas).toHaveAttribute('data-monitor-feed','status');
-  await tapMonitor(page, 'Objectives selector key');
+  await tapMonitor(page, 'Orders selector key');
   await expect(field.canvas).toHaveAttribute('data-monitor-feed','objectives');
   await page.keyboard.press('Escape');
   await expect(field.canvas).toHaveAttribute('data-monitor-feed','rear');
