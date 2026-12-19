@@ -12,7 +12,7 @@ type FloorPlan = {
   obstacles: Array<{ minX: number; maxX: number; minZ: number; maxZ: number }>;
 };
 
-type DeckMode = 'seated' | 'walking' | 'porthole' | 'hatch' | 'monitor' | 'stairs' | 'outside' | 'bunk' | 'service';
+type DeckMode = 'seated' | 'walking' | 'porthole' | 'hatch' | 'monitor' | 'stairs' | 'outside' | 'bunk' | 'service' | 'culture';
 
 const hatchEye = { x: __GAME__ ? -.44 : -.30, y: 3.68, z: .30 };
 
@@ -212,6 +212,8 @@ export function setupDeck(
     } else if (__GAME__ && mode === 'hatch') {
       // Keep both wall controls and the full opening in a portrait frame.
       camera.fov = portraitHatch ? MathUtils.clamp(MathUtils.radToDeg(2 * Math.atan(.57 / camera.aspect)), 63, 115) : 63;
+    } else if (__GAME__ && mode === 'culture') {
+      camera.fov = MathUtils.clamp(MathUtils.radToDeg(2 * Math.atan(.59 / camera.aspect)), 57, 110);
     } else {
       camera.fov = mode === 'bunk' ? 82 : 63 + (camera.aspect < 1 ? 13 : 0);
     }
@@ -224,6 +226,7 @@ export function setupDeck(
       if (mode === 'monitor') eye.set(1.17, 3.79, .04);
       else if (mode === 'bunk') eye.set(1.665, 3.108, .635);
       else if (mode === 'service') eye.set(1.50, 3.32, .052);
+      else if (__GAME__ && mode === 'culture') eye.set(-.20, 3.54, .25);
       else if (mode === 'hatch') eye.set(portraitHatch ? -.60 : hatchEye.x, hatchEye.y, hatchEye.z);
       else eye.set(x, eyeY, z);
       delete canvas.dataset.porthole;
@@ -382,13 +385,13 @@ export function setupDeck(
     canvas.focus({ preventScroll: true });
   }
 
-  function inspect(station: 'monitor' | 'hatch' | 'bunk' | 'service') {
+  function inspect(station: 'monitor' | 'hatch' | 'bunk' | 'service' | 'culture') {
     if (mode !== 'walking') return;
     stopInput();
     previousView = { yaw, pitch };
     mode = station;
-    yaw = station === 'bunk' ? -1.78 : station === 'hatch' ? Math.PI : Math.PI / 2;
-    pitch = station === 'bunk' ? .29 : station === 'monitor' ? -.022 : station === 'service' ? -.38
+    yaw = station === 'bunk' ? -1.78 : station === 'hatch' ? Math.PI : station === 'culture' ? 0 : Math.PI / 2;
+    pitch = station === 'bunk' ? .29 : station === 'monitor' ? -.022 : station === 'service' ? -.38 : station === 'culture' ? -.56
       : access.hatch ? -.53 : -.28;
     canvas.dataset.camera = station;
     if (station === 'monitor') {
@@ -399,6 +402,8 @@ export function setupDeck(
       access.refreshRear();
     } else if (station === 'bunk') {
       hint.textContent = 'Tap to get up · Escape to return to the aisle';
+    } else if (station === 'culture') {
+      hint.textContent = 'Two sand dishes and a calibration switch · Escape to step back';
     } else if (station === 'service') {
       life?.openService(true);
       hint.textContent = 'Tap to close the engine cover · Escape to return to the aisle';
@@ -595,7 +600,7 @@ export function setupDeck(
 
   function hit(ray: Raycaster) {
     if (!life) return;
-    if (mode === 'bunk' || mode === 'service' || mode === 'porthole') return exitAction();
+    if (mode === 'bunk' || mode === 'service' || mode === 'porthole' || mode === 'culture') return exitAction();
     if (mode === 'outside') {
       if (stairsOpen() && canReachStairs() && access.hatch?.hitStairs(ray.ray, 5)) return climb;
       return __GAME__ ? nearbyEquipment(ray) ?? nearbyWreck(ray) : undefined;
@@ -770,6 +775,7 @@ export function setupDeck(
     hit,
     ...(__GAME__ ? {
       refreshDiscovery: updateActions,
+      inspectCulture: () => inspect('culture'),
       startAtMonitor() {
         openingBrief = true;
         mode = 'walking';
@@ -850,7 +856,7 @@ export function setupDeck(
     resize: updateCamera,
     followHull: () => updateCamera(false),
     look(horizontal: number, vertical: number) {
-      if (mode === 'monitor' || mode === 'hatch' || mode === 'stairs' || mode === 'service') return;
+      if (mode === 'monitor' || mode === 'hatch' || mode === 'stairs' || mode === 'service' || mode === 'culture') return;
       yaw = MathUtils.euclideanModulo(yaw + horizontal + Math.PI, 2 * Math.PI) - Math.PI;
       if (lookingOut) {
         const bearing = lookingOut.side > 0 ? 0 : Math.PI;

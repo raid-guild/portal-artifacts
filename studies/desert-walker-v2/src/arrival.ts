@@ -1,5 +1,6 @@
 import { MathUtils, Object3D, PerspectiveCamera, Vector3 } from 'three';
 import type { DroneController } from './drone';
+import type { BlossomCloseup } from './blossoms';
 import { heightAt } from './terrain';
 import { sites } from './chapter';
 import './arrival.css';
@@ -212,17 +213,27 @@ export function createArrivalScene(
           target.lerp(dronePosition, .55 + .28 * pullback);
           camera.fov = 58 + 35 * portrait;
         }
-      } else if (overWildlife) {
-        // Descend along the bed and hold just above the crowns, looking down
-        // toward the red sand and leaves at the end of the pass.
-        const progress = MathUtils.smoothstep(seconds, 8, 14.4);
-        const x = MathUtils.lerp(.5, overWorms ? 1.3 : 1.7, progress) + .28 * Math.sin(progress * Math.PI);
-        const z = MathUtils.lerp(8.7, overWorms ? 3.2 : -2.3, progress);
-        const aimX = MathUtils.lerp(.4, .1, progress);
-        const aimZ = overWorms ? 0 : MathUtils.lerp(1.7, -4.65, progress);
-        const y = wildlifeHeight(x, z) + MathUtils.lerp(3.5, overWorms ? 2.0 : .91, progress);
+      } else if (site === 'flowers') {
+        // Hold the whole patch against open sand before dropping to petal height.
+        const pass = MathUtils.smoothstep(seconds, 9.55, 15.65);
+        const closeup = wildlife!.userData.blossomCloseup as BlossomCloseup;
+        const x = MathUtils.lerp(9, closeup.eye[0], pass) + .28 * Math.sin(pass * Math.PI);
+        const z = MathUtils.lerp(20 + 13 * portrait, closeup.eye[1], pass);
+        const y = wildlifeHeight(x, z) + MathUtils.lerp(5.5 + 3 * portrait, .91, pass);
+        const aimX = MathUtils.lerp(.4, closeup.aim[0], pass);
+        const aimZ = MathUtils.lerp(0, closeup.aim[1], pass);
+        const aimHeight = wildlifeHeight(aimX, aimZ) + MathUtils.lerp(.95, .24, pass);
         wildlife!.localToWorld(camera.position.set(x, y, z));
-        wildlife!.localToWorld(target.set(aimX, wildlifeHeight(aimX, aimZ) + .15, aimZ));
+        wildlife!.localToWorld(target.set(aimX, aimHeight, aimZ));
+        camera.fov = MathUtils.lerp(46, 40, pass) + portrait * 37;
+      } else if (overWorms) {
+        const progress = MathUtils.smoothstep(seconds, 8, 14.4);
+        const x = MathUtils.lerp(.5, 1.3, progress) + .28 * Math.sin(progress * Math.PI);
+        const z = MathUtils.lerp(8.7, 3.2, progress);
+        const aimX = MathUtils.lerp(.4, .1, progress);
+        const y = wildlifeHeight(x, z) + MathUtils.lerp(3.5, 2.0, progress);
+        wildlife!.localToWorld(camera.position.set(x, y, z));
+        wildlife!.localToWorld(target.set(aimX, wildlifeHeight(aimX, 0) + .15, 0));
         camera.fov = MathUtils.lerp(54, 40, progress) + portrait * 37;
       } else if (overOasis) {
         // Cross the near waterline, then bank out to hold the lake and

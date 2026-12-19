@@ -556,5 +556,6 @@ export function addInterior(model: THREE.Object3D, interactive = false) {
     { minX: .70, maxX: 1.78, minZ: -.865, maxZ: -.434 },
     { minX: 1.733, maxX: 2.03, minZ: -.72, maxZ: -.405 },
   ];
+  if (__GAME__) obstacles.push({ minX: -.61, maxX: .21, minZ: .53, maxZ: 1.00 });
   return { floorHeight: deckFloorHeight, obstacles, lights };
 }

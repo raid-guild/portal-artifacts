@@ -1,3 +1,5 @@
+import type { FieldLog } from './discovery';
+import { createCultureTrail } from './culture-trail';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tintWormSand } from './worms';
@@ -336,7 +338,7 @@ function treadTexture() {
   return texture;
 }
 
-function basinFootprints() {
+function basinFootprints(plant?: (contact: Landing) => void) {
   const capacity = 96;
   const geometry = new THREE.BufferGeometry();
   const xyz = new THREE.BufferAttribute(new Float32Array(capacity * 6 * 3), 3).setUsage(THREE.DynamicDrawUsage);
@@ -357,7 +359,7 @@ function basinFootprints() {
   const history: Landing[] | undefined = __GAME__ ? [] : undefined;
   let head = 0;
 
-  function stamp(contacts: readonly Landing[]) {
+  function stamp(contacts: readonly Landing[], restoring = false) {
     for (const contact of contacts) {
       const { worldX, worldZ, yaw, id } = contact;
       const key = id + '/' + worldX.toFixed(3) + '/' + worldZ.toFixed(3);
@@ -376,6 +378,7 @@ function basinFootprints() {
       slots[head] = key;
       if (__GAME__) history![head] = { id, worldX, worldZ, yaw };
       keys.add(key);
+      if (__GAME__ && !restoring) plant?.(contact);
       head = (head + 1) % capacity;
       xyz.needsUpdate = true;
     }
@@ -393,7 +396,7 @@ function basinFootprints() {
   };
 }
 
-export async function addEnvironment(scene: THREE.Scene, dunes = false) {
+export async function addEnvironment(scene: THREE.Scene, dunes = false, log?: FieldLog) {
   const paleSand = new THREE.Color('#fbd1a6');
   scene.background = new THREE.Color(dunes ? '#b3c19f' : '#b4c4ac');
   scene.fog = new THREE.Fog(paleSand, 24, 104);
@@ -449,9 +452,16 @@ export async function addEnvironment(scene: THREE.Scene, dunes = false) {
   shadow.position.y = -0.004;
   shadow.receiveShadow = true;
   const { mesh: landmarks, update: updateStakes, resetPose } = basinLandmarks(dunes);
-  const prints = dunes ? basinFootprints() : undefined;
   const basin = new THREE.Group();
   basin.name = 'Basin coordinates';
+  let trail: ReturnType<typeof createCultureTrail> | undefined;
+  let trailX = 0, trailZ = 0;
+  const cultureTrail = () => trail ??= createCultureTrail(basin, log!);
+  const prints = dunes ? basinFootprints(__GAME__ && log ? contact => {
+    const culture = log.chapter?.culture;
+    if (culture?.armed || culture?.remaining) cultureTrail().stamp(contact);
+  } : undefined) : undefined;
+  const reducedTrail = __GAME__ ? matchMedia('(prefers-reduced-motion: reduce)') : undefined;
   const oasis = terrain ? await createOasis() : undefined;
   const blossoms = __GAME__ && terrain ? createBlossoms() : undefined;
   if (terrain) {
@@ -472,24 +482,28 @@ export async function addEnvironment(scene: THREE.Scene, dunes = false) {
   const updateAtmosphere = dunes ? makeAtmosphere({
     scene, panorama, floor: floor.material, sun, fill, bounce, shadow: shadow.material,
   }) : undefined;
-  if (__GAME__ && terrain) {
-    blossoms?.tintSand(floor.material, saltWidth);
-    tintWormSand(floor.material, saltWidth);
+  if (__GAME__ && blossoms) {
+    blossoms.tintSand(floor.material, saltWidth);
+    tintWormSand(floor.material);
   }
   let yaw = 0;
   let oasisClarity = 0;
 
   return {
     ...(__GAME__ ? {
+      blossoms,
       capturePrints: () => prints?.capture?.() ?? [],
       restoreTerrain(pose: BasinPose, landings: readonly Landing[]) {
         resetPose?.(pose);
-        prints?.stamp(landings);
+        prints?.stamp(landings, true);
       },
     } : {}),
     setAtmosphere(hour: number, storm: number, headlights: number, seconds: number) {
       const night = updateAtmosphere?.(hour, storm, headlights, seconds, yaw, oasisClarity);
       if (night !== undefined) oasis?.setLight(night, storm, seconds);
+      if (__GAME__ && dunes && log?.chapter?.culture?.trail?.length) {
+        cultureTrail().update(trailX, trailZ, reducedTrail?.matches, night, storm);
+      }
     },
     setPose(pose: BasinPose, origin: THREE.Vector3, contacts: readonly Landing[] = [], clock?: number) {
       const { x, z } = pose;
@@ -498,9 +512,9 @@ export async function addEnvironment(scene: THREE.Scene, dunes = false) {
       // landmarks to this moving frame, and let the floor sample the same basin.
       originOffset.set(origin.x, 0, origin.z);
       if (terrain) {
+        if (__GAME__) { trailX = x; trailZ = z; }
         oasisClarity = 1 - THREE.MathUtils.smoothstep(Math.hypot(x - oasisX, z - oasisZ), 64, 145);
         oasis?.update(x, z);
-        if (__GAME__) blossoms?.update(x, z);
         updateStakes(pose, __GAME__ ? clock : undefined);
         terrain.move(x, z);
         // Terrain and prints are relative to the model's departure point.

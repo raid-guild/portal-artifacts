@@ -1,4 +1,4 @@
-import { chapterFor, sites, wellIds, type WellId } from './chapter';
+import { chapterFor, fixedSite, type Chapter, type WellId } from './chapter';
 import type { FieldLog } from './discovery';
 
 export const regrowthSeconds = 20 * 60;
@@ -27,11 +27,18 @@ export function collectHarvest(log: FieldLog, id: WellId) {
   return true;
 }
 
-export function vatTotals(log: FieldLog | undefined) {
+export function harvestedTotals(chapter: Chapter | undefined) {
   const totals = { flower: 0, worm: 0 };
-  for (const id of wellIds) {
-    const material = sites[id].kind!;
-    totals[material] = Math.min(Number.MAX_SAFE_INTEGER, totals[material] + (log?.chapter?.harvests?.[id]?.count ?? 0));
+  for (const [id, record] of Object.entries(chapter?.harvests ?? {})) {
+    // Seeded wells use a stable species prefix, independent of the loaded basin.
+    const material = fixedSite(id as WellId)?.kind ?? (id.startsWith('flower') ? 'flower' : 'worm');
+    totals[material] = Math.min(Number.MAX_SAFE_INTEGER, totals[material] + record.count);
   }
   return totals;
+}
+
+export function vatTotals(log: FieldLog | undefined) {
+  const totals = harvestedTotals(log?.chapter);
+  const used = log?.chapter?.culture?.pairsUsed ?? 0;
+  return { flower: totals.flower - used, worm: totals.worm - used };
 }

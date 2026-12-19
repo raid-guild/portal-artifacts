@@ -1,5 +1,5 @@
 import type { Condition } from './condition';
-import { landmarkIds, sites, type Chapter, type SampleId, type SiteId, type WellId } from './chapter';
+import { fixedSite, landmarkIds, siteIds, sites, type Chapter, type SampleId, type SiteId, type WellId } from './chapter';
 
 export const WHITE_RIDGE = sites.ridge;
 export const WRECK = { x: -128, z: -60 };
@@ -60,9 +60,9 @@ export function pinTarget(id: number): Waypoint {
   return `pin:${id}`;
 }
 
-export function isWaypoint(value: unknown, pins?: WaypointPin[]): value is Waypoint {
+export function isWaypoint(value: unknown, pins?: WaypointPin[], catalogue: readonly SiteId[] = siteIds): value is Waypoint {
   return value === 'contact' || value === 'off'
-    || typeof value === 'string' && Object.hasOwn(sites, value)
+    || catalogue.includes(value as SiteId)
     || !!pins?.some(pin => pinTarget(pin.id) === value);
 }
 
@@ -74,7 +74,7 @@ export function availableSites(log?: FieldLog): SiteId[] {
   for (const id of chapter?.visited ?? []) result.add(id);
   for (const id of chapter?.papers ?? []) {
     result.add(id);
-    const lead = sites[id].lead;
+    const lead = fixedSite(id)?.lead;
     if (lead) result.add(lead);
   }
   return [...result];
@@ -111,11 +111,17 @@ function copyChapter(chapter: Chapter): Chapter {
   for (const [id, record] of Object.entries(chapter.harvests ?? {})) {
     harvests[id as WellId] = { ...record };
   }
-  return {
+  const copy: Chapter = {
     ...chapter, visited: [...chapter.visited], surveyed: [...chapter.surveyed], papers: [...chapter.papers],
+    ...(chapter.layout ? { layout: { ...chapter.layout } } : {}),
     ...(chapter.harvests ? { harvests } : {}),
     ...(chapter.paperTimes ? { paperTimes: { ...chapter.paperTimes } } : {}),
   };
+  if (chapter.culture) {
+    copy.culture = { ...chapter.culture };
+    if (chapter.culture.trail) copy.culture.trail = chapter.culture.trail.map(contact => ({ ...contact }));
+  }
+  return copy;
 }
 
 export function contactPoint(seen: boolean): Point {

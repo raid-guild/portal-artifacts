@@ -32,13 +32,14 @@ import type { Journey } from './saves';
 import { MAX_WAYPOINTS, WRECK, canWalkPastLandmarks, canWalkPastWreck, landmarkClearance, copyFieldLog, wreckVehicleClearance, type FieldLog } from './discovery';
 import { createWreck } from './wreck';
 import { onWormBed } from './worms';
-import { chapterFor, sites, nearestWell, type SiteId } from './chapter';
+import { activateLayout, chapterFor, sites, nearestWell, type SiteId } from './chapter';
 import { createLandmarks } from './landmarks';
 import { growth } from './harvest';
 import { nextSurvey, surveyKind, visit, withinSite } from './expedition';
 import { fault } from './condition';
 import { nearestBlossoms } from './blossoms';
 import { createArrivalScene, type SurveySite } from './arrival';
+import { createCultureScene } from './culture-scene';
 import { showRecoveredPage } from './clipboard';
 import './study.css';
 
@@ -101,7 +102,8 @@ const exteriorViews = {
 type View = keyof typeof exteriorViews | 'cockpit';
 
 async function start(saved?: Journey, slotId = '',
-  beforeLandfall?: (pose: Journey['pose']) => 'saved' | 'full' | 'unavailable'): Promise<Session | undefined> {
+  beforeLandfall?: (pose: Journey['pose']) => 'saved' | 'full' | 'unavailable',
+  persist?: () => boolean): Promise<Session | undefined> {
   const params = new URLSearchParams(window.location.search);
   const shorePreview = !__GAME__ && params.has('shore');
   const dunes = __GAME__ || params.has('dunes') || shorePreview;
@@ -129,9 +131,23 @@ async function start(saved?: Journey, slotId = '',
   controls.enablePan = false;
   controls.maxPolarAngle = Math.PI * 0.485;
 
+  const fieldLog: FieldLog | undefined = __GAME__
+    ? copyFieldLog(saved?.fieldLog ?? {
+      seen: false, recovered: false, notes: '',
+      ...(!saved ? {
+        waypoint: 'oasis', relayReceived: false,
+        chapter: {
+          visited: [], surveyed: [], papers: [],
+          layout: { version: 1, seed: Math.floor(Math.random() * 0x100000000) },
+        },
+      } : {}),
+    })
+    : undefined;
+  if (__GAME__) activateLayout(fieldLog?.chapter?.layout);
+
   const [{ scene: model }, environment] = await Promise.all([
     new GLTFLoader().loadAsync(walkerUrl),
-    addEnvironment(scene, dunes),
+    addEnvironment(scene, dunes, fieldLog),
   ]);
   const bounds = new THREE.Box3().setFromObject(model);
   const origin = bounds.getCenter(new THREE.Vector3());
@@ -144,12 +160,12 @@ async function start(saved?: Journey, slotId = '',
         if (material.name !== 'RaidGuild_Canonical_Oxide_Decal') continue;
         material.forceSinglePass = true;
         // Both emblems share one map. Leave room for the field journal and wreck art.
-        if (__GAME__ && material.map?.image?.width > 768) {
+        if (__GAME__ && material.map?.image?.width > 576) {
           const decal = document.createElement('canvas');
-          decal.width = decal.height = 768;
+          decal.width = decal.height = 576;
           const ink = decal.getContext('2d')!;
           ink.imageSmoothingQuality = 'high';
-          ink.drawImage(material.map.image, 0, 0, 768, 768);
+          ink.drawImage(material.map.image, 0, 0, 576, 576);
           material.map.image = decal;
           material.map.needsUpdate = true;
         }
@@ -158,18 +174,12 @@ async function start(saved?: Journey, slotId = '',
       object.receiveShadow = true;
     }
   });
-  const fieldLog: FieldLog | undefined = __GAME__
-    ? copyFieldLog(saved?.fieldLog ?? {
-      seen: false, recovered: false, notes: '',
-      ...(!saved ? { waypoint: 'oasis', relayReceived: false } : {}),
-    })
-    : undefined;
   if (__GAME__) delete canvas.dataset.acknowledgedFaults;
   let relayVolume = .5;
   const wreckSite = __GAME__ ? createWreck(model) : undefined;
   const wreck = wreckSite?.wreck;
   if (__GAME__ && wreckSite) scene.getObjectByName('Basin coordinates')!.add(wreckSite.wreck, wreckSite.plume);
-  const landmarks = __GAME__ ? createLandmarks(scene.getObjectByName('Basin coordinates')!) : undefined;
+  const landmarks = __GAME__ ? createLandmarks(scene.getObjectByName('Basin coordinates')!, environment.blossoms!) : undefined;
   const flowers = __GAME__ ? scene.getObjectByName('Blood blossoms') : undefined;
   const samplePoint = __GAME__ ? new THREE.Vector3() : undefined!;
   const wreckTarget = __GAME__ ? wreck?.getObjectByName('Wreck log target') : undefined;
@@ -236,6 +246,7 @@ async function start(saved?: Journey, slotId = '',
 
   let measure: ReturnType<typeof measureFrames> | null = null;
   let instruments: ReturnType<typeof inspection> | undefined;
+  let cultureScene: ReturnType<typeof createCultureScene> | undefined;
   let drone: DroneController | undefined;
   let dronePanel: ReturnType<typeof createDronePanel> | undefined;
   let rearConsole: ReturnType<typeof createRearConsole> | undefined;
@@ -296,6 +307,7 @@ async function start(saved?: Journey, slotId = '',
         return;
       }
     }
+    const cultureShot = __GAME__ ? cultureScene?.shot(camera.aspect) : undefined;
     const view = canvas.dataset.camera;
     let effectiveStorm = 0;
     let feedCpuMs = 0;
@@ -315,7 +327,7 @@ async function start(saved?: Journey, slotId = '',
       const {hour, storm, headlights, time} = instruments.ctx;
       if (__GAME__) {
         relay?.update({ time: gameTime(now), walking: drive === 'walking', storm, sound: canvas.dataset.sound === 'on',
-          volume: relayVolume, paused: pausedAt !== null || document.hidden || !!arrivalScene?.active });
+          volume: relayVolume, paused: pausedAt !== null || document.hidden || !!arrivalScene?.active || !!cultureShot });
         rearConsole?.update(time, reducedMotion.matches);
       }
       const localStorm = view === 'outside' ? Number(canvas.dataset.dust) * .92 : 0;
@@ -323,6 +335,12 @@ async function start(saved?: Journey, slotId = '',
       environment.setAtmosphere(hour, effectiveStorm, headlights, time);
       ambience.setHeadlights(headlights > 0);
       ambience.setWeather(effectiveStorm, instruments.ctx.flow);
+      if (__GAME__) instruments.renderBench(cultureShot?.reveal);
+      if (cultureShot) {
+        ambience.update();
+        renderCinematic(cultureShot.camera, now);
+        return;
+      }
       const sky = Math.floor(hour * 60) + '/' + storm;
       const droneState = drone?.snapshot;
       const useDrone = view === 'monitor' && !!dronePanel?.active && droneState?.phase !== 'docked';
@@ -564,7 +582,7 @@ async function start(saved?: Journey, slotId = '',
         if (canvas.dataset.discovery !== discovery) canvas.dataset.discovery = discovery;
       }
       if (__GAME__ && flowers && !fieldLog?.flowersShown &&
-          !fieldLog?.chapter?.surveyed.includes(nearestWell(dunePose.x, dunePose.z)) &&
+          !fieldLog?.chapter?.surveyed.includes(nearestWell(dunePose.x, dunePose.z, 'flower')) &&
           surveyDistance(nearestBlossoms(flowers, dunePose.x, dunePose.z).position) <= flowerSurveyRange) {
         if (!canvas.dataset.flowerNearby) canvas.dataset.flowerNearby = 'true';
       } else if (__GAME__ && canvas.dataset.flowerNearby) delete canvas.dataset.flowerNearby;
@@ -1123,6 +1141,7 @@ async function start(saved?: Journey, slotId = '',
         case 'monitor': return 'Step back for the flyby.';
         case 'bunk': return 'Get up from the bunk.';
         case 'service': return 'Close the engine cover.';
+        case 'culture':
         case 'hatch':
         case 'porthole': return 'Step back into the aisle.';
         case 'cockpit':
@@ -1145,7 +1164,7 @@ async function start(saved?: Journey, slotId = '',
   }
 
   function automaticSurveyReady() {
-    return pausedAt === null && !document.hidden && !arrivalScene?.active &&
+    return pausedAt === null && !document.hidden && !arrivalScene?.active && !cultureScene?.active &&
       !document.querySelector('dialog[open]') && !surveyWait();
   }
 
@@ -1173,7 +1192,7 @@ async function start(saved?: Journey, slotId = '',
   }
 
   function startSurvey(survey: PendingSurvey, focus?: HTMLElement) {
-    if (!arrivalScene || arrivalScene.active || pausedAt !== null) return;
+    if (!arrivalScene || arrivalScene.active || cultureScene?.active || pausedAt !== null) return;
     if (!focus && !automaticSurveyReady()) {
       canvas.dataset.wreckScene = 'waiting';
       render();
@@ -1215,8 +1234,7 @@ async function start(saved?: Journey, slotId = '',
     if (document.querySelector('#instrument[open]')) instruments?.ctx.close();
     scope?.stow();
     const target = survey.id ? landmarks?.target(survey.id) : undefined;
-    arrivalScene.begin(survey.site, focus, survey.site === 'flowers' && flowers
-      ? nearestBlossoms(flowers,dunePose.x,dunePose.z) : target ?? survey.flowers);
+    arrivalScene.begin(survey.site, focus, target ?? survey.flowers);
   }
 
   if (dunes) {
@@ -1299,6 +1317,18 @@ async function start(saved?: Journey, slotId = '',
             (instruments?.ctx.storm ?? 0) < .76) cruise?.charge();
       },
       toggleDrone() { clearSteering(); deck.stopInput(); dronePanel?.toggleRemote(); },
+      cultureTime: gameTime,
+      cultureBlocked: () => canvas.inert || pausedAt !== null || !!arrivalScene?.active || !!cultureScene?.active,
+      persistCulture: () => persist?.() ?? false,
+      revealCulture() {
+        const saved = persist?.() ?? false;
+        clearSteering();
+        stopDialDrag();
+        deck.stopInput();
+        if (drive === 'walking') exterior.holdCourse();
+        cultureScene?.begin(saved);
+        return saved;
+      },
       monitorHit: event => rearConsole?.hit(event),
       onWorms() {
         if (canvas.dataset.camera !== 'outside') return false;
@@ -1355,6 +1385,19 @@ async function start(saved?: Journey, slotId = '',
         }
       },
     } : undefined);
+    if (__GAME__ && instruments.bench) cultureScene = createCultureScene(canvas, instruments.bench, {
+      time: gameTime,
+      render,
+      paused: () => pausedAt !== null,
+      parked: () => drive === 'parked',
+      reducedMotion: () => reducedMotion.matches,
+      audio: () => ambience.audioContext!(),
+      volume: () => canvas.dataset.sound === 'on' ? relayVolume : 0,
+      duck(amount) {
+        ambience.setSceneLevel!(amount);
+        instruments!.ctx.sceneRadioLevel = amount < 1 ? amount * .4 : 1;
+      },
+    });
     if (__GAME__) installLookControls(canvas, { look: lookAround, actions: instruments.contextActions,
       hit: event => instruments?.hit(event), empty: event => !overThrottle(event) && !overWheel(event), render });
     if (__GAME__) createPhotos(instruments.ctx, slotId, mode => {
@@ -1916,6 +1959,7 @@ async function start(saved?: Journey, slotId = '',
         if (value) {
           pausedAt = now;
           instruments!.stopResonance();
+          cultureScene?.pause();
           scope?.stow();
           resumeSound = canvas.dataset.sound === 'on';
           clearSteering();
@@ -1942,6 +1986,7 @@ async function start(saved?: Journey, slotId = '',
         instruments!.resetTimer();
         ambience.pause!(false);
         setSound(resumeSound);
+        cultureScene?.resume();
         for (const frame of pausedFrames!) requestAnimationFrame(frame);
         pausedFrames!.clear();
         if (!document.hidden && drive !== 'parked' && driveFrame === null) {

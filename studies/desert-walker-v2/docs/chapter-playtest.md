@@ -6,6 +6,33 @@ Open **Walker-Game.html** in a desktop browser with WebGL enabled. Choose **New 
 
 **Already at Sirocco?** The Walker stays parked at the lake. For a new arrival, look under **Saved Journeys** for a second save ending in **Before Sirocco**. It points away from the lake and leaves your shore visit intact. If storage fills up, use **Export return checkpoint** in the pause menu before leaving. For an older arrival, import one of the short approaches below. Filing the intake log completes this chapter. There is no transmission step.
 
+## 8.3 · First culture
+
+For a short playtest, import [Walker-8-Lab.json](../game-tests/fixtures/Walker-8-Lab.json). Both specimens are already aboard. For a full journey, collect one blood blossom and one worm on foot. Keep the jars in the case.
+
+1. Stand up and walk about two metres down the aisle. Look to your right for the lit shelf between the specimen case and the bunk, opposite the hatch. Select **Culture bench**. Nearby controls are also available through **Inspect**.
+2. Touch the sand in each dish in either order. Watch what changes. Open **J → Culture log** to check the pencil sketch.
+3. Use the switch beside the dishes to **Calibrate culture**. Strike at the center of the Resonance pulse. Assist widens the timing window. You can leave and retry without losing the observations.
+4. The first successful calibration saves the result before the close-up. **Esc** or **Skip scene** returns to the bench. Reduced motion gives you a still view. Reimport the original lab save for a fresh experiment.
+
+### 8.3.1 · Propagation
+
+Find the harvester at Pump House Six. Fit it to the drone, park by a blossom bed and harvest one red load. Repeat at a worm colony for one black load. Harvesting and specimen research can happen in either order. You need both for Propagation.
+
+Use the switch at the culture bench and finish **Propagation** in Resonance. Canceling costs nothing. Walk onto clear sand. The first planting uses one load from each vat for 24 planted footfalls. Check the **Culture log** and **Inspect collection vats** to see your supply. When the charge runs out, gather any missing loads and run the circuit again. The patches stay after you leave and reload. Each journey has room for 480 planted footfalls including older patches.
+
+- [Walker-8-Propagation.json](../game-tests/fixtures/Walker-8-Propagation.json) starts with the shoot and both loads. Try canceling the circuit before completing it.
+- [Walker-8-Green-Trail.json](../game-tests/fixtures/Walker-8-Green-Trail.json) starts armed with goggles on. Walk and launch **Drone → Controls → Trail**.
+- [Walker-8-Half-Charge.json](../game-tests/fixtures/Walker-8-Half-Charge.json) starts with 12 plantings left and both vats empty. Finish the batch and check the bench again.
+
+## 8.1–8.2 · A second look
+
+Each new journey places two extra blossom beds and two worm colonies in sheltered sand. Their locations stay with the save, even when you export it. Older journeys keep their original terrain and seven beds. Nothing new is marked in advance.
+
+For a quick test, import **Walker-8-Seeded-Approach** and start walking straight ahead. Watch the first survey and try leaving the site. For a separate harvesting test, import **Walker-8-Seeded-Wells**. Open Drone in the goggles and launch. Harvest the well, choose **Mark here**, and give it your own name and notes. Export the journey, import it again and check the pin and gyro. The stain stays on the sand. Each harvested bed needs 20 minutes of journey time before another load can be taken.
+
+Open **Filed papers** after a detour. Which detail led you to connect two sites? Try reading the records in a different order. There is no required sequence.
+
 ## Try the immersion pass
 
 Start a fresh journey to hear Tyrell Control call the Walker. Choose **Skip opening** or press **Esc** to go straight to the rear monitor. Reduced motion also opens directly there. Read the employer contract on **ORDERS**, then choose **Step back · Pilot seat ahead**. Hold **W** or the forward arrow on the walk pad until **Sit down** appears. Take the seat and start the Walker. On a clear stretch, listen for Survey Control’s warning. The rear monitor’s **ORDERS** page records the bearing, and **J → Contract** has the full transcript. The message is recorded even with the sound off.
@@ -24,6 +51,10 @@ Right-click the view or press **Shift+F10** for nearby actions. To look around w
 4. Stand up, stabilize beside the hatch and open it. Click or tap the steps to descend. Use **W A S D** or the touch arrows to walk, and drag to look. If you lose sight of the stairs, open **Inspect** and choose **Face the stairs**. Walk up to the steps and click or tap them to climb aboard. Filing a paper, taking a tool and bringing back a sample are separate choices. Check the clipboard and the cabinet when you return.
 5. At Sirocco, look for the small intake pump on the shore. File its log to complete the survey, then find your report under **Contract**. You can still explore on foot.
 
+## Compare the field papers
+
+Follow the leads from Walker 17 or visit the survey archive first. On foot, read and file a paper. Open **J → Filed papers** to compare it with what you found elsewhere. Look for markings or times that recur. The intake log alone completes the direct survey at Sirocco.
+
 ## Long hauls
 
 Lie down and open Resonance from the bunk handset or press **R**. If you have the goggles, the HUD stays available in bed. An injured pilot can also rest while parked.
@@ -38,6 +69,10 @@ Walk to the back of the cabin and click the screen itself. Use the physical **Co
 
 | Import | Try this |
 | --- | --- |
+| Walker-8-Seeded-Approach | A first sighting on a clear heading. Walk forward to begin. |
+| Walker-8-Seeded-Wells | A parked Walker with goggles and harvester. The drone can reach the wild blossoms. |
+| Walker-8-Black-Sand | A separate journey approaching a wild worm colony. Take a drone survey before you go outside. |
+| Walker-8-Far-Bloom | A third journey near a remote cluster of blossoms. Compare the view through the scope. |
 | Walker-8-Crosswind | Start without the HUD. Find a patch of colour through the glass, mark it, then follow the pin. |
 | Walker-8-Ridge | Look toward White Ridge from the seat, then use the scope and the drone to find the stain. |
 | Walker-8-Archive | Look for the glint of the archive. Take a photo from the air and follow the same bearing from the seat. |

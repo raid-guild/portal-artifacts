@@ -26,6 +26,7 @@ export type Voyage = {
   drive: 'walking' | 'parking' | 'parked';
   sound: boolean; reduced: boolean;
   gameVolume?: number;
+  sceneRadioLevel?: number;
   fieldLog?: FieldLog;
   waypointPosition?(): { x: number; z: number; name?: string; wellId?: import("./chapter").WellId };
   pose: { x: number; z: number; yaw: number };

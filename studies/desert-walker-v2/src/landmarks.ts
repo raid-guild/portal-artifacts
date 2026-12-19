@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { flowerIds, nearestWell, sites, wormIds, type SiteId } from './chapter';
 import type { FieldLog } from './discovery';
+import type { createBlossoms } from './blossoms';
 import { growth } from './harvest';
 import { heightAt } from './terrain';
 import { createWormBed } from './worms';
@@ -533,7 +534,7 @@ function birds(parent: THREE.Object3D) {
   return flock;
 }
 
-export function createLandmarks(basin: THREE.Object3D) {
+export function createLandmarks(basin: THREE.Object3D, blossoms: ReturnType<typeof createBlossoms>) {
   const book = new Map<SiteId, THREE.Object3D>();
   const makeSite = (id: SiteId) => {
     const { x, z, name } = sites[id];
@@ -564,13 +565,7 @@ export function createLandmarks(basin: THREE.Object3D) {
   hollow.add(hollowPin);
   sampler(hollowPin, 'hollow');
   const flock = birds(hollow);
-  const flowers = basin.getObjectByName('Blood blossoms')!;
-  const blooms = flowerIds.map((id, i) => {
-    const bed = flowers.children[i];
-    book.set(id, bed);
-    return { id, crops: bed.children.filter((object): object is THREE.InstancedMesh => object instanceof THREE.InstancedMesh)
-      .map(mesh => ({ mesh, capacity: mesh.count })) };
-  });
+  flowerIds.forEach((id, index) => book.set(id, blossoms.mesh.children[index]));
   const plotCard = new THREE.Group();
   // Flower roots are at absolute height, unlike the worm and building roots.
   const ridge = book.get('ridge')!;
@@ -624,15 +619,7 @@ export function createLandmarks(basin: THREE.Object3D) {
         }
       }
 
-      for (const { id, crops } of blooms) {
-        if (distance(pose, id) > 53) continue;
-        const amount = growth(log, id);
-        for (const { mesh, capacity } of crops) {
-          const buds = mesh.name === 'Closed blood blossom buds';
-          mesh.count = Math.round(capacity * (buds ? amount : (amount ** 2)));
-          mesh.visible = mesh.count > 0;
-        }
-      }
+      blossoms.update(pose.x, pose.z, log);
 
       const nearest = nearestWell(pose.x, pose.z, 'worm');
       const visible = distance(pose, nearest) < 62;

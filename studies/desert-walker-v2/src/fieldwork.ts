@@ -134,6 +134,8 @@ export function createFieldwork(ctx: Voyage, access: Access): Module {
   let lastRest = -1;
   let lastPaper: SiteId | undefined;
   let refreshVats = false;
+  let vatReadout: Record<'flower' | 'worm', HTMLElement> | undefined;
+  let lastVatTotals: ReturnType<typeof vatTotals> | undefined;
   let lastStatus = '';
 
   const read = button('field-paper', 'Read field paper', () => { if (lastPaper) readPaper(lastPaper); });
@@ -222,16 +224,28 @@ export function createFieldwork(ctx: Voyage, access: Access): Module {
   }
 
   function showVats() {
-    const totals = vatTotals(ctx.fieldLog);
     const view = element('dl');
     view.className = 'field-vats';
-    for (const material of ['flower', 'worm'] as const) {
-      const name = material === 'flower' ? 'Red vat' : 'Black vat';
-      const value = element('dd', totals[material].toLocaleString() + ' loads collected');
-      value.id = 'vat-' + material;
-      view.append(element('dt', name), value);
-    }
+    const flower = element('dd');
+    const worm = element('dd');
+    flower.id = 'vat-flower';
+    worm.id = 'vat-worm';
+    view.append(element('dt', 'Red vat'), flower, element('dt', 'Black vat'), worm);
     ctx.panel('Collection vats', view);
+    vatReadout = { flower, worm };
+    lastVatTotals = undefined;
+    updateVatReadout(vatTotals(ctx.fieldLog));
+  }
+
+  function updateVatReadout(totals: ReturnType<typeof vatTotals>) {
+    if (!vatReadout) return;
+    for (const material of ['flower', 'worm'] as const) {
+      const loads = totals[material];
+      if (loads !== lastVatTotals?.[material]) {
+        vatReadout[material].textContent = loads.toLocaleString() + (loads === 1 ? ' load available' : ' loads available');
+      }
+    }
+    lastVatTotals = totals;
   }
 
   function inspectWell() {
@@ -317,6 +331,8 @@ export function createFieldwork(ctx: Voyage, access: Access): Module {
       lastTickAt = ctx.time;
       refreshVats = false;
       const totals = vatTotals(log);
+      if (vatReadout?.flower.isConnected) updateVatReadout(totals);
+      else vatReadout = undefined;
       const agitation = ctx.reduced ? 0 : Math.max(0, 1 - (ctx.time - churnAt) / 3);
       samples[0](totals.flower, churned === 'flower' ? agitation : 0, ctx.time);
       samples[1](totals.worm, churned === 'worm' ? agitation : 0, ctx.time);

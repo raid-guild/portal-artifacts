@@ -6,12 +6,15 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Action, Voyage } from './voyage';
 import { condition, fault, repair, type Fault } from './condition';
+import { canCalibrate, canPropagate } from './culture';
 import { createResonanceArt, type ResonanceCue } from './resonance-art.js';
 import { createResonanceAudio } from './resonance-audio.js';
 
 const maximumCharge = 6;
 const initialPeriod = 1.45;
 type Task = 'cruise' | Fault;
+type BenchCircuit = 'culture' | 'propagation';
+type Circuit = Task | BenchCircuit;
 const repairTargets = {
   throttle: { name: 'Throttle', success: 'Throttle restored' },
   scope: { name: 'Periscope', success: 'Periscope restored' },
@@ -95,7 +98,7 @@ export function createResonance(ctx: Voyage, earn: () => void) {
   const socket = mountSocket(ctx);
   const action: Action = { label: 'Resonance drive unit', run: () => open() };
   const dialog = document.querySelector<HTMLDialogElement>('#instrument')!;
-  let session: { root: HTMLElement; remote: boolean; strike(): void; dispose(): void; sync(): void } | undefined;
+  let session: { root: HTMLElement; remote: boolean; calibration: boolean; strike(): void; dispose(): void; sync(): void } | undefined;
   let toastTimer: number | undefined;
   const toast = document.createElement('output');
   toast.className = 'resonance-toast';
@@ -105,9 +108,10 @@ export function createResonance(ctx: Voyage, earn: () => void) {
   let focus = false;
   let assist = false;
 
-  function available(remote = false) {
+  function available(remote = false, calibration = false) {
     const { camera, drive, wreckScene, periscope } = ctx.canvas.dataset;
-    const covered = camera === 'cockpit' || remote && ['deck', 'monitor', 'service', 'bunk'].includes(camera ?? '');
+    const covered = camera === 'cockpit' || remote && ['deck', 'monitor', 'service', 'bunk'].includes(camera ?? '') ||
+      calibration && camera === 'culture';
     return covered && drive !== 'parking' && wreckScene !== 'playing' &&
       !['active', 'deploying', 'stowing'].includes(periscope ?? '');
   }
@@ -119,7 +123,9 @@ export function createResonance(ctx: Voyage, earn: () => void) {
     return '';
   }
 
-  function canUse(task: Task) {
+  function canUse(task: Circuit) {
+    if (task === 'culture') return canCalibrate(ctx.fieldLog!);
+    if (task === 'propagation') return canPropagate(ctx.fieldLog!);
     return task === 'cruise' ? !cruiseBlock() : fault(ctx.fieldLog!, task);
   }
 
@@ -140,7 +146,7 @@ export function createResonance(ctx: Voyage, earn: () => void) {
 
   function update() {
     if (!session) return;
-    if (!session.root.isConnected || !dialog.open || !available(session.remote)) stop();
+    if (!session.root.isConnected || !dialog.open || !available(session.remote, session.calibration)) stop();
     else session.sync();
   }
 
@@ -156,11 +162,11 @@ export function createResonance(ctx: Voyage, earn: () => void) {
     if (!event.repeat) active.strike();
   }, true);
 
-  function open(target?: Task, remote = false) {
-    if (session || !available(remote) || !ctx.fieldLog) return;
+  function open(target?: Task, remote = false, bench?: { task: BenchCircuit; onSuccess(): void }) {
+    const calibration = !!bench;
+    if (session || !available(remote, calibration) || !ctx.fieldLog || bench && !canUse(bench.task)) return;
     const log = ctx.fieldLog;
-    let task: Task = target !== undefined && canUse(target)
-      ? target : systems.find(canUse) ?? 'cruise';
+    let task: Circuit = bench?.task ?? (target !== undefined && canUse(target) ? target : systems.find(canUse) ?? 'cruise');
     const root = document.createElement('section');
     root.id = 'resonance-unit';
     root.dataset.state = 'idle';
@@ -224,7 +230,8 @@ export function createResonance(ctx: Voyage, earn: () => void) {
 
     function taskLabel() {
       root.dataset.target = task;
-      meterLabel.textContent = task === 'cruise' ? 'Cruise charge' : 'Repair charge';
+      meterLabel.textContent = task === 'culture' ? 'Calibration charge' : task === 'propagation' ? 'Propagation charge'
+        : task === 'cruise' ? 'Cruise charge' : 'Repair charge';
       trigger.disabled = !canUse(task);
       const block = cruiseBlock();
       hint.textContent = trigger.disabled ? (block === 'Sandstorm' ? 'Wait for the storm to ease.'
@@ -234,7 +241,7 @@ export function createResonance(ctx: Voyage, earn: () => void) {
 
     let lastOptions = '';
     function syncOptions() {
-      if (state === 'charged') return;
+      if (state === 'charged' || calibration) return;
       const goggles = condition(log).goggles;
       const block = cruiseBlock();
       const signature = goggles + '/' + block + '/' + ctx.canvas.dataset.faults;
@@ -297,7 +304,8 @@ export function createResonance(ctx: Voyage, earn: () => void) {
         root.dataset.state = state;
         completeAt = time + (ctx.reduced ? .4 : .85);
         verdict.dataset.kind = 'discharge';
-        verdict.textContent = task === 'cruise' ? (canUse(task) ? '4× cruise charged' : 'Cruise unavailable') : repairTargets[task].success;
+        verdict.textContent = task === 'culture' ? 'Culture calibrated' : task === 'propagation' ? 'Propagation calibrated'
+          : task === 'cruise' ? (canUse(task) ? '4× cruise charged' : 'Cruise unavailable') : repairTargets[task].success;
         trigger.disabled = true;
         selector.disabled = true;
         hint.hidden = true;
@@ -354,6 +362,12 @@ export function createResonance(ctx: Voyage, earn: () => void) {
       }
       const dt = advance(now);
       if (time >= completeAt) {
+        if (task === 'culture' || task === 'propagation') {
+          const ready = canUse(task);
+          stop();
+          if (ready) bench?.onSuccess();
+          return;
+        }
         if (canUse(task)) {
           if (task === 'cruise') earn();
           else {
@@ -398,6 +412,7 @@ export function createResonance(ctx: Voyage, earn: () => void) {
     }
 
     selector.onchange = () => {
+      if (calibration) return;
       task = selector.value as Task;
       resetSweep();
       if (!trigger.disabled) trigger.focus({ preventScroll: true });
@@ -426,8 +441,11 @@ export function createResonance(ctx: Voyage, earn: () => void) {
       removal.disconnect();
       audio.dispose();
     };
-    syncOptions();
-    session = { root, remote, strike, dispose, sync() { syncAudio(); syncOptions(); } };
+    if (bench) {
+      selector.append(new Option(bench.task === 'culture' ? 'Culture bench' : 'Propagation', bench.task));
+      selector.disabled = true;
+    } else syncOptions();
+    session = { root, remote, calibration, strike, dispose, sync() { syncAudio(); syncOptions(); } };
     ctx.panel('Resonance', root);
     resizing.observe(glass);
     removal.observe(dialog, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
@@ -448,6 +466,7 @@ export function createResonance(ctx: Voyage, earn: () => void) {
 
   return {
     open, stop, update, available,
+    openBench(task: BenchCircuit, onSuccess: () => void) { open(undefined, true, { task, onSuccess }); },
     actions: () => available() ? [action] : [],
     hit(ray: Raycaster) {
       if (!available()) return;

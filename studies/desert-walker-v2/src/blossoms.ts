@@ -1,12 +1,16 @@
 import * as THREE from 'three';
 import { heightAt } from './terrain';
 import { flowerIds, sites } from './chapter';
+import type { FieldLog } from './discovery';
+import { growth } from './harvest';
 
 const bedShapes = [
   { xScale: 1, zScale: 1, yaw: 0 },
   { xScale: .68, zScale: .81, yaw: -.52 },
   { xScale: .86, zScale: .58, yaw: .62 },
   { xScale: .73, zScale: .77, yaw: -.22 },
+  { xScale: .79, zScale: .66, yaw: .32 },
+  { xScale: .71, zScale: .83, yaw: -.81 },
 ];
 const visibleRangeSquared = 45 ** 2;
 const halfWidth = 6;
@@ -39,6 +43,7 @@ function density(x: number, z: number) {
 
 type Sprig = { x: number; z: number; size: number; yaw: number; tilt: number; tint: number };
 type Point = [number, number, number];
+export type BlossomCloseup = { eye: [number, number]; aim: [number, number] };
 
 function geometryFor(variant: number) {
   const random = randomSequence(1103 + variant * 983);
@@ -231,51 +236,85 @@ export function createBlossoms() {
   const mesh = new THREE.Group();
   mesh.name = 'Blood blossoms';
   mesh.visible = false;
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .88 });
-  const geometries = [0, 1, 2].map(geometryFor);
-  const transform = new THREE.Object3D();
-  const tint = new THREE.Color();
-  const bright = new THREE.Color('#fff2ef');
-  const dark = new THREE.Color('#ae7f86');
   const sprigs = scatterSprigs();
-
-  const beds = flowerIds.map((id, bedIndex) => {
-    const site = { ...sites[id], ...bedShapes[bedIndex] };
+  const beds = flowerIds.map((id, index) => {
+    const site = { ...sites[id], ...bedShapes[index] };
     const bed = new THREE.Group();
-    bed.name = 'Blood blossom bed ' + (bedIndex + 1);
+    bed.name = 'Blood blossom bed ' + (index + 1);
     bed.position.set(site.x, 0, site.z);
     bed.visible = false;
     mesh.add(bed);
     const cos = Math.cos(site.yaw);
     const sin = Math.sin(site.yaw);
-    // The matching transform in the sand shader keeps the contact marks under the stems.
-    sprigs.forEach((plants, variant) => {
-      const blooms = new THREE.InstancedMesh(geometries[variant], material, plants.length);
-      blooms.name = variant === 2 ? 'Closed blood blossom buds' : 'Scarlet blossom cups';
-      // The sand shader carries soft ground contact, leaving the shadow pass free.
-      blooms.receiveShadow = true;
-      plants.forEach(({ x, z, size, yaw, tilt, tint: shade }, index) => {
-        const offX = cos * x * site.xScale - sin * z * site.zScale;
-        const offZ = sin * x * site.xScale + cos * z * site.zScale;
-        transform.position.set(offX, heightAt(site.x + offX, site.z + offZ) - .022, offZ);
-        const fullBloom = variant !== 2 && shade > .87;
-        const width = size * (fullBloom ? 1.03 : .88);
-        const height = size * (fullBloom ? 1.07 : .80) * (.91 + shade * .19);
-        transform.scale.set(width, height, width);
-        transform.rotation.set(tilt * .62, yaw - site.yaw, tilt);
-        transform.updateMatrix();
-        blooms.setMatrixAt(index, transform.matrix);
-        blooms.setColorAt(index, tint.copy(bright).lerp(dark, shade * shade * .74));
-      });
-      blooms.computeBoundingSphere();
-      bed.add(blooms);
-    });
+    const bedOffset = (x: number, z: number): [number, number] => {
+      const u = x * site.xScale;
+      const v = z * site.zScale;
+      return [cos * u - sin * v, sin * u + cos * v];
+    };
+    // Aim along the bank at a dense part of the same planting pattern.
+    bed.userData.blossomCloseup = {
+      eye: bedOffset(2.5, -1.7),
+      aim: bedOffset(1.0, -4.2),
+    } satisfies BlossomCloseup;
     return {
-      bed,
+      id, bed, site, cos, sin,
       region: new THREE.Vector4(site.x, site.z, .5 / (halfWidth * site.xScale), .5 / (halfLength * site.zScale)),
       axes: new THREE.Matrix2().set(cos, sin, -sin, cos),
     };
   });
+
+  type Bed = typeof beds[number];
+  let detail: ReturnType<typeof createDetail> | undefined;
+  let active: Bed | undefined;
+
+  function createDetail() {
+    const transform = new THREE.Object3D();
+    const tint = new THREE.Color();
+    const bright = new THREE.Color('#fff2ef');
+    const dark = new THREE.Color('#ae7f86');
+    const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .88 });
+    const crops = sprigs.map((plants, variant) => {
+      const crop = new THREE.InstancedMesh(geometryFor(variant), material, plants.length);
+      crop.name = variant === 2 ? 'Closed blood blossom buds' : 'Scarlet blossom cups';
+      crop.receiveShadow = true;
+      crop.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      plants.forEach(({ tint: shade }, index) => {
+        crop.setColorAt(index, tint.copy(bright).lerp(dark, shade * shade * .74));
+      });
+      return crop;
+    });
+
+    return {
+      move({ bed, site, cos, sin }: Bed) {
+        // The stain shader uses the inverse of this rotation and scale.
+        for (const [variant, crop] of crops.entries()) {
+          const plants = sprigs[variant];
+          crop.count = plants.length;
+          plants.forEach(({ x, z, size, yaw, tilt, tint: shade }, index) => {
+            const offX = cos * x * site.xScale - sin * z * site.zScale;
+            const offZ = sin * x * site.xScale + cos * z * site.zScale;
+            transform.position.set(offX, heightAt(site.x + offX, site.z + offZ) - .022, offZ);
+            const fullBloom = variant !== 2 && shade > .87;
+            const width = size * (fullBloom ? 1.03 : .88);
+            const height = size * (fullBloom ? 1.07 : .80) * (.91 + shade * .19);
+            transform.scale.set(width, height, width);
+            transform.rotation.set(tilt * .62, yaw - site.yaw, tilt);
+            transform.updateMatrix();
+            crop.setMatrixAt(index, transform.matrix);
+          });
+          crop.instanceMatrix.needsUpdate = true;
+          crop.computeBoundingSphere();
+          bed.add(crop);
+        }
+      },
+      update(amount: number) {
+        for (const [variant, crop] of crops.entries()) {
+          crop.count = Math.round(sprigs[variant].length * (variant === 2 ? amount : amount ** 2));
+          crop.visible = crop.count > 0;
+        }
+      },
+    };
+  }
 
   const pigment = stainedSand(sprigs);
   const regions = { value: beds.map(site => site.region) };
@@ -291,43 +330,52 @@ export function createBlossoms() {
       shader.uniforms.blossomPigment = { value: pigment };
       shader.uniforms.blossomRegions = regions;
       shader.uniforms.blossomAxes = axes;
-      shader.vertexShader = `
-        uniform vec4 blossomRegions[${count}];
-        uniform mat2 blossomAxes[${count}];
-        varying vec2 bloomUV[${count}];
-      `
-        + shader.vertexShader.replace('#include <begin_vertex>', `
-          #include <begin_vertex>
-          vec2 blossomSand = (uv - .5) * vec2(${saltWidth.toFixed(1)}, -${saltWidth.toFixed(1)});
-          for (int i = 0; i < ${count}; ++i) {
-            vec4 region = blossomRegions[i];
-            bloomUV[i] = blossomAxes[i] * (blossomSand - region.xy) * region.zw + .5;
-          }`);
+      shader.vertexShader = 'varying vec2 basinSand;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        basinSand = (uv - .5) * vec2(${saltWidth.toFixed(1)}, -${saltWidth.toFixed(1)});`);
       shader.fragmentShader = `
         uniform sampler2D blossomPigment;
-        varying vec2 bloomUV[${count}];
-      `
-        + shader.fragmentShader.replace('#include <map_fragment>', `
+        uniform vec4 blossomRegions[${count}];
+        uniform mat2 blossomAxes[${count}];
+        varying vec2 basinSand;
+      ` + shader.fragmentShader.replace('#include <map_fragment>', `
           #include <map_fragment>
           for (int i = 0; i < ${count}; ++i) {
-            vec2 uv = bloomUV[i];
+            vec4 region = blossomRegions[i];
+            vec2 offset = basinSand - region.xy;
+            // No rotated blossom footprint extends 14 metres from its centre.
+            if (any(greaterThan(abs(offset), vec2(14.)))) continue;
+            vec2 uv = blossomAxes[i] * offset * region.zw + .5;
             if (all(greaterThan(uv, vec2(0.))) && all(lessThan(uv, vec2(1.)))) {
               vec4 stain = texture2D(blossomPigment, uv);
               diffuseColor.rgb *= mix(vec3(1.), stain.rgb, stain.a);
             }
           }`);
     };
-    floor.customProgramCacheKey = () => 'walker-headlight-spill-blossom-beds';
+    floor.customProgramCacheKey = () => `walker-headlight-spill-blossom-beds-${count}-${saltWidth}`;
   }
 
   return {
     mesh, tintSand,
-    update(x: number, z: number) {
-      mesh.visible = false;
-      for (const { bed } of beds) {
-        bed.visible = (x - bed.position.x) ** 2 + (z - bed.position.z) ** 2 < visibleRangeSquared;
-        if (bed.visible) mesh.visible = true;
+    update(x: number, z: number, log: FieldLog) {
+      let nearest: Bed | undefined;
+      let distance = visibleRangeSquared;
+      for (const candidate of beds) {
+        const gap = (x - candidate.site.x) ** 2 + (z - candidate.site.z) ** 2;
+        if (gap >= distance) continue;
+        distance = gap;
+        nearest = candidate;
       }
+      mesh.visible = !!nearest;
+      if (!nearest) return;
+      if (active !== nearest) {
+        if (active) active.bed.visible = false;
+        detail ??= createDetail();
+        detail.move(nearest);
+        nearest.bed.visible = true;
+        active = nearest;
+      }
+      detail!.update(growth(log, nearest.id));
     },
   };
 }

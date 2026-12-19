@@ -3,6 +3,8 @@ import {
   WHITE_RIDGE, MAX_FIELD_NOTES, MAX_WAYPOINT_NAME, MAX_WAYPOINT_NOTES, MAX_WAYPOINTS, type WaypointPin,
 } from './discovery';
 import { chapterFor, nearestWell, sites, type SiteId, type WellId } from './chapter';
+import { propagationStatus } from './culture';
+import { vatTotals } from './harvest';
 import { dialTime, type Voyage } from './voyage';
 import { openPhotoAlbum } from './photos';
 import './clipboard.css';
@@ -91,7 +93,9 @@ export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => v
   papers.onclick = () => showFiledPapers(ctx, open);
   const photos = fieldButton('photo-journal', 'Photos');
   photos.onclick = () => openPhotoAlbum(ctx, open, addPin);
-  track.append(trackLabel, select, mark, photos, papers, contract);
+  const research = fieldButton('survey-research', 'Culture log');
+  research.onclick = () => showCultureLog(ctx, open);
+  track.append(trackLabel, select, mark, photos, papers, research, contract);
   const record = element('section', 'field-record');
   record.id = 'clipboard-record';
   record.setAttribute('aria-labelledby', 'clipboard-contact');
@@ -296,6 +300,7 @@ export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => v
       note.textContent = filed ? 'Read the original in Filed papers.'
         : site === sites.oasis ? 'The intake log is on the workbench by the little pump on the near shore.'
         : ridge ? 'The pilot drew three red flowers growing in the lee of the ridge.'
+        : site === sites.archive ? 'Look for the original boundary sheet at the survey archive.'
         : site?.lead ? 'Look for the field paper and add its lead to the chart.'
         : site ? '' : state.recovered ? 'Survey Walker 17. The pilot’s last page is clipped here.'
         : state.approachShown ? 'Stabilize near the wreck. Leave by the side hatch and look for the pilot’s page in the exposed cab.'
@@ -388,6 +393,77 @@ function showFiledPapers(ctx: Voyage, back: () => void) {
   button.onclick = back;
   page.append(button);
   ctx.panel('Field papers', board);
+}
+
+function showCultureLog(ctx: Voyage, back: () => void) {
+  const { board, page } = fieldBoard('culture-log');
+  const log = ctx.fieldLog;
+  const culture = log?.chapter?.culture;
+  const tree = element('div', 'culture-tree');
+  for (const kind of ['flower', 'worm'] as const) {
+    const observed = culture?.[kind];
+    const name = kind === 'flower' ? 'Blood blossom' : 'Worm';
+    const observation = kind === 'flower' ? 'Red stain spread through dry sand.' : 'A dark filament threaded through the sand.';
+    const branch = element('section', 'culture-branch');
+    branch.dataset.observed = String(!!observed);
+    branch.dataset.specimen = kind;
+    branch.append(
+      element('h4', 'field-heading', name),
+      element('p', 'field-description', observed ? observation
+        : log?.samples?.includes(kind) ? 'Examine its dish at the cabin bench.' : 'Specimen needed.'),
+    );
+    tree.append(branch);
+  }
+  const result = element('section', 'culture-result');
+  result.dataset.growth = String(!!culture?.shoot);
+  result.append(
+    element('h4', 'field-heading', 'Combined culture'),
+    element('p', 'field-description', culture?.shoot ? 'One green shoot in the sand.'
+      : culture?.flower && culture.worm ? 'Calibrate the bench with Resonance.' : 'Compare both observations first.'),
+  );
+  if (culture?.shoot && log) {
+    const status = element('p', 'field-status', propagationStatus(log));
+    status.id = 'propagation-status';
+    const { flower, worm } = vatTotals(log);
+    const vats = element('p', 'field-description', `Available loads · Red ${flower} · Black ${worm}`);
+    vats.id = 'propagation-vats';
+    result.append(element('h4', 'field-heading', 'Propagation'), status, vats);
+    const sketch = element('canvas', 'culture-sketch');
+    sketch.width = 132;
+    sketch.height = 94;
+    sketch.setAttribute('aria-hidden', 'true');
+    const brush = sketch.getContext('2d')!;
+    brush.strokeStyle = '#536444';
+    brush.lineWidth = 2;
+    brush.lineCap = 'round';
+    brush.beginPath();
+    brush.moveTo(71, 74);
+    brush.quadraticCurveTo(64, 55, 69, 41);
+    brush.quadraticCurveTo(63, 14, 35, 13);
+    brush.quadraticCurveTo(42, 42, 69, 41);
+    brush.quadraticCurveTo(75, 12, 104, 9);
+    brush.quadraticCurveTo(100, 35, 69, 41);
+    brush.stroke();
+    brush.lineWidth = 1;
+    brush.beginPath();
+    brush.moveTo(49, 25);
+    brush.lineTo(68, 39);
+    brush.lineTo(90, 21);
+    brush.stroke();
+    brush.strokeStyle = '#875c3f';
+    brush.beginPath();
+    brush.ellipse(69, 73, 43, 10, -.025, 0, Math.PI * 2);
+    brush.moveTo(26, 73);
+    brush.quadraticCurveTo(28, 93, 71, 90);
+    brush.quadraticCurveTo(106, 89, 112, 72);
+    brush.stroke();
+    result.append(sketch);
+  }
+  tree.append(result);
+  const button = fieldButton('back-from-culture', 'Back to clipboard');
+  button.onclick = back;
+  page.append(element('h3', 'field-report-title', 'Culture log'), tree, button);
+  ctx.panel('Culture log', board);
 }
 
 // A pressed specimen reproduced in brown ink and the pilot’s faded red pencil.

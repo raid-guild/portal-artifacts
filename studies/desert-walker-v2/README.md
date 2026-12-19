@@ -2,6 +2,14 @@
 
 [Play The Long Crossing](https://artifacts.raidguild.org/the-long-crossing/) in a standalone browser tab. Journey saves belong to the current browser and origin. Use Saved Journeys to export or import a crossing between the offline and hosted editions.
 
+### 8.3.1 · Propagation
+
+Between the specimen cabinet and the bunk, two glass dishes share a lamp. Observe a blood blossom and a worm, then use Resonance at the bench. The result stays aboard. After the first shoot, harvest a load of each species with the drone and run Propagation at the bench. Each pair powers 24 plantings. The carpet stays with your journey. [Try the lab save](docs/chapter-playtest.md#83--first-culture).
+
+### 8.1–8.2 · The discovery arc
+
+Five field papers trace a shared research batch through the basin. Each new contract also places four unmarked colonies beyond the original seven beds. A versioned seed travels with the save. Older journeys retain the original layout. Try the [short approach and harvesting saves](docs/chapter-playtest.md) to test the first survey, journal and regrowth.
+
 ### 7.6–7.10 · The long basin
 
 [Chapter playtest and approach saves](docs/chapter-playtest.md) · [Development plan](docs/development-plan.md)
@@ -184,7 +192,7 @@ Run `WALKER_LIGHTING=all npm run verify:game -- sightlines.spec.ts` to capture t
 
 ## Rendering budgets
 
-The game build reserves 36 KB of JavaScript for the game shell and another 30 KB for the clipboard, wreck, hatch control, waypoint gyro, arrival scene and blood blossoms. Pilot optics and graphics settings have 16 KB above those allowances, and fieldwork plus Resonance have another 56 KB. Equipment, weather and repairs reserve 30 KB. Chapter One adds 48 KB. The immersion pass adds 16 KB for controls, signals, the relay, rear orders and checkpoints, bringing the game cap to 992 KB. The opening sequence shares that JavaScript budget and has a separate 96 KB allowance for its recording. Ground sightings, contact discovery and survey recall add 3 KB, bringing the game limit to 995 KB. The study retains its 760 KB budget. The game scales the shared hull emblem to 768 pixels to offset new textures. The gyro uses the existing dial atlas.
+The game build reserves 36 KB of JavaScript for the game shell and another 30 KB for the clipboard, wreck, hatch control, waypoint gyro, arrival scene and blood blossoms. Pilot optics and graphics settings have 16 KB above those allowances, and fieldwork plus Resonance have another 56 KB. Equipment, weather and repairs reserve 30 KB. Chapter One adds 48 KB. The immersion pass adds 16 KB for controls, signals, the relay, rear orders and checkpoints, bringing the game cap to 992 KB. The opening sequence shares that JavaScript budget and has a separate 96 KB allowance for its recording. Ground sightings, contact discovery and survey recall add 3 KB, bringing the game limit to 995 KB. The seeded basin adds 4 KB. The bench, first culture scene, field trial and research log reserve a further 24 KB, bringing the game limit to 1,023 KB. The Propagation circuit, vat accounting and persistent patch renderer reserve 5 KB more, for a 1,028 KB game limit. The study retains its 760 KB budget. The game scales the shared hull emblem to 576 pixels to offset new textures. The gyro uses the existing dial atlas.
 
 The static study measures peak work across five camera presets plus a standing deck frame at 1100 × 750. Separate samples cover the Walker in motion and the view from underneath it. Porthole, side access, rear monitor and mobile checks cover appearance and interaction. Phase 2 raises the complexity caps for the additional model detail. The triangle cap accounts for the crew deck. The size cap measures the original GLB response.
 

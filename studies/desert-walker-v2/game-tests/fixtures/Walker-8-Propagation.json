@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "id": "basin-propagation",
+  "savedAt": 1797446400000,
+  "name": "8.3.1 · Propagation",
+  "journey": {
+    "pose": {
+      "x": -50,
+      "z": 20,
+      "yaw": 0
+    },
+    "distance": 54,
+    "throttle": 0.72,
+    "arrived": false,
+    "stable": false,
+    "cabinLights": true,
+    "hour": 16.1,
+    "flow": true,
+    "storm": 0,
+    "headlights": 0,
+    "battery": 1,
+    "radio": {
+      "live": false,
+      "tune": 1,
+      "volume": 50
+    },
+    "route": [
+      {
+        "x": 0,
+        "z": 0
+      },
+      {
+        "x": -50,
+        "z": 20
+      }
+    ],
+    "prints": [],
+    "fieldLog": {
+      "seen": true,
+      "recovered": true,
+      "approachShown": true,
+      "waypoint": "oasis",
+      "notes": "",
+      "journeySeconds": 15,
+      "samples": [
+        "glass",
+        "mineral",
+        "flower",
+        "worm"
+      ],
+      "condition": {
+        "faults": [],
+        "goggles": "worn",
+        "wear": 0,
+        "exposure": 0,
+        "stormRisk": 0,
+        "lastStrike": -1
+      },
+      "chapter": {
+        "visited": [
+          "ridge",
+          "pump",
+          "hollow"
+        ],
+        "surveyed": [
+          "ridge",
+          "pump",
+          "hollow"
+        ],
+        "papers": [
+          "ridge",
+          "pump",
+          "hollow"
+        ],
+        "harvester": true,
+        "pumpLead": true,
+        "layout": {
+          "version": 1,
+          "seed": 141217
+        },
+        "culture": {
+          "flower": true,
+          "worm": true,
+          "shoot": true
+        },
+        "harvests": {
+          "ridge": {
+            "at": 2,
+            "count": 1
+          },
+          "hollow": {
+            "at": 7,
+            "count": 1
+          }
+        }
+      },
+      "relayReceived": true,
+      "flowersShown": true,
+      "wormsShown": true
+    },
+    "basinVersion": 2
+  }
+}
