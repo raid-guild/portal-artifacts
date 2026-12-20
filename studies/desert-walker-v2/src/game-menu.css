@@ -133,6 +133,38 @@ body.game {
   font-variant-numeric: tabular-nums;
 }
 #game-title-status { max-width: max-content; }
+#game-title[data-loading] #game-title-status {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .85rem;
+  max-width: none;
+  margin: 0;
+  padding: 1rem;
+  border: 0;
+  background: #17130ec9;
+  color: #ffebc9;
+  font-size: 1rem;
+  cursor: progress;
+}
+#game-title[data-loading] #game-title-status::before {
+  content: '';
+  width: 1.35rem;
+  aspect-ratio: 1;
+  flex-shrink: 0;
+  border: 3px solid #ffdfaa42;
+  border-top-color: #ffce84;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #game-title[data-loading] #game-title-status::before {
+    animation: walker-loading .85s linear infinite;
+  }
+}
+@keyframes walker-loading { to { transform: rotate(1turn); } }
 
 .game-dialog {
   border: 1px solid #886d50;
@@ -319,7 +351,7 @@ body.game.quiet #chronos { display: none; }
 body.game #voyage-nav { gap: .35rem; justify-content: flex-end; }
 body.game #voyage-nav button { background: #25241ded; color: #f2ddc1; min-height: 2.5rem; }
 body.game #voyage-nav button:hover { background: #493b2e; }
-#orders-message {
+#orders-message, #signal-message {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -462,7 +494,7 @@ body.game.drone-expanded .view-controls { display: none; }
 
 /* The physical selectors are mouse and touch controls. Keep native buttons
    available to keyboard users and expose the label when one receives focus. */
-body.game :is(#rear-monitor, #rear-color, #rear-night, #drone-tab, #rear-status, #rear-objectives, #rear-faults button):not(:focus-visible),
+body.game :is(#rear-monitor, #rear-color, #rear-night, #drone-tab, #rear-status, #rear-objectives, #rear-signal, #rear-faults button):not(:focus-visible),
 body.game.quiet :is(#descend, #board, #find-stairs):not(:focus-visible) {
   position: absolute;
   width: 1px;

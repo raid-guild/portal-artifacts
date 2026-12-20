@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { load } from './field-trial';
 
-async function pointOnMonitor(page: Page, target: string, row?: number) {
+async function pointOnMonitor(page: Page, target: string, row?: number, crtY?: number) {
   // Opening the drone panel shrinks the canvas before ResizeObserver
   // reframes the CRT. Project the key against the frame the pilot sees.
   await page.waitForFunction(() => {
@@ -10,18 +10,19 @@ async function pointOnMonitor(page: Page, target: string, row?: number) {
     const canvas = renderer.domElement;
     return camera.aspect === canvas.clientWidth / canvas.clientHeight;
   }, undefined, { polling: 16 });
-  return page.evaluate(({ target, row }) => {
+  return page.evaluate(({ target, row, crtY }) => {
     const { camera, renderer } = window.walkerGait!;
     const part = window.walkerModel!.getObjectByName(target)!;
     const point = camera.position.clone().set(0, 0, 0);
-    if (row !== undefined) {
+    if (crtY !== undefined) point.y = (.5 - crtY / 176) * .349;
+    else if (row !== undefined) {
       // The physical screen's three fault rows are drawn on a 320 × 176 CRT canvas.
       point.y = (.5 - (46 + row * 24) / 176) * .349;
     }
     const ndc = part.localToWorld(point).project(camera);
     const rect = renderer.domElement.getBoundingClientRect();
     return { x: rect.left + (1 + ndc.x) * rect.width / 2, y: rect.top + (1 - ndc.y) * rect.height / 2 };
-  }, { target, row });
+  }, { target, row, crtY });
 }
 
 async function tapMonitor(page: Page, target: string, row?: number) {
@@ -216,5 +217,54 @@ test('physical Orders key displays the live assignment on the CRT and returns to
   await expect(field.canvas).toHaveAttribute('data-monitor-feed','objectives');
   await page.keyboard.press('Escape');
   await expect(field.canvas).toHaveAttribute('data-monitor-feed','rear');
+  expect(field.errors).toEqual([]);
+});
+
+test('a muted survey leaves Unit 23 on the physical Signal key', async ({page}, info)=>{
+  await page.addInitScript(()=>localStorage.setItem('walker:game-settings:v1', JSON.stringify({sound:false,volume:.5})));
+  const field = await load(page, '84-Crossing');
+  const { canvas,tick,errors } = field;
+  await page.keyboard.press('w');
+  const scene = page.locator('#wreck-scene');
+  for(let i=0;i<20 && !(await scene.isVisible());i++) await tick(1);
+  await expect(scene).toHaveAttribute('data-site','roamer');
+  await expect(canvas).toHaveAttribute('data-roamer-call','muted');
+  await tick(6);
+  await viewRearMonitor(page, field);
+  await tapMonitor(page,'Signal selector key');
+  await tick(.1);
+  await expect(canvas).toHaveAttribute('data-rear-page','signal');
+  await expect(page.locator('#rear-signal')).toHaveAttribute('aria-description',/forty-seven thousand, six hundred and twelve/);
+  await page.screenshot({path:info.outputPath('signal.jpg'),quality:94});
+  await tapMonitor(page,'Orders selector key');
+  await expect(canvas).toHaveAttribute('data-rear-page','objectives');
+  expect(errors).toEqual([]);
+});
+
+
+test('the rear CRT archive replays the Lab 7 recording beside Unit 23', async ({page}) => {
+  await page.addInitScript(() => localStorage.setItem('walker:game-settings:v1', JSON.stringify({sound:false,volume:.5})));
+  const slot = JSON.parse(readFileSync('game-tests/fixtures/Walker-7-Wells.json', 'utf8'));
+  Object.assign(slot.journey.fieldLog, { labRecording: true, roamerSurveyed: true });
+  const field = await load(page, 'lab-archive', slot);
+  await viewRearMonitor(page, field);
+  await tapMonitor(page, 'Signal selector key');
+  await expect(field.canvas).toHaveAttribute('data-monitor-feed', 'signal');
+  await expect(page.locator('#rear-signal')).toHaveAccessibleDescription(/Unit 23.*Lab 7 last transmission/);
+  const point = await pointOnMonitor(page, 'Rear camera monitor display', undefined, 156);
+  await page.mouse.click(point.x, point.y);
+  const playback = page.locator('#lab-video');
+  await expect(playback).toHaveAttribute('data-state', 'playing');
+  await field.tick(7.25);
+  await expect(page.locator('#lab-caption')).not.toHaveText('Recovering damaged recording…');
+  await field.click('lab-skip');
+  await expect(playback).toHaveAttribute('data-state', 'ended');
+  await field.click('lab-transcript');
+  await expect(page.locator('#lab-transcript-body')).toContainText(/agricultural cultures were stable/i);
+  await field.click('lab-replay');
+  await expect(playback).toHaveAttribute('data-state', 'playing');
+  await page.keyboard.press('Escape');
+  await expect(playback).toHaveCount(0);
+  await expect(field.canvas).toHaveAttribute('data-monitor-feed', 'signal');
   expect(field.errors).toEqual([]);
 });

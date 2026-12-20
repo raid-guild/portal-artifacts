@@ -38,6 +38,35 @@ export async function clock(page: Page) {
   }, [seconds, iterations]);
 }
 
+export async function openHarvest(page: Page) {
+  await page.keyboard.press('r');
+  const unit = page.locator('#resonance-unit');
+  await expect(unit).toBeVisible();
+  await expect(unit).toHaveAttribute('data-target', 'harvest');
+  await expect(page.locator('#resonance-target')).toHaveValue('harvest');
+  return unit;
+}
+
+export async function strikeHarvest(page: Page, tick: Awaited<ReturnType<typeof clock>>, strikes = 3) {
+  await page.locator('#resonance-assist').check({force:true});
+  await page.locator('#resonance-strike').focus();
+  for (let i = 0; i < strikes; i++) {
+    await tick(.725, i ? 2 : 1);
+    await page.keyboard.press('Space');
+  }
+}
+
+export async function harvestBed(page: Page, tick: Awaited<ReturnType<typeof clock>>, vat: 'red' | 'black') {
+  const unit = await openHarvest(page);
+  await strikeHarvest(page, tick);
+  await expect(unit).toHaveAttribute('data-state', 'charged');
+  await tick(.45, 2);
+  const result = page.locator('.resonance-toast');
+  await expect(result).toBeVisible();
+  await expect(result).toContainText('Load transferred to the ' + vat + ' vat.');
+  return result;
+}
+
 export async function load(page: Page, name:string, slot?:unknown) {
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));

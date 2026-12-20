@@ -2,9 +2,25 @@
 
 [Play The Long Crossing](https://artifacts.raidguild.org/the-long-crossing/) in a standalone browser tab. Journey saves belong to the current browser and origin. Use Saved Journeys to export or import a crossing between the offline and hosted editions.
 
+### 8.9 · Contract fulfilled
+
+[Play the first ending](docs/chapter-playtest.md#89--contract-fulfilled). Send the report from Orders at Sirocco. The retrieval film leads into credits with your local journey photos. Continue exploring keeps the same save and stamps the contract. The original Web Audio score accompanies a synthesized Tyrell transmission made with FFmpeg’s Flite kal16 voice and generated radio noise.
+
+### 8.7–8.8 · Sirocco and the culture bench
+
+[Try the two Sirocco saves](docs/chapter-playtest.md#8788--return-from-sirocco). The intake log prepares the field report on its own. Take a jar of water for the optional bench comparison. With the hatch closed and stabilizers released, Walk steers away from shore so the same journey can continue. See the [ending roadmap](docs/immersion-plan.md#87--sirocco-and-the-return-journey) for the next upgrades.
+
+### 8.5–8.6 · Lab 7
+
+Follow the Watchtower bearing or [start near the dome](docs/chapter-playtest.md#8586--lab-7). The recording, captions, team photograph and transcript are bundled with the offline game. The team photograph and damaged portrait are generated illustrations. Dr. Venn’s synthetic voice uses Piper with the en_US LJSpeech high voice, trained on the [public-domain LJ Speech dataset](https://keithito.com/LJ-Speech-Dataset/). The mechanical effects are synthesized.
+
+### 8.4 · The missing perimeter
+
+Follow the archive paper beyond the charted line or continue directly to Sirocco. Three optional surveys and two cabinet finds await. [Start near the first discovery](docs/chapter-playtest.md#84--the-missing-perimeter) or see the [development roadmap](docs/immersion-plan.md#84--the-missing-perimeter) for story spoilers.
+
 ### 8.3.1 · Propagation
 
-Between the specimen cabinet and the bunk, two glass dishes share a lamp. Observe a blood blossom and a worm, then use Resonance at the bench. The result stays aboard. After the first shoot, harvest a load of each species with the drone and run Propagation at the bench. Each pair powers 24 plantings. The carpet stays with your journey. [Try the lab save](docs/chapter-playtest.md#83--first-culture).
+Between the specimen cabinet and the bunk, two glass dishes share a lamp. Observe a blood blossom and a worm, then use Resonance at the bench. The result stays aboard. After the first shoot, harvest a load of each species with Resonance and choose Propagation in Resonance. Each pair powers 480 plantings. Propagation draws the next pair automatically and pauses when supplies run out. [Try the lab save](docs/chapter-playtest.md#83--first-culture).
 
 ### 8.1–8.2 · The discovery arc
 
@@ -186,7 +202,7 @@ After an intentional visual change, update the snapshots with `npm run baseline:
 
 New contracts initially track Sirocco. The first transmission or a visual sighting adds a contact without changing the selected bearing. Use **Mark sighting** through the scope to pin terrain without identifying an unknown site. An automatic survey recalls a deployed drone. Look for a lit Orders key at the rear monitor for approach instructions and survey holds.
 
-Right-click or press Shift+F10 to open nearby actions and opt into click-to-look. Escape returns the cursor. A first clear crossing receives a short offline dispatch. The voice in `src/survey-relay.mp3` is synthetic, generated locally with Kokoro and filtered for the cabin receiver. The arrival branch is stored separately as Before Sirocco when space permits. See the [playtest guide](docs/chapter-playtest.md) for storage fallback and new approaches.
+Right-click or press Shift+F10 to open nearby actions and opt into click-to-look. Escape returns the cursor. A first clear crossing receives a short offline dispatch. The voice in `src/survey-relay.mp3` is synthetic, generated locally with Kokoro and filtered for the cabin receiver. The roaming Walker’s first survey plays a separate offline dispatch in `src/roamer-call.mp3`. Its synthetic voice uses FFmpeg’s Flite kal16 voice with a filtered carrier and static. The Signal key on the rear monitor recalls the text. The perimeter warning in `src/perimeter-call.mp3` also uses Flite kal16. If the pilot continues outward through the warning, the Walker turns inland and parks. Walk resumes on that heading. The arrival branch is stored separately as Before Sirocco when space permits. See the [playtest guide](docs/chapter-playtest.md) for storage fallback and new approaches.
 
 Run `WALKER_LIGHTING=all npm run verify:game -- sightlines.spec.ts` to capture the four bearings from the seat, pilot scope and aerial periscope at noon, dusk and night.
 

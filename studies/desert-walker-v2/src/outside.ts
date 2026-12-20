@@ -1,13 +1,14 @@
 import { MathUtils } from 'three';
 import { standingHeight } from './deck-nav';
-import { landmarkWalkingBounds, WRECK, wreckWalkingBounds } from './discovery';
+import { greenhouseDoor, landmarkWalkingBounds, WRECK, wreckWalkingBounds } from './discovery';
+import { labWalkBounds } from './lab-layout';
 import { landmarkIds, sites, wellIds } from './chapter';
 import { oasisX, oasisZ, shoreDistance, shorePoint, shoreWalkable } from './shore';
 
 type Position = { x: number; z: number };
 type Point = Position & { y: number };
 type Obstacle = { minX: number; maxX: number; minZ: number; maxZ: number };
-type Walkable = (x: number, z: number) => boolean;
+type Walkable = (x: number, z: number, fromX?: number, fromZ?: number) => boolean;
 export type ShoreFrame = {
   toBasin(x: number, z: number): Position;
   fromBasin(x: number, z: number): Position;
@@ -42,7 +43,7 @@ function shelterDistance(x: number, z: number, shore?: ShoreFrame, wreck?: Shore
     distance = Math.min(distance, Math.hypot(point.x - WRECK.x, point.z - WRECK.z));
     if (typeof __GAME__ !== 'undefined' && __GAME__) {
       for (const id of landmarkIds) {
-        distance = Math.min(distance, Math.max(0, Math.hypot(point.x - sites[id].x, point.z - sites[id].z) - 7));
+        distance = Math.min(distance, Math.max(0, Math.hypot(point.x - sites[id].x, point.z - sites[id].z) - (id === 'lab' ? 20 : 7)));
       }
       for (const id of wellIds) {
         distance = Math.min(distance, Math.max(0, Math.hypot(point.x - sites[id].x, point.z - sites[id].z) - 4));
@@ -56,8 +57,8 @@ export function dustAt(x: number, z: number, shore?: ShoreFrame, wreck?: ShoreFr
   return MathUtils.smoothstep(shelterDistance(x, z, shore, wreck), dustStart, walkRadius);
 }
 
-function clearSand(x: number, z: number, shore?: ShoreFrame, wreck?: ShoreFrame, walkable?: Walkable) {
-  if (walkable && !walkable(x, z)) return false;
+function clearSand(x: number, z: number, shore?: ShoreFrame, wreck?: ShoreFrame, walkable?: Walkable, fromX?: number, fromZ?: number) {
+  if (walkable && !walkable(x, z, fromX, fromZ)) return false;
   if ((shore || wreck) && shelterDistance(x, z, shore, wreck) > walkRadius) return false;
   if (!shore) return true;
   const point = shore.toBasin(x, z);
@@ -85,7 +86,7 @@ export function walkOutside(
   }
   const clear = (px: number, pz: number) => {
     if (blocked.some(({ minX, maxX, minZ, maxZ }) => px > minX && px < maxX && pz > minZ && pz < maxZ)) return false;
-    return clearSand(px, pz, shore, wreck, walkable);
+    return clearSand(px, pz, shore, wreck, walkable, x, z);
   };
   if ((shore || wreck) && clear(nextX, nextZ)) return { x: nextX, z: nextZ };
   if (clear(nextX, z)) x = nextX;
@@ -110,8 +111,13 @@ function clearRoute(a: Position, b: Position, obstacles: Obstacle[], shore?: Sho
   if (blocked) return false;
   if (shore || wreck || walkable) {
     const steps = Math.ceil(Math.hypot(dx, dz) / .23);
-    for (let i = 1; i < steps; i++) {
-      if (!clearSand(a.x + dx * i / steps, a.z + dz * i / steps, shore, wreck, walkable)) return false;
+    let x = a.x, z = a.z;
+    for (let i = 1; i <= steps; i++) {
+      const nextX = a.x + dx * i / steps;
+      const nextZ = a.z + dz * i / steps;
+      if (!clearSand(nextX, nextZ, shore, wreck, walkable, x, z)) return false;
+      x = nextX;
+      z = nextZ;
     }
   }
   return true;
@@ -146,12 +152,24 @@ export function aimForStairs(x: number, z: number, landing: Position, obstacles:
       for (const id of landmarkIds) {
         const { x: centerX, z: centerZ } = sites[id];
         if (Math.hypot(basin.x - centerX, basin.z - centerZ) > 35) continue;
-        const bounds = landmarkWalkingBounds[id];
-        const shoulder = .27;
-        for (const point of obstacleCorners({
-          minX: bounds.minX - shoulder, maxX: bounds.maxX + shoulder,
-          minZ: bounds.minZ - shoulder, maxZ: bounds.maxZ + shoulder,
-        })) {
+        const points = (id === 'lab' ? labWalkBounds : landmarkWalkingBounds[id]).flatMap(bounds => obstacleCorners({
+          minX: bounds.minX - .27, maxX: bounds.maxX + .27,
+          minZ: bounds.minZ - .27, maxZ: bounds.maxZ + .27,
+        }));
+        if (id === 'lab') {
+          // Return through the two stair flights from either level.
+          points.push({x: 0, z: 17.4}, {x: 0, z: 10}, {x: 0, z: 7}, {x: 0, z: -5.5},
+            {x: 6.65, z: -7.2}, {x: 6.65, z: -9}, {x: 6.65, z: -14});
+        }
+        if (id === 'greenhouse') {
+          const radius = greenhouseDoor.outer + .35;
+          for (let index = 0; index < 16; index++) {
+            const angle = index * Math.PI / 8;
+            points.push({ x: Math.sin(angle) * radius, z: Math.cos(angle) * radius });
+          }
+          points.push({ x: 0, z: greenhouseDoor.inner - .35 });
+        }
+        for (const point of points) {
           const corner = wreck.fromBasin(centerX + point.x, centerZ + point.z);
           if (!walkable || walkable(corner.x, corner.z)) corners.push(corner);
         }

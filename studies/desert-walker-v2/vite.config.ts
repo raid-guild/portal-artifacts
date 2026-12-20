@@ -76,8 +76,18 @@ function enforceOutputBudgets(game: boolean): Plugin {
   // Game-only immersion controls, cabin signals, dispatch and return checkpoint add 16 KB.
   // Scope pins, staged contact discovery and survey recall add 3 KB in game mode.
   // The additional field records, seeded basin layout and portable harvest validation share 4 KB.
+  // Reserve 24 KB in the game only for the three perimeter sites, moving carrier and surveys.
+  // Game-only roaming route, fading tracks, moving obstacle and independent survey add 8 KB.
+  // The game reserves 5 KB for the intercepted call, receiver fade and Signal page.
+  // Long-range foliage, persistent Propagation controls and legacy save migration add 8 KB.
+  // Lab 7 geometry, interior traversal, evidence and recording controls share 64 KB.
+  // The game builds Lab 7’s tank membranes, cockpit fittings and worn surfaces
+  // procedurally from 12 KB of code, without additional texture assets.
+  // Survey perimeter navigation, weather, guidance and dispatch share 12 KB.
+  // Sirocco shore machinery, assisted departure and water comparison add 8 KB.
+  // Chapter closing film, album roll, transmission and milestone share 28 KB.
   // The study retains its original 760 KB limit.
-  const limits = { ...outputBudgets, javascript: outputBudgets.javascript + (game ? 36_000 + 30_000 + 16_000 + 56_000 + 30_000 + 48_000 + 16_000 + 3_000 + 4_000 + 24_000 + 5_000 : 0) };
+  const limits = { ...outputBudgets, javascript: outputBudgets.javascript + (game ? 36_000 + 30_000 + 16_000 + 56_000 + 30_000 + 48_000 + 16_000 + 3_000 + 4_000 + 24_000 + 5_000 + 24_000 + 8_000 + 5_000 + 8_000 + 64_000 + 12_000 + 12_000 + 8_000 + 28_000 : 0) };
   return {
     name: 'walker-build-budgets',
     apply: 'build',
@@ -88,8 +98,12 @@ function enforceOutputBudgets(game: boolean): Plugin {
           observed.javascript += Buffer.byteLength(output.code);
         } else {
           const bytes = typeof output.source === 'string' ? Buffer.byteLength(output.source) : output.source.byteLength;
-          if (/^assets\/landing-call-[^/]+\.mp3$/.test(output.fileName)) {
-            if (!game || bytes > 96_000) this.error(`Landing recording has ${bytes} bytes. Game allowance is 96,000 bytes.`);
+          if (/^assets\/lab-call-[^/]+\.mp3$/.test(output.fileName)) {
+            if (!game || bytes > 320_000) this.error(`Lab recording has ${bytes} bytes. Game allowance is 320,000 bytes.`);
+          } else if (/^assets\/lab-(?:team|signal)-[^/]+\.webp$/.test(output.fileName)) {
+            if (!game || bytes > 480_000) this.error(`Lab image exceeds the game-only 480 KB allowance.`);
+          } else if (/^assets\/(?:landing|roamer|perimeter|retrieval)-call-[^/]+\.mp3$/.test(output.fileName)) {
+            if (!game || bytes > 96_000) this.error(`Dispatch recording has ${bytes} bytes. Game allowance is 96,000 bytes.`);
           } else if (output.fileName.endsWith('.mp3')) observed.radio += bytes;
           if (output.fileName.endsWith('.json')) observed.shaders += bytes;
           if (/^assets\/horizon-[^/]+\.png$/.test(output.fileName)) observed.horizon += bytes;
@@ -123,10 +137,15 @@ function voyageEntry(game: boolean): Plugin {
       if (game && id.endsWith('/src/game-menu.ts')) return "import './game-type.css'; import './periscope.css'; import './photos.css'; import './specimens.css'; import './resonance.css'; import './cruise.css'; import './goggles.css'; import './advisory.css';\n" + code;
     },
     load(id) {
+      if (!game && id.endsWith('/src/lab-layout.ts')) return 'export const labWalkBounds = []; export function labWalkable() { return true; } export function labFloor() {}';
       // Never load the game-only illustrated field journal or derelict in the study.
+      if (!game && id.endsWith('/src/well-layout.ts')) return 'export const seededWellIds = []; export function wellLayout() { return []; }';
       if (!game && id.endsWith('/src/field-evidence.ts')) return 'export const fieldEvidence = {}';
       if (!game && id.endsWith('/src/landing-intro.ts')) return 'export function createLandingIntro() {}';
       if (!game && id.endsWith('/src/survey-relay.ts')) return 'export function createSurveyRelay() {}';
+      if (!game && id.endsWith('/src/survey-boundary.ts')) return 'export function boundaryAt() { return { distance: 0, storm: 0, bearing: 0 }; } export function createSurveyBoundary() {} export const perimeterWarning = 0;';
+      if (!game && id.endsWith('/src/retrieval.ts')) return 'export function playRetrieval() {}';
+      if (!game && id.endsWith('/src/roamer-call.ts')) return 'export function createRoamerCall() {}';
       if (!game && id.endsWith('/src/look-controls.ts')) return 'export function installLookControls() {}';
       if (!game && id.endsWith('/src/fieldwork.ts')) return 'export function createFieldwork() {}';
       if (!game && id.endsWith('/src/landmarks.ts')) return 'export function createLandmarks() {}';

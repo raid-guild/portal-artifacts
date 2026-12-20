@@ -72,7 +72,7 @@ function planted(anchor: DrivePose): FootPlacement {
   return { ...anchor, lift: 0, tilt: 0 };
 }
 
-export function createGait(feet: readonly FootRest[], trackLandings = false) {
+export function createGait(feet: readonly FootRest[], trackLandings = false, movingObstacle?: Parameters<typeof createNavigation>[4]) {
   const order = ['Leg_Rear_Starboard', 'Leg_Front_Starboard', 'Leg_Rear_Port', 'Leg_Front_Port']
     .map((name) => {
       const foot = feet.find((item) => item.name === name);
@@ -80,7 +80,7 @@ export function createGait(feet: readonly FootRest[], trackLandings = false) {
       return foot;
     });
 
-  const navigation = createNavigation(preparation, beat, swingSeconds + (cycle - swingSeconds) * .48, driveDistance);
+  const navigation = createNavigation(preparation, beat, swingSeconds + (cycle - swingSeconds) * .48, driveDistance, movingObstacle);
 
   function lastLanding(foot: FootRest, slot: number) {
     return toBasin(foot.x, foot.z, navigation.landing(slot));

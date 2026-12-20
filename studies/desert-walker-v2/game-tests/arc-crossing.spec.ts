@@ -5,27 +5,20 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { bearingTo } from '../src/discovery';
 import { parseSave } from '../src/saves';
-import { load } from './field-trial';
+import { harvestBed, load } from './field-trial';
 
 test('a harvested wild colony survives a portable crossing with its handwritten pin and gyro bearing', async ({ page }, info) => {
   const fixture = '8-Seeded-Wells';
   const original = parseSave(await readFile('game-tests/fixtures/Walker-' + fixture + '.json', 'utf8'));
   const { canvas, click, tick, errors } = await load(page, fixture);
-  await click('goggles-drone');
-  await tick(.2);
-  await click('drone-launch');
-  await tick(.2, 30);
-  await expect(canvas).toHaveAttribute('data-drone-phase', 'survey');
-  await page.click('#drone-harvest');
-  await page.click('#collect-harvest');
-  await expect(page.locator('.field-equipment')).toContainText('red vat');
+  await harvestBed(page, tick, 'red');
+  await page.keyboard.press('r');
   await page.click('#mark-harvest-well');
   const name = 'Below the split ridge';
   const note = 'Stain unchanged after the first cut.';
   await page.fill('#waypoint-name', name);
   await page.fill('#waypoint-notes', note);
   await click('put-down');
-  await click('close-drone-remote');
   await tick(.2);
   await page.click('#game-menu');
   const download = page.waitForEvent('download');
@@ -35,7 +28,7 @@ test('a harvested wild colony survives a portable crossing with its handwritten 
   expect(log.chapter?.layout).toEqual(original.journey.fieldLog!.chapter!.layout);
   const pin = log.pins!.find(entry => entry.name === name)!;
   expect(pin.notes).toBe(note);
-  expect(pin.wellId).toMatch(/^flower[56]$/);
+  expect(pin.wellId).toBe('flower5');
   expect(log.chapter?.harvests?.[pin.wellId!]?.count).toBe(1);
   expect(log.samples).toEqual(original.journey.fieldLog!.samples);
   const bearing = String(bearingTo(saved.journey.pose, pin)).padStart(3,'0');
@@ -167,3 +160,21 @@ test('ordinary walking regrows a harvested bed and the pause menu freezes the cl
   expect(ripe(after, 'flower5')).toBe(true);
   expect(errors).toEqual([]);
 });
+
+for (const [fixture, vat] of [['8-Seeded-Wells','red'],['8-Black-Sand','black']] as const) {
+  test('transfer a load to the ' + vat + ' vat from the collector checkpoint', async ({page}, info) => {
+    const {canvas, tick, errors} = await load(page, fixture);
+    if (vat === 'black') {
+      await page.keyboard.press('w');
+      await tick(75);
+      await tick(.2, 3);
+      await expect(page.locator('#wreck-scene')).toHaveAttribute('data-site', 'worms');
+      await tick(6);
+    }
+    await expect(canvas).toHaveAttribute('data-drone-phase', 'docked');
+    await harvestBed(page, tick, vat);
+    await expect(canvas).toHaveAttribute('data-drone-phase', 'docked');
+    await page.screenshot({path:info.outputPath(vat+'.jpg')});
+    expect(errors).toEqual([]);
+  });
+}

@@ -494,10 +494,46 @@ ${shader.fragmentShader}`
   return material;
 }
 
+function addShoal(parent: THREE.Group) {
+  const fish = new THREE.Group();
+  fish.name = 'Sirocco shallow-water shoal';
+  parent.add(fish);
+  const bodies = new Facets();
+  const tones = [0x4e8883, 0x638c86, 0x76a295];
+  const random = seededRandom(3172);
+  for (let i = 0; i < 21; i++) {
+    const x = (random() - .5) * 2.65;
+    const z = (random() - .5) * 1.24;
+    const size = lerp(.58, 1.22, random());
+    const center = v(x, 0, z);
+    const nose = v(x + .138 * size, 0, z - .02);
+    const tail = v(x - .109 * size, 0, z + .014);
+    const tint = tones[i % tones.length];
+    bodies.quad(nose, v(x + .012, 0, z - .055 * size), tail, v(x - .02, 0, z + .042 * size), tint);
+    bodies.face(tail, v(x - .171 * size, 0, z - .019), v(x - .168 * size, 0, z + .043), tint, .69);
+    bodies.face(nose.clone().lerp(center, .2).setY(.001), v(x + .013, .001, z - .042), center.clone().setY(.001),
+      0x94baab, .73);
+  }
+  const material = facetsMaterial();
+  bodies.attach(fish, 'Minnows in the sunlit shelf', material);
+  fish.position.y = .046;
+  return {
+    update(darkness: number, seconds: number) {
+      const angle = -.79 + .20 * Math.sin(seconds * .19);
+      const { x, z } = shorePoint(angle, -2.85 - .65 * Math.sin(seconds * .4));
+      fish.position.x = x;
+      fish.position.z = z;
+      fish.rotation.y = -angle - Math.PI * .49 + Math.PI * THREE.MathUtils.smoothstep(Math.cos(seconds * .19), -.28, .28);
+      material.color.setScalar(1 - .72 * darkness);
+    },
+  };
+}
+
 export function makeShoreArt(parent: THREE.Group) {
   const near = new THREE.Group();
   near.name = 'Reeds, mineral pebbles and low shore scrub';
   parent.add(near);
+  const shoal = __GAME__ ? addShoal(near) : undefined;
   const pools = { darkness: { value: 0 }, seconds: { value: 0 } };
   const bankMaterial = shorelineSurfaces(parent, pools);
   const rand = seededRandom(5714);
@@ -573,6 +609,7 @@ export function makeShoreArt(parent: THREE.Group) {
     setLight(darkness: number, dust: number, seconds: number) {
       pools.darkness.value = darkness;
       pools.seconds.value = settings.matches ? 0 : seconds;
+      if (__GAME__) shoal?.update(darkness, pools.seconds.value);
       const fade = (1 - darkness * .75) * (1 - dust * .19);
       groveMaterial.color.setRGB(fade * (1 - darkness * .09), fade, fade + darkness * .06);
       nearMaterial.color.copy(groveMaterial.color);

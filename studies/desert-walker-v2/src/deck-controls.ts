@@ -20,7 +20,8 @@ type AccessControls = {
   groundHeight?(x: number, z: number): number;
   nearbyShore?(): ShoreFrame | undefined;
   nearbyWreck?(): ShoreFrame | undefined;
-  outsideClear?(x: number, z: number): boolean;
+  outsideClear?(x: number, z: number, fromX?: number, fromZ?: number): boolean;
+  outsideHeight?(x: number, z: number): number;
   equipmentPickup?(x: number, z: number, ray?: Raycaster): Action | undefined;
   wreckDiscovery?(x: number, z: number, ray?: Raycaster): Action | undefined;
   hatch?: Pick<ReturnType<typeof addHatch>, 'groundEnd' | 'hitStairs'>;
@@ -213,7 +214,7 @@ export function setupDeck(
       // Keep both wall controls and the full opening in a portrait frame.
       camera.fov = portraitHatch ? MathUtils.clamp(MathUtils.radToDeg(2 * Math.atan(.57 / camera.aspect)), 63, 115) : 63;
     } else if (__GAME__ && mode === 'culture') {
-      camera.fov = MathUtils.clamp(MathUtils.radToDeg(2 * Math.atan(.59 / camera.aspect)), 57, 110);
+      camera.fov = MathUtils.clamp(MathUtils.radToDeg(2 * Math.atan((camera.aspect < 1 ? .70 : .59) / camera.aspect)), 57, 117);
     } else {
       camera.fov = mode === 'bunk' ? 82 : 63 + (camera.aspect < 1 ? 13 : 0);
     }
@@ -239,7 +240,7 @@ export function setupDeck(
         upright = 1;
         cameraTarget.x = model.position.x + x;
         cameraTarget.z = model.position.z + z;
-        cameraTarget.y = access.groundHeight(cameraTarget.x, cameraTarget.z) + standingHeight;
+        cameraTarget.y = (access.outsideHeight ?? access.groundHeight)(cameraTarget.x, cameraTarget.z) + standingHeight;
       } else if (mode === 'stairs') {
         upright = levelCamera;
         cameraTarget.copy(stairEye);

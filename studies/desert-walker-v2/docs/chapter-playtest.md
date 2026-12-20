@@ -4,7 +4,85 @@ You’ve been hired to update the survey chart for a failed settlement. Verify s
 
 Open **Walker-Game.html** in a desktop browser with WebGL enabled. Choose **New Journey** for the full crossing. For a shorter session, choose **Saved Journeys → Import save** and load one of the JSON files below. Each is a separate journey. Export any saves you want to keep before moving the game to another browser or location. Photos stay in this browser. Download favorites from the clipboard.
 
-**Already at Sirocco?** The Walker stays parked at the lake. For a new arrival, look under **Saved Journeys** for a second save ending in **Before Sirocco**. It points away from the lake and leaves your shore visit intact. If storage fills up, use **Export return checkpoint** in the pause menu before leaving. For an older arrival, import one of the short approaches below. Filing the intake log completes this chapter. There is no transmission step.
+## 8.9 · Contract fulfilled
+
+Import [Sirocco · Report ready](../game-tests/fixtures/Walker-89-Report.json) to start parked with the intake log filed. You can finish the contract without collecting a single specimen.
+
+1. Try **P** from the pilot seat, take a periscope photo and press **P** again. Open the clipboard with **J** and add a caption in Photos. Or leave the album empty to see the scenic credits.
+2. Stand up and walk to the rear monitor. Open **Orders**, select the report and confirm transmission. Listen for Tyrell’s reply and watch the lake as you leave.
+3. Check your photo and caption during the credits. Skip the film or the credits independently. On the completion card choose **Continue exploring**.
+4. Check Orders for the completed contract. Return to the seat, release the stabilizers if engaged and press **W** to head inland. Save and reload to check the stamp and album. You can replay retrieval back at Sirocco and try **Return to title**.
+
+The other two endings are still in development. Photos stay in the local journey album and travel separately from exported JSON saves.
+
+## 8.7–8.8 · Return from Sirocco
+
+**First visit** — Import [Sirocco · Direct approach](../game-tests/fixtures/Walker-88-Sirocco.json). Press **W** and hold the starting bearing. Watch the arrival flight or skip it. Stabilize, leave through the side hatch and look for the workbench by the intake. File the log and check **J → Contract** before taking a specimen. The report should already be ready.
+
+**Beyond the contract** — Take a water specimen. Back aboard, check **Orders** at the rear monitor and **Culture log** on the clipboard. A water jar alone cannot grow a shoot. Visit the blood blossoms and a worm bed, take a specimen of each on foot and use the culture bench beside the bunk. Vats fuel planting and are separate from the jars.
+
+**Already at Sirocco?** Close the hatch, release the stabilizers, sit down and press **Walk**. Let the Walker turn away from the lake. Once clear, choose a new bearing and steer. Try returning to the shore. The first survey should stay filed and the Walker should stop again. Your photographs stay with this journey. **Before Sirocco** is an optional earlier checkpoint, not a required restart.
+
+**Research shortcut · includes Lab 7 spoilers** — Import [Sirocco · Water comparison](../game-tests/fixtures/Walker-88-Research.json). This surveyor has grown a shoot, planted with the harvester loads, collected the lake water and investigated Lab 7. Stand, walk to the bench beside the bunk and compare the water with the shoot. Read **J → Culture log**, save, reload and check the result and the jars.
+
+**Questions for the playtest** — What did you notice about the intake? Could you leave without a restart? Was it clear which findings belonged to your paid survey and which were your own investigation?
+
+
+## Survey perimeter
+
+Import [Survey perimeter approach](../game-tests/fixtures/Walker-86-Perimeter.json). Press **Walk** or **W** and hold the starting course. Survey Control should interrupt the radio once, about ten seconds out. You can steer back yourself while the warning is active.
+
+For the unattended test, keep walking straight. Watch the sand thicken and the Walker turn under its own power. Wait until the feet settle and the return course appears. Press **Walk** once to head inland. Leave the wheel alone until the sand clears. The gyro still tracks your chosen waypoint. The boundary itself causes no damage, though ordinary storms and engine wear still apply.
+
+## 8.5–8.6 · Lab 7
+
+**Short route** — Import [Walker-86-Lab.json](../game-tests/fixtures/Walker-86-Lab.json), start walking with **W** and hold the current bearing. Let the Walker park and the drone finish its pass. For the longer route, file the [Watchtower](../game-tests/fixtures/Walker-84-Watchtower.json) paper, track Lab 7 on the gyro and drive there yourself.
+
+**Lab atmosphere** — The violet haze stays around the dome even in daylight. Sandstorms subside as you approach and the desert’s weather resumes on departure. Try the walk with headphones. The emergency lamps flicker unless reduced motion is enabled.
+
+**On foot** — Stand up, stabilize, open the hatch and descend. Walk up the wide steps under the dome. Click nearby objects or use **I** to inspect them. You can explore without the goggles. Look for the photograph and turn it over. Check the agricultural bench and listen to the terminal. Captions work with sound off. You can skip, read the transcript or replay the recording.
+
+**Before leaving** — Look for the narrow stairs beyond containment. Take your time downstairs. Retrace your steps to the front entrance. Back aboard, check **Filed papers** on the clipboard and **Signal** on the rear monitor. Save and reload to check what came back with you.
+
+**Feedback** — Could you see the transfer order from the aisle and hear the recording over the hum? Could you find the lower floor and get back on your own? Does anything look like it should be usable but isn’t?
+
+## 8.4 · The missing perimeter
+
+For the full detour, start with [Walker-8-Archive.json](../game-tests/fixtures/Walker-8-Archive.json), file the Survey archive paper and check the clipboard for the next bearing. If you already filed it, open that journey and check the chart. The detour is optional.
+
+The four approach saves share a reconstructed crossing. Import a fresh copy to see the revised route and earlier field records. Loading an existing journey keeps the route you actually saved.
+
+Open **J** before moving. **Heading** shows where the Walker faces. **BRG** and the distance refer to the destination selected under **Track on gyro**. Switch destinations while parked and check that the heading stays put. Turn tracking off to leave the heading alone.
+
+**Quick start** — Import [Walker-84-Greenhouse.json](../game-tests/fixtures/Walker-84-Greenhouse.json). Sit tight and press **W** once to walk straight ahead. Give the drone time to finish. A reduced-motion setting gives you a still survey. Try a photo during the pass.
+
+Parked at a site, stand up, stabilize at the side hatch, open it and descend. Look for a paper on foot. File it, check nearby objects for a specimen, and look in the cabinet when you return. Use the clipboard to select the next bearing. You can take the paper and leave the object or come back later.
+
+For separate short approaches, import [Walker-84-Relay.json](../game-tests/fixtures/Walker-84-Relay.json) or [Walker-84-Watchtower.json](../game-tests/fixtures/Walker-84-Watchtower.json). Each save starts before the survey with the previous papers already filed. The Watchtower paper reveals Lab 7.
+
+### A chance encounter
+
+Import [Walker-84-Crossing.json](../game-tests/fixtures/Walker-84-Crossing.json) for a timed encounter. Press **W** soon after loading and keep your heading. Leave sound on and let the drone finish its pass. Listen for the radio to fade as the signal comes through, then return to the same station. After the flight, use **Signal** on the rear monitor to read the transmission, even if you played with sound off. Try a photo through the cab window. Resume walking after the drone returns. Save and reload to check that the machine continues on its way and the survey plays only once.
+
+In a normal journey you might find two rows of fading prints, see a silhouette through the periscope, or miss the crossing entirely. The service relay is abandoned. You can still file its route card and find the Watchtower without waiting for a delivery.
+
+### Test the long green trail
+
+Import [Long trail](../game-tests/fixtures/Walker-84-Long-Trail.json) with the first shoot, both loads and 4× cruise ready. Press **R**, choose **Propagation** and finish the circuit. Press **W** and hold your course. Watch in **Drone → Controls → Trail** as the green tracks skip the black sand and pick up again beyond it. Check **J → Culture log** after the vats read zero. The remaining steps are already paid for.
+
+Import [Half charge](../game-tests/fixtures/Walker-8-Half-Charge.json) to test the empty-vat warning with only 12 planted steps left.
+
+### Test the collection vats
+
+Import [Wild beds](../game-tests/fixtures/Walker-84-Wilds.json) and press **W**. Hold your heading toward Sirocco. Watch for an anomaly signal, then steer toward the bearing if you want to investigate. This save has already seen both discovery flights, so you can keep walking past the beds.
+
+For a quick harvest, import [Seeded Wells](../game-tests/fixtures/Walker-8-Seeded-Wells.json) for blossoms already in reach. For worms, import [Black Sand](../game-tests/fixtures/Walker-8-Black-Sand.json), press **W** and wait for the survey to finish. Both saves include goggles and the Pump House harvester. Stay parked and open **Resonance** in the goggles or press **R** in the cockpit. Choose **Harvest blossoms** or **Harvest worms** and strike as the sweep crosses the cyan mark. Check the vat color. Reopen Resonance and choose **Mark here** to pin the exact bed on the clipboard. Each save has its own vats.
+
+**Want the jar too?** Stabilize, open the hatch and descend. Walk up to the remaining blossoms or worms on the stain, choose **Inspect specimen** and take the sample. You can do this immediately. Only the next vat load requires 20 minutes of journey time.
+
+Seeded journeys now have 32 beds, including six new patches along the direct crossing. The Archive, Greenhouse, Relay and Watchtower saves include them. Older saves without a layout seed retain their original seven beds.
+
+**Feedback** — How far away did you first notice the other machine? What caught your eye before the drone launched? Was it clear where to walk after parking? What do you think the tower was guarding?
 
 ## 8.3 · First culture
 
@@ -17,9 +95,11 @@ For a short playtest, import [Walker-8-Lab.json](../game-tests/fixtures/Walker-8
 
 ### 8.3.1 · Propagation
 
-Find the harvester at Pump House Six. Fit it to the drone, park by a blossom bed and harvest one red load. Repeat at a worm colony for one black load. Harvesting and specimen research can happen in either order. You need both for Propagation.
+Find the harvester at Pump House Six. Park by a blossom bed and run Harvest in Resonance for one red load. Repeat at a worm colony for one black load. Harvesting and specimen research can happen in either order. You need both for Propagation.
 
-Use the switch at the culture bench and finish **Propagation** in Resonance. Canceling costs nothing. Walk onto clear sand. The first planting uses one load from each vat for 24 planted footfalls. Check the **Culture log** and **Inspect collection vats** to see your supply. When the charge runs out, gather any missing loads and run the circuit again. The patches stay after you leave and reload. Each journey has room for 480 planted footfalls including older patches.
+After the first shoot, open **Resonance** in the goggles or press **R** in the cockpit. Choose **Propagation** and complete the circuit. The bench switch also starts the circuit. Canceling costs nothing. The first planting on clear sand draws one load from each vat. That pair powers 480 planted footsteps, including during 4× cruise. You can check the remaining charge and available loads in **J → Culture log**.
+
+Propagation draws the next pair automatically. When supplies run out, the alert names the missing load. Harvest it to resume. To stop deliberately, use the culture bench switch. Restarting with Resonance preserves unused steps. The journey keeps the most recent green tracks, up to 1,920 planted footsteps.
 
 - [Walker-8-Propagation.json](../game-tests/fixtures/Walker-8-Propagation.json) starts with the shoot and both loads. Try canceling the circuit before completing it.
 - [Walker-8-Green-Trail.json](../game-tests/fixtures/Walker-8-Green-Trail.json) starts armed with goggles on. Walk and launch **Drone → Controls → Trail**.
@@ -27,9 +107,9 @@ Use the switch at the culture bench and finish **Propagation** in Resonance. Can
 
 ## 8.1–8.2 · A second look
 
-Each new journey places two extra blossom beds and two worm colonies in sheltered sand. Their locations stay with the save, even when you export it. Older journeys keep their original terrain and seven beds. Nothing new is marked in advance.
+Each new journey places extra blossom beds and worm colonies along the desert routes. Their locations stay with the save, even when you export it. Older journeys keep their original terrain and seven beds. Nothing new is marked in advance.
 
-For a quick test, import **Walker-8-Seeded-Approach** and start walking straight ahead. Watch the first survey and try leaving the site. For a separate harvesting test, import **Walker-8-Seeded-Wells**. Open Drone in the goggles and launch. Harvest the well, choose **Mark here**, and give it your own name and notes. Export the journey, import it again and check the pin and gyro. The stain stays on the sand. Each harvested bed needs 20 minutes of journey time before another load can be taken.
+For a quick test, import **Walker-8-Seeded-Approach** and start walking straight ahead. Watch the first survey and try leaving the site. For a separate harvesting test, import **Walker-8-Seeded-Wells**. Complete Harvest in Resonance, open the clipboard, choose **Mark here**, and give it your own name and notes. Export the journey, import it again and check the pin and gyro. The stain stays on the sand. Each harvested bed needs 20 minutes of journey time before another load can be taken.
 
 Open **Filed papers** after a detour. Which detail led you to connect two sites? Try reading the records in a different order. There is no required sequence.
 
@@ -70,7 +150,7 @@ Walk to the back of the cabin and click the screen itself. Use the physical **Co
 | Import | Try this |
 | --- | --- |
 | Walker-8-Seeded-Approach | A first sighting on a clear heading. Walk forward to begin. |
-| Walker-8-Seeded-Wells | A parked Walker with goggles and harvester. The drone can reach the wild blossoms. |
+| Walker-8-Seeded-Wells | A parked Walker with goggles and harvester. The wild blossoms are in range of the harvester. |
 | Walker-8-Black-Sand | A separate journey approaching a wild worm colony. Take a drone survey before you go outside. |
 | Walker-8-Far-Bloom | A third journey near a remote cluster of blossoms. Compare the view through the scope. |
 | Walker-8-Crosswind | Start without the HUD. Find a patch of colour through the glass, mark it, then follow the pin. |
@@ -83,7 +163,7 @@ Walk to the back of the cabin and click the screen itself. Use the physical **Co
 | Walker-7-Archive | Look for reflected light. Compare the boundary sheet with what you’ve already filed. |
 | Walker-7-Uncharted | Visit the same archive without earlier discoveries or goggles. |
 | Walker-7-Landfall | Start walking to reach the lake without taking the detour. |
-| Walker-7-Wells | At the red stain, open the drone controls, launch and harvest. Mark the well and check the collection vats aboard. |
+| Walker-7-Wells | At the red stain, open Resonance and complete Harvest. Mark the well and check the collection vats aboard. |
 | Walker-7-Regrowth | Two wells were harvested five minutes apart. Each returns after 20 minutes of active journey time. Cruise counts. Pausing and changing the clock do not. |
 
 For the longer investigation, plan on roughly 29 minutes from Walker 17 to Pump House Six and 14 more to Black Hollow at departure throttle, before allowing for parking position, storms, repairs and detours.

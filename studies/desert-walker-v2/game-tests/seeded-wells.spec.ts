@@ -23,7 +23,7 @@ test('seeded troughs vary between journeys and stay clear of the direct route an
   const candidates = new Map<SeededWellId, Map<string, {x: number; z: number}>>();
   const clearanceViolations: { seed: number; id: SeededWellId }[] = [];
   for (let seed = 0; seed < 512; seed++) {
-    const wells = wellLayout(seed);
+    const wells = wellLayout(seed).slice(0, 4);
     for (const well of wells) {
       const known = candidates.get(well.id) ?? new Map();
       known.set(well.x + ',' + well.z, well);
@@ -48,6 +48,42 @@ test('seeded troughs vary between journeys and stay clear of the direct route an
   }
 });
 
+test('seeded roadside beds are spread along the major crossings while keeping clear of their approaches', () => {
+  const landing = { x: 0, z: 0 };
+  const { archive, greenhouse, hollow, oasis, pump, relay, ridge, watchtower } = sites;
+  const legs = [
+    [landing, oasis], [landing, WRECK], [WRECK, ridge], [ridge, pump],
+    [pump, hollow], [hollow, archive], [pump, archive], [archive, greenhouse],
+    [greenhouse, relay], [relay, watchtower], [oasis, archive], [oasis, watchtower],
+  ];
+  const violations: string[] = [];
+  for (const seed of [...Array.from({ length: 512 }, (_, index) => index), 141217, 0xffffffff]) {
+    const wells = wellLayout(seed);
+    const roadside = wells.slice(4);
+    for (const well of roadside) {
+      if (gap(well, WRECK) < 47 || fixedSiteIds.some(id => gap(well, sites[id]) < sites[id].radius + 22) ||
+          wells.some(other => other !== well && gap(well, other) < 27)) {
+        violations.push(`${seed} ${well.id} clearance`);
+      }
+    }
+    for (const [from, to] of legs) {
+      const dx = to.x - from.x, dz = to.z - from.z;
+      const length = Math.hypot(dx, dz);
+      const positions = roadside.flatMap(well => {
+        const x = well.x - from.x, z = well.z - from.z;
+        const along = (x * dx + z * dz) / length;
+        const sideways = Math.abs(x * dz - z * dx) / length;
+        return along > 0 && along < length && sideways >= 16 && sideways <= 42 ? [along] : [];
+      }).sort((a, b) => a - b);
+      const samples = [0, ...positions, length];
+      if (!positions.length || samples.some((point, index) => index > 0 && point - samples[index - 1] > 165)) {
+        violations.push(`${seed} leg ${from.x},${from.z} to ${to.x},${to.z}`);
+      }
+    }
+  }
+  expect(violations.slice(0, 20)).toEqual([]);
+});
+
 test('opening another save for validation leaves the active campaign and legacy catalogue intact', () => {
   const slot = seeded();
   const log = slot.journey.fieldLog!;
@@ -57,8 +93,8 @@ test('opening another save for validation leaves the active campaign and legacy 
   activateLayout(log.chapter?.layout);
   const active = sites.flower5;
   expect(active).toMatchObject({ x: -221, z: -42, kind: 'flower' });
-  expect(flowerIds.slice(-2)).toEqual(['flower5', 'flower6']);
-  expect(wormIds.slice(-2)).toEqual(['worm3', 'worm4']);
+  expect(flowerIds.slice(4, 6)).toEqual(['flower5', 'flower6']);
+  expect(wormIds.slice(3, 5)).toEqual(['worm3', 'worm4']);
   expect(nearestWell(active.x, active.z)).toBe('flower5');
 
   const other = seeded();
@@ -123,6 +159,11 @@ test('first unnamed sites can trigger a flyby and then leave later beds for opti
   log.chapter!.surveyed.push('worm3');
   expect(nextSurvey(log, pose('worm4')).target).not.toBe('worm4');
   expect(nextSurvey(log, pose('hollow')).target).toBe('hollow');
+
+  const roadside = pose('worm6');
+  expect(nextSurvey(log, roadside, true).target).not.toBe('worm6');
+  log.chapter!.surveyed.push(...fixedSiteIds);
+  expect(nextSurvey(log, roadside, true).clearance).toBeGreaterThan(20);
 });
 
 test('a linked pin and independently timed harvests survive an export and return', () => {
@@ -149,4 +190,16 @@ test('a linked pin and independently timed harvests survive an export and return
   expect(harvestRemaining(restored, 'worm4')).toBe(300);
   restored.journeySeconds = 1500;
   expect(ripe(restored, 'worm4')).toBe(true);
+});
+
+test('roadside records and linked pins survive save validation', () => {
+  const slot = seeded();
+  const log = slot.journey.fieldLog!;
+  activateLayout(log.chapter?.layout);
+  log.chapter!.visited.push('worm16');
+  log.chapter!.surveyed.push('worm16');
+  expect(collectHarvest(log, 'worm16')).toBe(true);
+  const { x, z } = sites.worm16;
+  log.pins = [{ id: 1, x, z, name: 'Black sand on the shoulder', notes: '', wellId: 'worm16' }];
+  expect(roundTrip(slot).journey.fieldLog).toEqual(log);
 });

@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { cabRandom } from './cab-textures';
 import type { Culture } from './culture';
 
-export type BenchPart = 'flower' | 'worm' | 'calibrate' | 'inspect' | 'trial';
+export type BenchPart = 'flower' | 'worm' | 'water' | 'calibrate' | 'inspect' | 'trial';
 export type BenchObservation = { kind: 'flower' | 'worm'; progress: number };
 type Point = readonly [number, number, number];
 
@@ -203,6 +203,28 @@ function makeBenchHardware(root: THREE.Group, plate: THREE.Texture, rail: THREE.
   key.position.set(.312, tableY + .054, -.063);
   root.add(key);
   return switchMaterial;
+}
+
+function intakeVial(root: THREE.Group) {
+  const vial = new THREE.Group();
+  vial.name = 'Culture intake vial';
+  vial.position.set(.292, .083, .060);
+  root.add(vial);
+  const hardware = batch(vial, 'Intake vial brass clamp and cap');
+  hardware.add(new THREE.CylinderGeometry(.032, .036, .017, 10), [0, -.052, 0], '#5d583d');
+  hardware.add(new THREE.CylinderGeometry(.024, .023, .013, 12), [0, .052, 0], '#a79767');
+  hardware.finish();
+  const liquid = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, .066, 12),
+    new THREE.MeshStandardMaterial({ color: '#548481', metalness: .23, roughness: .28 }));
+  liquid.position.y = -.007;
+  const glass = new THREE.Mesh(new THREE.CylinderGeometry(.021, .021, .096, 12),
+    new THREE.MeshPhysicalMaterial({ color: '#a0c5b9', opacity: .26, transparent: true, depthWrite: false, roughness: .12 }));
+  const label = new THREE.Mesh(new THREE.PlaneGeometry(.036, .013),
+    new THREE.MeshStandardMaterial({ color: '#d2bd8f', roughness: .9 }));
+  label.position.set(0, .023, -.021);
+  label.rotation.y = Math.PI;
+  vial.add(liquid, glass, label);
+  return vial;
 }
 
 function dish(parent: THREE.Group, x: number, label: string, grain: THREE.Texture) {
@@ -486,6 +508,14 @@ export function createCultureBench(model: THREE.Object3D) {
   flower.add(blossomStain);
   const wormTrack = filament(worm);
   const growShoot = shoot(flower);
+  const vial = intakeVial(root);
+  const wetSand = new THREE.Mesh(new THREE.CircleGeometry(.069, 18),
+    new THREE.MeshStandardMaterial({ color: '#3e3322', transparent: true, opacity: .42, depthWrite: false, roughness: .86 }));
+  wetSand.name = 'Moist sand around the shoot';
+  wetSand.position.set(.007, .0012, -.005);
+  wetSand.rotation.x = -Math.PI / 2;
+  wetSand.scale.set(1.18, .79, 1);
+  flower.add(wetSand);
   const inspectionPoint = new THREE.Object3D();
   inspectionPoint.name = 'Culture worktop';
   inspectionPoint.position.set(0, .045, -.10);
@@ -493,6 +523,7 @@ export function createCultureBench(model: THREE.Object3D) {
 
   type Pickable = Exclude<BenchPart, 'trial'>;
   const targetBoxes: readonly [Pickable, THREE.Box3][] = [
+    ['water', new THREE.Box3(new THREE.Vector3(.258, .027, .025), new THREE.Vector3(.326, .142, .095))],
     ['flower', new THREE.Box3(new THREE.Vector3(dishCenters[0] - .126, .027, dishZ - .123),
       new THREE.Vector3(dishCenters[0] + .126, .130, dishZ + .125))],
     ['worm', new THREE.Box3(new THREE.Vector3(dishCenters[1] - .128, .027, dishZ - .123),
@@ -511,8 +542,10 @@ export function createCultureBench(model: THREE.Object3D) {
   let observedKind: BenchObservation['kind'] | undefined;
   let observedProgress = -1;
 
-  function setState(state: Readonly<Culture>, reveal?: number, observation?: BenchObservation) {
+  function setState(state: Readonly<Culture>, reveal?: number, observation?: BenchObservation, hasWater = false) {
     canTrial = !!state.shoot;
+    vial.visible = hasWater;
+    wetSand.visible = !!state.intakeCompared;
     const progress = observation?.progress ?? 1;
     if (previous.flower !== state.flower || previous.worm !== state.worm || previous.shoot !== state.shoot ||
         observedKind !== observation?.kind || observedProgress !== progress) {
@@ -546,6 +579,7 @@ export function createCultureBench(model: THREE.Object3D) {
       let nearest = 1.25 ** 2;
       let selected: BenchPart | undefined;
       for (const [part, box] of targetBoxes) {
+        if (part === 'water' && !vial.visible) continue;
         if (part === 'inspect' && selected) break;
         if (!localRay.intersectBox(box, hitPoint)) continue;
         hitPoint.applyMatrix4(root.matrixWorld);

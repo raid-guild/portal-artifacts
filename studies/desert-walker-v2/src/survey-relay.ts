@@ -68,6 +68,8 @@ export function createSurveyRelay(log: FieldLog, canvas: HTMLCanvasElement, cont
       // The transcript remains available when decoding is unsupported.
     }
   }
+  // Older approach saves predate the dispatch flag. The wreck log resolves the plume.
+  if (log.relayReceived === undefined && log.recovered) log.relayReceived = true;
   if (log.relayReceived) canvas.dataset.relay = 'received';
   return {
     beginWalk(time: number) { walkStartedAt = time; },

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt } from './terrain';
+import { heightAt, stainLimit, updateNearbyStains } from './terrain';
 import { flowerIds, sites } from './chapter';
 import type { FieldLog } from './discovery';
 import { growth } from './harvest';
@@ -238,7 +238,7 @@ export function createBlossoms() {
   mesh.visible = false;
   const sprigs = scatterSprigs();
   const beds = flowerIds.map((id, index) => {
-    const site = { ...sites[id], ...bedShapes[index] };
+    const site = { ...sites[id], ...bedShapes[index % bedShapes.length] };
     const bed = new THREE.Group();
     bed.name = 'Blood blossom bed ' + (index + 1);
     bed.position.set(site.x, 0, site.z);
@@ -307,9 +307,10 @@ export function createBlossoms() {
           bed.add(crop);
         }
       },
-      update(amount: number) {
+      update(amount: number, remnant: boolean) {
         for (const [variant, crop] of crops.entries()) {
-          crop.count = Math.round(sprigs[variant].length * (variant === 2 ? amount : amount ** 2));
+          const grown = Math.round(sprigs[variant].length * (variant === 2 ? amount : amount ** 2));
+          crop.count = Math.max(grown, remnant ? 1 : 0);
           crop.visible = crop.count > 0;
         }
       },
@@ -317,9 +318,14 @@ export function createBlossoms() {
   }
 
   const pigment = stainedSand(sprigs);
-  const regions = { value: beds.map(site => site.region) };
-  const axes = { value: new Float32Array(beds.flatMap(site => site.axes.elements)) };
-  const count = beds.length;
+  const stamps = beds.slice(0, stainLimit);
+  const regions = { value: stamps.map(stamp => stamp.region) };
+  const axes = { value: new Float32Array(stamps.flatMap(stamp => stamp.axes.elements)) };
+  const count = stamps.length;
+  const updateStains = updateNearbyStains(beds, bed => bed.site, (bed, index) => {
+    regions.value[index] = bed.region;
+    axes.value.set(bed.axes.elements, index * 4);
+  });
   function tintSand(floor: THREE.MeshBasicMaterial, saltWidth: number) {
     // Keep the stain on the floor itself so every dune LOD, footprint and cast
     // shadow uses the same surface. Expose its texture for the memory counter.
@@ -358,6 +364,7 @@ export function createBlossoms() {
   return {
     mesh, tintSand,
     update(x: number, z: number, log: FieldLog) {
+      updateStains(x, z);
       let nearest: Bed | undefined;
       let distance = visibleRangeSquared;
       for (const candidate of beds) {
@@ -375,7 +382,8 @@ export function createBlossoms() {
         nearest.bed.visible = true;
         active = nearest;
       }
-      detail!.update(growth(log, nearest.id));
+      const remnant = !!log.chapter?.harvests?.[nearest.id] && !log.samples?.includes('flower');
+      detail!.update(growth(log, nearest.id), remnant);
     },
   };
 }

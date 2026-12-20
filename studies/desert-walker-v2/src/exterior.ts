@@ -419,7 +419,7 @@ function addLeg(
   };
 }
 
-export function addExterior(model: THREE.Object3D, dunes = false) {
+export function addExterior(model: THREE.Object3D, dunes = false, movingObstacle?: Parameters<typeof createGait>[2]) {
   const detailMaterial = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.84,
@@ -439,7 +439,7 @@ export function addExterior(model: THREE.Object3D, dunes = false) {
   const legs = roots.map((root) => addLeg(root, detailMaterial, rodGeometry, rodMaterial));
   const frontPort = legs.find((leg) => leg.name === 'Leg_Front_Port');
   if (!frontPort || legs.length !== 4) throw new Error('Walker exterior needs four source leg assemblies.');
-  const gait = createGait(legs.map(({ name, ankle }) => ({ name, x: ankle.x, z: ankle.z })), dunes);
+  const gait = createGait(legs.map(({ name, ankle }) => ({ name, x: ankle.x, z: ankle.z })), dunes, movingObstacle);
   const hullPivot = new THREE.Vector3(0, 2.66, 0);
   const hullRotation = new THREE.Quaternion();
   const inverseHull = new THREE.Quaternion();

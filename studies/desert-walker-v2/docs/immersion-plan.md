@@ -2,7 +2,7 @@
 
 The pilot has a job. Update the survey chart, verify the water at Sirocco and decide what to tell the employer. Keep that direct journey open. Give curious pilots reasons to turn away from their bearing without explaining what every find means.
 
-**Start with immersion.** Playtest the current places before adding more. The locations and story beats below are proposals. The ending stays open.
+**Start with immersion.** Playtest the current places before adding more. The locations and story beats below are proposals. The milestone sequence begins at Sirocco.
 
 ## 8.0 · Read the desert from inside the Walker
 
@@ -79,40 +79,98 @@ Either specimen can come first. Record each observation once. Keep the jars inta
 
 **First culture cutscene.** On the first successful calibration, save the result and cut to the glass dish. Let the cabin fall quiet enough to hear the Walker through the bench. Hold on bare sand for a beat, then watch one green shoot open under the lamp. End on the shoot before returning control. Offer Skip and Esc. With reduced motion, show a still close-up of the sprout. Save the discovery before playback so skipping, reloading or repeating the experiment leaves the result on the bench without replaying the scene.
 
-**8.3.1 · Propagation.** Keep the jars for research. After the first shoot, the bench can run a separate Resonance circuit with one harvested load of each species. The first eligible landing spends the pair. Each batch plants 24 footfalls on bare sand. Repeat as supplies permit. Save the resulting patches independently of disappearing footprints. Preserve old trial patches without charging for them.
+**8.3.1 · Propagation.** Keep the jars for research. After the first shoot, the bench can run a separate Resonance circuit with one harvested load of each species. The first eligible landing spends the pair. Each pair plants 480 footfalls on clear sand. Propagation stays enabled through cruise, waits for missing loads, then resumes. The pilot can stop it at the bench or start it through Resonance. Save the resulting patches independently of disappearing footprints. Preserve old trial patches without charging for them.
 
 
 **Playtest gate.** Can someone connect the shoot to the greenhouse without explanatory dialogue? Do they turn around to look at the trail? If the effect overwhelms the desert or suggests a new farming task, keep the shoot in the jar. Test interrupted calibration, reload, both collection orders and a journey with no samples.
 
-## 8.4–8.5 · From wonder to unease
+## 8.4 · The missing perimeter
 
-Build one place at a time. These are candidate scenes, not six mandatory stops. Keep the familiar first flyby, a physical paper, an optional specimen and a photograph. An occasional recovered recording can replace a page on the rear monitor. Never require a new puzzle to understand a clue.
+The archive's erased line leads off the survey route. Each site stands on its own. A paper opens the next bearing, even if the pilot skips the survey or leaves the specimen. Keep the direct crossing to Sirocco open.
 
-| Phase | Sightline | What changes |
-| --- | --- | --- |
-| 8.4 · Greenhouse | Green spilling through broken roof glass | A production record shows how quickly bare sand became fertile. |
-| 8.4 · Test garden | A perfect circle of canopy between dunes | The planting matches the archive boundary. Fold this view into the greenhouse if it repeats the same discovery. |
-| 8.4 · Walker on automatic | Two fresh lines of prints cross the route | Its course card links the garden’s batch number to a second delivery address. |
-| 8.5 · Research annex | The same irrigation hardware feeding sealed rooms | An order redirects the work to a weapons trial. |
-| 8.5 · Containment lab | A split tank lit by an emergency lamp | A flyby lingers on altered skeletal remains. The trial worked. |
-| 8.5 · Breach | A ruptured return line leads back toward the basin | The shutdown log connects the failed isolation to Six and Sirocco. Combine with the lab if the walk adds little. |
+1. **Greenhouse and test garden.** A glint through broken glass. Dark ribs frame a perfect circle of green on bare sand. The first drone pass follows the roof to the canopy. A sealed cutting and a production record wait at the bench. The crew had gone eleven days without irrigation. Let the pilot share their delight before following the C6-41 delivery docket.
+2. **The empty Walker.** Two rows of fresh prints. Another survey machine travels between two unmarked points, stopping to scan for a signal. The relay is abandoned. Its route card still leads to the Watchtower, even if the machines never meet. Hold on an empty seat with the lever engaged. Journey time determines its position, including after reload. Leave a brass timing wheel and route card at the service bench permanently. The destination has changed from agricultural deliveries to Lab 7 via the watchtower. No boarding or chase.
+3. **Watchtower.** The lock is on the outside. The floodlights face in. Show what the guards could see through the broken gate. The duty sheet says "ASSETS TO REMAIN ON SITE." Let the player decide which side was supposed to be safe. Hold the next bearing until the lab is playable.
 
-**The first hidden greenhouse.** Scout from the archive along the old perimeter. A few dark ribs break the skyline before the green shows through roof glass. Use the scope to see the colour from a distance. On first approach, use the familiar skippable drone flyby. Start against the dry outside wall and follow a line of broken panes until the living patch fills the frame. Keep the opening in reach on foot. A bench holds the C6-41 greenhouse record and a small rooted specimen in a sealed dish. Let the player file the paper, collect the sealed sample and take a photograph with the existing interactions. Keep both finds available after skipping the flyby. Use a still view with reduced motion. The pilot can leave with only one find and continue straight to Sirocco.
+Reuse the drone, paper, photo and cabinet. The cutting and wheel fill the last two places. The tower has a paper only. Check a missed stop, an uncharted approach, 4×, storm deferral, survey skip, repeat, foot access, the last two jars, portable saves and older archive papers. Ask players what they think the tower was defending.
 
-**The empty Walker.** Keep its role simple. Its last delivery route is still running.
+## 8.5 · Lab 7 above ground
 
-Two lines of prints cross your route. Far off, a second Walker turns at the same marker on every circuit. The flyby holds on an empty pilot seat and an engaged course lever. Leave the reason it still walks unanswered.
+**Playable with 8.6.** [Start near the front entrance](chapter-playtest.md#8586--lab-7). The upper laboratory sits above the sand. Its rear stairs descend to the exposed hangar at grade. Evidence stays with the journey and the last transmission can be replayed under Signal. No new specimen slot or player modification is required.
 
-Prototype one loop and one predictable service stop. Reconstruct its position from journey time on reload. Start with tracks and a silhouette, then bring the moving machine into view. Keep a route card and a brass timing wheel at the stop so a late arrival can investigate safely. Give the player a bearing to the stop, and let the tracks do the rest. No boarding a moving machine.
+Build one substantial walkable place. Use concept 4 for the glass dome and pale nodules, 5 for the approach stairs, aerials and industrial skin, 2 for the tall cylinders and roof breach. Save the density of 1 and 3 for the far end of containment. The desert stays visible through the damage. Use silence and wind. Nothing pursues the pilot.
 
-**Release gate.** Arrive early, late, in a storm and at 4× from the opposite direction. Skip the flyby, reload mid-circuit and return after a lap. Check vehicle clearance and on-foot safety. A missed sighting must leave recoverable evidence. Check cabinet capacity before adding new specimens.
+- **Administration.** A faded photograph of six delighted researchers holding up their first shoot beside a spotless X19. Give it the same composition as the player's first culture. A name on the back recurs on a transfer. Keep the photo available for the existing journal camera.
+- **Agricultural wing.** The same bench, vats and plumbing as aboard. A tree has cracked the concrete around a bed of dry sand. A Tyrell transfer redirects C6-41 to a weapons program. Preserve the genuine success of the agricultural work.
+- **Containment.** Start with familiar Walker 17 remains. A goggled operator at a terminal, several staff at a locked door, an ordinary guard reaching for a shutdown switch. Further in, branches grow out of ribs, an arm disappears into the wall, black filaments thread through pale calcified webs. Let the player notice the difference. No explanatory warning placard or jump scare.
+- A collapsed floor opens a view into the hangar. Provide real stairs and a safe way back. Check interior sightlines, collisions, night readability and access without goggles. Keep the tower paper as the bearing source. Check cabinet capacity before adding any further samples.
 
-## 8.6 · The report
+## 8.6 · The last transmission and Project Graft
 
-The water is real and the technology works. Someone who took the direct route can honestly recommend another settlement. Someone who saw the lab has a reason to hesitate. Preserve the option to sit by the lake and watch the sunset. Decide the endings after testing what players infer and what they would choose to disclose.
+Play the damaged recording on a physical terminal. Offer a transcript, skip and replay aboard on the rear monitor. A scientist in the photograph, monochrome, dropping frames. Working dialogue follows.
+
+> Survey Control, call off recovery. It's too late for us. The agricultural cultures were stable. We had twelve successful generations. Twelve. They knew that.
+>
+> We were six months away from a forest.
+>
+> If they've sent somebody back for the research, you need to understand something. The machines weren't supposed to be part of the experiment.
+>
+> Oh, God. It's still—
+
+A mechanical groan overloads the microphone. One crunch, static, silence. Return to the same room. Leave the last seconds unseen. A shutdown record connects the outbreak to the return at Six at 04:13 and the impossible Sirocco intake reading at 04:17.
+
+Downstairs, follow a familiar X19 foot up a leg into branching bone and black filaments. The driver is fused to the chair. An engine-shaped organ has calcified inside the split hull. Roots enter the sand beneath the machine. The bench matches the player's. Keep it dead. Leave time to walk around it. Verify the reveal with muted sound and reduced motion, and allow a return after skipping or saving.
+
+## 8.7 · Sirocco and the return journey
+
+Treat the three endings as milestones on one journey. A pilot who makes a straight crossing earns a complete story. A pilot who keeps walking can discover both transformations on that same save. Let people find the evidence in any order. Let them delay retrieval and continue exploring.
+
+Keep the balloon a small round landmark across the basin. On arrival the drone can finally show what hangs beneath it. Follow the mooring down to the intake. The machinery is still, the gate sealed. At 04:13 Venn recorded an empty reservoir. Four minutes later water reached the upper mark. The player who went underground at Lab 7 will recognize that time. Leave room for someone arriving here first to make the connection later.
+
+- Preserve the first automatic stop, skippable flyby, camera shutter and Before Sirocco checkpoint. Provide a path from the hatch to the log and water sample without entering the lake.
+- After the survey, secure the hatch, release the stabilizers and press Walk. The Walker assists the pilot away from the water and hands steering back on dry ground. Return visits still stop at the shore. Keep the same journey, pictures, trail, notes and cabinet.
+- Verify direct and investigated approaches, closed or full storage, a legacy arrival, another visit and a reload during departure. Check the clearances at several shore angles.
+
+## 8.8 · What grew at the intake
+
+Filing the intake log is enough to prepare Tyrell’s report. No specimen, HUD, lab visit or research requirement belongs on the direct route. Orders on the rear monitor give the next practical step. The clipboard holds evidence and the culture log. Keep discoveries physical and reserve the actual transmission for 8.9.
+
+The research bench gives the water jar a purpose. Compare lake water with the shoot grown from the two specimens. Connect the result to the greenhouse notes and a demonstrated planting run powered by harvested material. Preserve the jars. Ordinary study, planting and even reading every paper are safe. Only reveal Graft after the player has seen evidence of it. Its eventual installation requires a working Gardener and a separate informed decision.
+
+Check the comparison from both directions, including players who took water before finding a blossom. A save must preserve completed work. Validate the evidence when loading and derive available next steps again. Never present an unbuilt ending as an available action.
+
+## 8.9 · Contract Fulfilled
+
+Send the signed survey at the rear monitor. The direct report can truthfully confirm water without explaining its origin. A better-informed surveyor will recognize what Tyrell is asking them to approve. Let the papers and the silence before the reply do the work.
+
+> Survey received. Settlement window approved. Prepare for retrieval.
+
+The balloon descends. Show the empty Walker by the lake from above, then the ascent from AdaCol2 and the first ships arriving. Roll the credits over captioned photos from the current journey, with scenic art for an empty album. Close on a stamped completion card with journey statistics and two choices. On Continue exploring, return to the shore just before boarding. Retain the completed contract stamp and acknowledge it on Orders with “Retrieval available on request.” Keep the original album and any discoveries. Never demand a second crossing.
+
+Build the reusable completion sequence with this first ending. Save before the commitment, persist the earned milestone once, and make skipping the film, skipping credits, leaving for the title and resuming safe. Preserve the active save when a backup cannot be written and warn before irreversible changes.
+
+## 9.0 · The Gardener
+
+“We agreed to grow a forest.” Let the pilot keep that promise. Complete the agricultural upgrade through the bench and Resonance. Fit brass tanks, seed plumbing and green shoots to the X19. The first broad wake grows into grasses, flowers and trees. A bird lands. Follow the Walker over a ridge and hold on the living corridor after it disappears. Complete the second stamp and continue in the upgraded machine.
+
+Reconstruct persistent growth from a compact trail and elapsed journey time. Render close growth in detail and distant forest in batches. Test revisits, long drives, save size and older hardware before increasing density.
+
+## 9.1 · Project Graft
+
+After the Gardener, bring the weapons transfer, the shutdown record and the fused X19 observation together. Use a separate bench action and an explicit warning before the final Resonance sequence. Offer a way out and a named pre-transformation save. No timer or accidental exposure should decide for the player.
+
+The rhythm becomes a heartbeat. A shoot splits the floor, black threads cross the wiring grate and the seat grows around the pilot. The new gait is a fast, heavy gallop. Match the Gardener’s closing shot. This time a purple cloud rolls over the tracks. Let the player continue in the fused machine and revisit the forest they made. Test reliable steering, safe stops, accessible controls and the interaction of the two trails.
+
+## 9.2 · The crossing remembered
+
+Extend the photo credits, completion card and title stamp introduced in 8.9 to the other two films. Give each a distinct score and illustrated card, a restrained burst of light or drifting particles, the ending name and a count such as “1 of 3 endings discovered”. Stamp earned endings on the title screen. Keep undiscovered names hidden. Show distance, discoveries, specimens and photographs from this journey.
+
+- Interleave real player photographs with the credit roll. Read the active journey’s local album in chronological order, preserving framing and captions. A single picture gets time to breathe. Use environmental views if the album is empty, inaccessible or missing after import. Never substitute another journey’s photographs.
+- Keep photos local. Decode only the next few images, release resources and handle failed loads. Test portrait and landscape shots, muted audio, reduced motion, keyboard, touch and skipping at every transition.
+- Offer **Continue exploring** and **Return to title**. Keep post-upgrade play and the pre-upgrade saves available. Carry the resulting machine and evidence into a future chapter when one exists.
 
 ## Review and handoff
 
 For each pass, ship a short approach save alongside a fresh crossing. Check touch, muted audio, reduced motion, old saves, offline HTML and hosted play. Compare draw calls, texture memory, frame times and bundle size against the previous build. Check a phone and an older laptop separately from automated browser runs.
 
-After the blind playtest, ask what the player thinks the settlement was doing and what they would tell the employer. Use those answers to plan the report and possible endings later.
+After the blind playtest, ask what the player thinks the settlement was doing and what they would tell the employer. Check whether the three milestones leave room to keep exploring.

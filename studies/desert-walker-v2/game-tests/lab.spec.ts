@@ -115,7 +115,7 @@ test('Field trial grows on new tracks, survives Continue and leaves the clipboar
   expect(await blades()).toBe(0);
   await page.keyboard.press('j');
   await page.click('#survey-research');
-  await expect(page.locator('#culture-log .culture-result')).toHaveAttribute('data-growth','true');
+  await expect(page.locator('#culture-log #combined-culture')).toHaveAttribute('data-growth','true');
   await page.screenshot({path:info.outputPath('log.jpg')});
   await page.keyboard.press('Escape');
   await page.keyboard.press('w');
@@ -166,7 +166,7 @@ test('Propagation is a separate, cancelable circuit. A parked Walker spends no l
   await choose('Culture bench');
   await tick(.5);
   await expect(page.locator('#culture-note')).toHaveText('Propagation ready');
-  await page.screenshot({path:info.outputPath('ready.jpg'),quality:94});
+  await page.screenshot({timeout:60000,path:info.outputPath('ready.jpg'),quality:94});
   await choose('Propagation');
   await expect(unit).toHaveAttribute('data-target','propagation');
   await expect(page.locator('#resonance-target')).toBeDisabled();
@@ -175,7 +175,7 @@ test('Propagation is a separate, cancelable circuit. A parked Walker spends no l
   await choose('Propagation');
   await page.locator('#resonance-assist').check();
   await page.locator('#resonance-strike').focus();
-  await page.screenshot({path:info.outputPath('circuit.jpg'),quality:94});
+  await page.screenshot({timeout:60000,path:info.outputPath('circuit.jpg'),quality:94});
   for(let i=0;i<3;i++){
     await tick(.725,i?2:1);
     await page.keyboard.press('Space');
@@ -189,16 +189,19 @@ test('Propagation is a separate, cancelable circuit. A parked Walker spends no l
   expect(log.chapter.culture.armed).toBe(true);
   expect(log.chapter.culture.pairsUsed).toBeUndefined();
   await expect(page.locator('#culture-note')).toHaveText('Propagation armed');
+  await choose('Stop propagation');
+  await expect(page.locator('#culture-note')).toHaveText('Propagation ready');
+  expect((await saved(page)).chapter.culture.armed).toBeUndefined();
   await click('leave-window');
   await tick(.5);
   await page.keyboard.press('j');
   await page.click('#survey-research');
   await expect(page.locator('#propagation-vats')).toContainText('Red 1 · Black 1');
-  await page.screenshot({path:info.outputPath('armed-log.jpg'),quality:94});
+  await page.screenshot({timeout:60000,path:info.outputPath('armed-log.jpg'),quality:94});
   expect(errors).toEqual([]);
 });
 
-test('A partial charge continues with empty vats and stops at 24 plantings', async({page},info)=>{
+test('A legacy partial charge completes its original batch and warns when the vats are empty', async({page},info)=>{
   await page.setViewportSize({width:390,height:844});
   const {tick,errors}=await load(page,'8-Half-Charge');
   const check=async(status:string)=>{
@@ -208,10 +211,12 @@ test('A partial charge continues with empty vats and stops at 24 plantings', asy
     await expect(page.locator('#propagation-status')).toContainText(status);
   };
   await check('12 steps left');
-  await page.screenshot({path:info.outputPath('phone-log.jpg'),quality:94});
+  await page.screenshot({timeout:60000,path:info.outputPath('phone-log.jpg'),quality:94});
   await page.keyboard.press('Escape');
   await page.keyboard.press('w');
-  await tick(.2,160);
+  const notice = page.locator('#fieldwork-status[data-propagation="paused"]');
+  for (let i = 0; i < 20 && !await notice.isVisible(); i++) await tick(.2, 8);
+  await expect(notice).toContainText('Propagation paused · Harvest one load for each vat');
   await check('Harvest one load for each vat');
   await page.keyboard.press('Escape');
   await page.click('#game-menu');

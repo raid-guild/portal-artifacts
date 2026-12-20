@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { armPropagation, canCalibrate, canPropagate, completeCulture, cultureTrailSteps, maxCultureContacts,
-  observe, plantContact, propagationStatus } from '../src/culture';
+  observe, plantContact, propagationPauseReason, propagationStatus, stopPropagation } from '../src/culture';
 import { copyFieldLog, MAX_FIELD_NOTES, MAX_WAYPOINT_NAME, MAX_WAYPOINT_NOTES, MAX_WAYPOINTS } from '../src/discovery';
 import { collectHarvest, harvestRemaining, vatTotals } from '../src/harvest';
 import { listSaves, MAX_SAVE_BYTES, MAX_SAVE_NAME, MAX_SAVES, parseSave, writeSave } from '../src/saves';
@@ -121,16 +121,25 @@ test('Propagation uses vats after the shoot and charges only one load each for a
   const restored = reimport(save);
   const restoredLog = restored.journey.fieldLog!;
   expect(restoredLog.chapter!.culture!.remaining).toBe(cultureTrailSteps - 1);
-  for (let i = 1; i < cultureTrailSteps; i++) expect(plantContact(restoredLog, track(i))).toBe(true);
-  expect(plantContact(restoredLog, track(24))).toBe(false);
-  expect(armPropagation(restoredLog)).toBe(false);
-  expect(collectHarvest(restoredLog, 'ridge')).toBe(true);
-  expect(collectHarvest(restoredLog, 'worm1')).toBe(true);
-  expect(armPropagation(restoredLog)).toBe(true);
-  expect(plantContact(restoredLog, track(24))).toBe(true);
-  expect(restoredLog.chapter!.culture!.pairsUsed).toBe(2);
-  expect(reimport(restored).journey.fieldLog!.chapter!.culture!.trail).toHaveLength(25);
-  expect(restoredLog.samples).toEqual(['glass', 'mineral', 'flower', 'worm']);
+  expect(stopPropagation(restoredLog)).toBe(true);
+  expect(propagationStatus(restoredLog)).toBe('Propagation off · 479 steps left');
+  const switchedOff = reimport(restored);
+  const offLog = switchedOff.journey.fieldLog!;
+  expect(plantContact(offLog, track(1))).toBe(false);
+  expect(armPropagation(offLog)).toBe(true);
+  for (let i = 1; i < cultureTrailSteps; i++) expect(plantContact(offLog, track(i))).toBe(true);
+  expect(plantContact(offLog, track(cultureTrailSteps))).toBe(false);
+  expect(propagationPauseReason(offLog)).toBe('Harvest one load for each vat');
+  const replenished = reimport(switchedOff);
+  const replenishedLog = replenished.journey.fieldLog!;
+  expect(collectHarvest(replenishedLog, 'ridge')).toBe(true);
+  expect(propagationPauseReason(replenishedLog)).toBe('Harvest a black load');
+  expect(collectHarvest(replenishedLog, 'worm1')).toBe(true);
+  expect(propagationPauseReason(replenishedLog)).toBe('');
+  expect(plantContact(replenishedLog, track(cultureTrailSteps))).toBe(true);
+  expect(replenishedLog.chapter!.culture!.pairsUsed).toBe(2);
+  expect(reimport(replenished).journey.fieldLog!.chapter!.culture!.trail).toHaveLength(cultureTrailSteps + 1);
+  expect(replenishedLog.samples).toEqual(['glass', 'mineral', 'flower', 'worm']);
 });
 
 test('legacy growth is preserved and does not power new contacts', () => {
@@ -155,34 +164,55 @@ test('Propagation rejects incomplete and inconsistent saved batches', () => {
   const culture = log.chapter!.culture!;
   culture.armed = true;
   expect(() => reimport(save)).toThrow();
+  delete culture.armed;
   collectHarvest(log, 'ridge');
   collectHarvest(log, 'hollow');
+  armPropagation(log);
   plantContact(log, track(0));
   culture.pairsUsed = 2;
   expect(() => reimport(save)).toThrow();
   culture.pairsUsed = 1;
-  culture.remaining = 22;
+  culture.remaining = cultureTrailSteps - 2;
   expect(() => reimport(save)).toThrow();
   culture.trail!.push(track(1, 10));
   expect(() => reimport(save)).toThrow();
   culture.trail![1].at = 15;
-  expect(reimport(save).journey.fieldLog!.chapter!.culture!.remaining).toBe(22);
-  culture.armed = true;
+  expect(reimport(save).journey.fieldLog!.chapter!.culture!.remaining).toBe(cultureTrailSteps - 2);
+  culture.discardedSteps = 24;
   expect(() => reimport(save)).toThrow();
 });
 
-test('Propagation stores a bounded persistent map without spending a load beyond its scope', () => {
+test('Propagation rolls the oldest trail section off the chart and continues spending pairs', () => {
   const save = matureSave();
   const log = save.journey.fieldLog!;
-  log.chapter!.harvests = { ridge: { at: 15, count: 21 }, hollow: { at: 15, count: 21 } };
+  log.chapter!.harvests = { ridge: { at: 15, count: 5 }, hollow: { at: 15, count: 5 } };
+  expect(armPropagation(log)).toBe(true);
   for (let step = 0; step < maxCultureContacts; step++) {
-    if (step % cultureTrailSteps === 0) expect(armPropagation(log)).toBe(true);
     expect(plantContact(log, track(step))).toBe(true);
   }
   expect(vatTotals(log)).toEqual({ flower: 1, worm: 1 });
-  expect(armPropagation(log)).toBe(false);
-  expect(plantContact(log, track(maxCultureContacts))).toBe(false);
-  expect(reimport(save).journey.fieldLog!.chapter!.culture!.trail).toHaveLength(maxCultureContacts);
+  expect(plantContact(log, track(maxCultureContacts))).toBe(true);
+  const culture = reimport(save).journey.fieldLog!.chapter!.culture!;
+  expect(culture.discardedSteps).toBe(24);
+  expect(culture.trail).toHaveLength(maxCultureContacts - 23);
+  expect(culture.trail?.[0]).toEqual(track(24));
+  expect(culture.trail?.at(-1)).toEqual(track(maxCultureContacts));
+  expect(culture.remaining).toBe(cultureTrailSteps - 1);
+});
+
+test('old paid charges keep their remaining steps and new pairs last longer', () => {
+  const save = parseSave(readFileSync('game-tests/fixtures/Walker-8-Half-Charge.json', 'utf8'));
+  const log = save.journey.fieldLog!;
+  const culture = log.chapter!.culture!;
+  expect(culture).toMatchObject({ ledger: 2, pairsUsed: 1, legacyPairsUsed: 1, remaining: 12, armed: true });
+  for (let step = 0; step < 12; step++) expect(plantContact(log, track(step + 500, 15))).toBe(true);
+  expect(propagationPauseReason(log)).toBe('Harvest one load for each vat');
+  expect(collectHarvest(log, 'flower5')).toBe(true);
+  expect(collectHarvest(log, 'worm1')).toBe(true);
+  expect(plantContact(log, track(512, 15))).toBe(true);
+  expect(reimport(save).journey.fieldLog!.chapter!.culture).toMatchObject({
+    pairsUsed: 2, legacyPairsUsed: 1, remaining: cultureTrailSteps - 1, armed: true,
+  });
 });
 
 function fullChartSave() {
@@ -193,9 +223,11 @@ function fullChartSave() {
   const loads = maxCultureContacts / cultureTrailSteps;
   const precise = -.0000012345678912345678;
   chapter.harvests = { ridge: { at: 15, count: loads }, hollow: { at: 15, count: loads } };
+  culture.ledger = 2;
   culture.pairsUsed = loads;
+  log.journeySeconds = 20000;
   culture.trail = Array.from({ length: maxCultureContacts }, (_, i) => ({
-    worldX: precise - i, worldZ: precise + i, yaw: precise, at: -precise,
+    worldX: -1000.001 - i, worldZ: -1000.001 - i, yaw: -3.1415, at: 19999.999,
   }));
   save.journey.route = Array.from({ length: 1200 }, (_, i) => ({ x: precise - i, z: precise + i }));
   save.journey.prints = Array.from({ length: 96 }, (_, i) => ({
@@ -243,6 +275,7 @@ test('twelve full journeys fit the browser quota and an exhausted quota leaves t
     }
     const original = listSaves();
     expect(original).toHaveLength(MAX_SAVES);
+    expect(original[0].journey.fieldLog?.chapter?.culture?.trail).toEqual(save.journey.fieldLog?.chapter?.culture?.trail);
     expect(usage()).toBeLessThan(quota);
     console.log('Full save collection UTF-16 bytes:', usage());
 

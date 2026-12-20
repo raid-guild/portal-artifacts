@@ -2,12 +2,13 @@ import { createGoggles } from './goggles';
 import { createSystemStatus } from './system-status';
 import { createAdvisory } from './advisory';
 import { createMaintenance } from './maintenance';
-import { tickCondition, devControls, type Fault } from './condition';
+import { tickCondition, devControls, fault, faultIds, type Fault } from './condition';
 import { createSpecimens, type SampleSite } from './specimens';
 import { createFieldwork } from './fieldwork';
 import { createCultureBench, type BenchPart } from './culture-bench';
-import { observe, canCalibrate, completeCulture, canPropagate, armPropagation, propagationStatus, type Culture } from './culture';
-import type { WellId } from './chapter';
+import { intakeComparisonAvailable, recordIntakeComparison } from './research';
+import { observe, canCalibrate, completeCulture, canPropagate, armPropagation, isPropagationEnabled,
+  propagationStatus, stopPropagation, type Culture } from './culture';
 import { createResonance } from './resonance';
 import * as THREE from 'three';
 import { clockPanel, dialTime, type Action, type Voyage } from './voyage';
@@ -20,7 +21,6 @@ type Base = Pick<Voyage, 'model'|'camera'|'scene'|'canvas'|'render'|'fieldLog'|'
 type FieldSystems = {
   monitorHit?(event: PointerEvent): Action | undefined;
   near(): SampleSite | undefined;
-  harvestTarget?(): WellId | undefined;
   tapFieldwork?(): void;
   charge(): void;
   toggleDrone(): void;
@@ -60,7 +60,11 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     sound:false, reduced:false, pose:{x:0,z:0,yaw:0} };
   const cab = makeCab(ctx);
   const specimens = __GAME__ && field ? createSpecimens(ctx, field.near, field.tapFieldwork) : undefined;
-  const resonance = __GAME__ && field ? createResonance(ctx, field.charge) : undefined;
+  const resonance = __GAME__ && field ? createResonance(ctx, field.charge, {
+    blocked: field.cultureBlocked,
+    persist: field.persistCulture,
+    mark: point => cab.markWaypoint?.(point) ?? false,
+  }) : undefined;
   const bench = __GAME__ && field ? createCultureBench(ctx.model) : undefined;
   const emptyCulture: Culture = {};
   const cultureState = () => ctx.fieldLog?.chapter?.culture ?? emptyCulture;
@@ -118,9 +122,10 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     const culture = cultureState();
     const log = ctx.fieldLog;
     const ready = !!ctx.fieldLog && canCalibrate(ctx.fieldLog);
+    const enabled = log && isPropagationEnabled(log);
     const missing = !culture.flower && !culture.worm ? 'both dishes' : culture.flower ? 'worm dish' : 'blossom dish';
     return {
-      label: culture.shoot && log ? canPropagate(log) ? 'Propagation' : propagationStatus(log)
+      label: culture.shoot && log ? enabled ? 'Stop propagation' : canPropagate(log) ? 'Propagation' : propagationStatus(log)
         : ready ? 'Calibrate culture' : 'Observe ' + missing + ' first',
       run() {
         if (!focusedAtBench() || field?.cultureBlocked() || !log || !field) return;
@@ -129,6 +134,13 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
           return;
         }
         if (cultureState().shoot) {
+          benchNote = '';
+          if (isPropagationEnabled(log)) {
+            stopPropagation(log);
+            warning = field.persistCulture() ? '' : saveWarning;
+            base.render();
+            return;
+          }
           if (!canPropagate(log)) return;
           field.tapFieldwork?.();
           resonance?.openBench('propagation', () => {
@@ -157,10 +169,30 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
 
   const labAction: Action = { label: 'Culture bench', run: focusBench };
 
+  function intakeAction(): Action {
+    const log = ctx.fieldLog!;
+    return {
+      label: log.chapter?.culture?.intakeCompared ? 'Review Sirocco comparison' : 'Compare Sirocco water',
+      run() {
+        if (!focusedAtBench() || !field || field.cultureBlocked()) return;
+        if (!intakeComparisonAvailable(log)) {
+          benchMessage(!log.chapter?.papers.includes('oasis') ? 'File the intake log first.' : 'Grow a shoot first.');
+        } else {
+          const recorded = recordIntakeComparison(log);
+          if (recorded) field.tapFieldwork?.();
+          warning = recorded && !field.persistCulture() ? saveWarning : '';
+          benchMessage('Water follows the roots. Filed.');
+        }
+        base.render();
+      },
+    };
+  }
+
   function cultureAction(part: BenchPart): Action | undefined {
     if (atBench()) return labAction;
     if (!focusedAtBench()) return;
     if (part === 'flower' || part === 'worm') return dishAction(part);
+    if (__GAME__ && part === 'water') return intakeAction();
     if (part === 'calibrate' || part === 'trial') return switchAction();
   }
 
@@ -169,14 +201,15 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     const log = ctx.fieldLog;
     const culture = cultureState();
     const note = focusedAtBench() && reveal === undefined
-      ? warning || (culture.shoot && log && ctx.drive !== 'parking' ? propagationStatus(log) : benchNote)
+      ? warning || (culture.shoot && log && ctx.drive !== 'parking'
+        ? (log.samples?.includes('water') && benchNote || propagationStatus(log)) : benchNote)
       : '';
     bench.setNote(note);
     if (hint && hint.value !== note) hint.value = note;
     const progress = observation ? (field.cultureTime() - observation.start) / 960 : undefined;
     if (progress !== undefined && progress >= 1) observation = undefined;
     bench.setState(culture, reveal,
-      observation && { kind: observation.kind, progress: Math.max(0, progress!) });
+      observation && { kind: observation.kind, progress: Math.max(0, progress!) }, log?.samples?.includes('water'));
     if (observation && ctx.drive === 'parked' && observationFrame === undefined && !document.hidden) {
       observationFrame = requestAnimationFrame(() => {
         observationFrame = undefined;
@@ -186,12 +219,16 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
   }
 
   const work = __GAME__ && field ? createFieldwork(ctx, {
-    harvestTarget: field.harvestTarget,
-    markWaypoint: point => cab.markWaypoint?.(point) ?? false,
+    blocked: field.cultureBlocked,
     openBunkResonance: () => resonance?.open('health', true),
     tap: field.tapFieldwork,
+    persist: field.persistCulture,
+    duck(volume) {
+      ctx.radioDuck = volume;
+      cab.refreshReceiver();
+    },
   }) : undefined;
-  const openRepairs = () => resonance?.open(undefined, canvas.dataset.camera !== 'cockpit');
+  const openRepairs = () => resonance?.open(faultIds.find(id => fault(ctx.fieldLog, id)), canvas.dataset.camera !== 'cockpit');
   const systems = __GAME__ && resonance ? createSystemStatus(ctx, () => resonance.available(true), target => resonance.open(target, true)) : undefined;
   const goggles = __GAME__ && field ? createGoggles(ctx, {
     toggleDrone: field.toggleDrone,
@@ -255,7 +292,10 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     if (__GAME__ && seated && base.pilotScope) actions.push(base.pilotScope());
     if (__GAME__ && seated && resonance) actions.push(...resonance.actions());
     if (__GAME__ && bench && atBench()) actions.unshift(labAction);
-    if (__GAME__ && bench && focusedAtBench()) actions.unshift(dishAction('flower'), dishAction('worm'), switchAction());
+    if (__GAME__ && bench && focusedAtBench()) {
+      actions.unshift(dishAction('flower'), dishAction('worm'), switchAction());
+      if (ctx.fieldLog?.samples?.includes('water')) actions.unshift(intakeAction());
+    }
     if (__GAME__ && !seated && specimens) actions.push(...specimens.actions());
     if (__GAME__ && goggles) actions.push(...goggles.actions());
     if (__GAME__ && work) actions.push(...work.actions());
@@ -414,7 +454,8 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
   document.addEventListener('visibilitychange',()=>{previous=performance.now()});
   function update(drive:Voyage['drive'],pose:Voyage['pose'],reduced:boolean) {
     const now=performance.now();
-    const dt=Math.max(0,(now-previous)/1000);
+    // Loading the scene can take seconds on a slow GPU. Start the saved clock at handover.
+    const dt=__GAME__ && canvas.dataset.ready !== "true" ? 0 : Math.max(0,(now-previous)/1000);
     previous=now;
     ctx.dt=dt;ctx.time+=dt;
     if (__GAME__ && ctx.fieldLog && !document.hidden) {
@@ -450,11 +491,16 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
       markWaypoint: cab.markWaypoint,
       recoverGoggles() { return goggles?.recover() ?? false; },
       stopResonance() { resonance?.stop(); },
+      openLabRecording() { work?.openLabRecording(); },
       repairAtMonitor(target: Fault) { resonance?.open(target, true); },
       refreshDrive() { refreshDriveControls?.(); },
       captureInstruments: cab.captureInstruments,
       restoreInstruments: cab.restoreInstruments,
       resetTimer() { previous = performance.now(); },
+      setRadioDuck(value: number) {
+        ctx.radioDuck = value;
+        cab.refreshReceiver();
+      },
       setVolume(value: number) {
         ctx.gameVolume = value;
         cab.refreshReceiver();
@@ -468,6 +514,7 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     bench?: ReturnType<typeof createCultureBench>;
     renderBench(reveal?: number): void;
     stopResonance(): void;
+    openLabRecording(): void;
     repairAtMonitor(target: Fault): void;
     showThrottle(): void;
     contextActions(): Action[];
@@ -477,6 +524,7 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     captureInstruments(): Pick<Journey, 'radio' | 'route'>;
     restoreInstruments(save: Journey): void;
     resetTimer(): void;
+    setRadioDuck(value: number): void;
     setVolume(value: number): void;
     setSound(value: boolean): void;
   };

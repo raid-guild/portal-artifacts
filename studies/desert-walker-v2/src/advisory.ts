@@ -7,6 +7,30 @@ const warning: Record<Fault,string> = {
   health: 'Exposure injury', goggles: 'Goggles need calibration',
 };
 
+const perimeterOrders: Record<string, readonly [string, string]> = {
+  warning: ['Survey perimeter exceeded.', 'Turn back toward charted ground.'],
+  turning: ['Automatic turnaround underway.', 'The Walker will turn, then park.'],
+  parked: ['Return course set.', 'Press Walk to leave the storm.'],
+  returning: ['Returning to charted ground.', 'Hold the return course.'],
+};
+
+export function perimeterAdvice({perimeter, returnBearing, drive}: DOMStringMap) {
+  if (!perimeter || !Object.hasOwn(perimeterOrders, perimeter)) return;
+  const [status, direction] = perimeterOrders[perimeter];
+  const held = perimeter === 'turning' && drive === 'parked';
+  const action = held ? 'Press Walk to finish the turn.' : direction;
+  const bearing = returnBearing === undefined ? '' : 'Return bearing ' + returnBearing.padStart(3, '0') + '°.';
+  return { status: held ? 'Automatic turnaround paused.' : status, action, bearing };
+}
+
+export function perimeterCaption(state: DOMStringMap) {
+  const advice = perimeterAdvice(state);
+  if (!advice) return '';
+  const {status, action, bearing} = advice;
+  // Keep the caption steady during the steering arc.
+  return ['Survey Control · ' + status, action, ...(state.perimeter === 'turning' ? [] : [bearing])].filter(Boolean).join(' ');
+}
+
 export function createAdvisory(ctx: Voyage, open: () => void) {
   const { canvas } = ctx;
   const edge = document.createElement('div');
@@ -48,10 +72,10 @@ export function createAdvisory(ctx: Voyage, open: () => void) {
     edge.hidden = hidden || (!injured && !danger);
     edge.classList.toggle('injured',injured);
     const alert = danger ? (onWorms === 'true' ? 'Toxic ground · Step clear' : 'Blowing sand · Return aboard')
-      : peak ? (outside ? 'Sandstorm · Return aboard' : canvas.dataset.stable === 'true'
+      : perimeterCaption(canvas.dataset) || (peak ? (outside ? 'Sandstorm · Return aboard' : canvas.dataset.stable === 'true'
         ? 'Sandstorm · Legs secured' : 'Sandstorm · Park and stabilize')
       : stormStage === 'warning' ? (canvas.dataset.stable === 'true' ? 'Storm approaching · Legs secured' : 'Storm approaching · Park and stabilize')
-      : Number(wear) >= 70 && !state.faults.includes('throttle') ? 'Drive hot · Ease throttle' : '';
+      : Number(wear) >= 70 && !state.faults.includes('throttle') ? 'Drive hot · Ease throttle' : '');
     const acknowledged = document.body.classList.contains('quiet') ? canvas.dataset.acknowledgedFaults ?? '' : '';
     let first: Fault | undefined;
     let faultCount = 0;

@@ -38,7 +38,7 @@ test('the airborne camera holds its aim through a full Walker stride', async ({ 
   await page.keyboard.press('Escape');
   await page.keyboard.press('j');
   await expect(page.getByRole('img', { name: /Survey map showing the route/ })).toBeVisible();
-  await expect(page.locator('.chart-details')).toContainText('Bearing');
+  await expect(page.locator('.chart-details')).toContainText('Heading');
   await page.screenshot({ path: info.outputPath('survey-chart.jpg'), quality: 94 });
   expect(errors).toEqual([]);
 });

@@ -1,5 +1,6 @@
 import type { FieldLog } from './discovery';
 import { createCultureTrail } from './culture-trail';
+import { isPropagationEnabled } from './culture';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tintWormSand } from './worms';
@@ -8,6 +9,8 @@ import { createOasis } from './oasis';
 import { createBlossoms } from './blossoms';
 import { oasisX, oasisZ } from './shore';
 import { makeAtmosphere } from './atmosphere';
+import { makeLabAtmosphere } from './lab-atmosphere';
+import { labHazeAt } from './lab-conditions';
 import horizonUrl from './horizon.png?url';
 
 type BasinPose = { x: number; z: number; yaw: number };
@@ -271,6 +274,7 @@ function duneSurface() {
   const tint = new THREE.Color();
   let centerX = NaN;
   let centerZ = NaN;
+  let revision = 0;
 
   function move(x: number, z: number) {
     const snap = step * 5;
@@ -279,6 +283,7 @@ function duneSurface() {
     if (nextX === centerX && nextZ === centerZ) return;
     centerX = nextX;
     centerZ = nextZ;
+    revision++;
     for (let row = 0; row < size; row++) {
       const wz = centerZ + axis[row];
       for (let col = 0; col < size; col++) {
@@ -301,7 +306,31 @@ function duneSurface() {
     geometry.computeBoundingSphere();
   }
 
-  return { geometry, move };
+  function lowerIndex(value: number) {
+    let left = 0, right = size - 1;
+    while (right - left > 1) {
+      const mid = (left + right) >>> 1;
+      if (axis[mid] <= value) left = mid;
+      else right = mid;
+    }
+    return left;
+  }
+
+  function sample(x: number, z: number) {
+    const localX = x - centerX, localZ = z - centerZ;
+    if (!revision || Math.max(Math.abs(localX), Math.abs(localZ)) >= axis[size - 1]) return heightAt(x, z);
+    const col = lowerIndex(localX), row = lowerIndex(localZ);
+    const u = (localX - axis[col]) / (axis[col + 1] - axis[col]);
+    const v = (localZ - axis[row]) / (axis[row + 1] - axis[row]);
+    const corner = row * size + col;
+    const south = positions.getY(corner + size);
+    const east = positions.getY(corner + 1);
+    // PlaneGeometry splits each cell along the south-to-east diagonal.
+    if (u + v <= 1) return positions.getY(corner) * (1 - u - v) + east * u + south * v;
+    return positions.getY(corner + size + 1) * (u + v - 1) + east * (1 - v) + south * (1 - u);
+  }
+
+  return { geometry, move, sample, revision: () => revision };
 }
 
 function treadTexture() {
@@ -456,10 +485,9 @@ export async function addEnvironment(scene: THREE.Scene, dunes = false, log?: Fi
   basin.name = 'Basin coordinates';
   let trail: ReturnType<typeof createCultureTrail> | undefined;
   let trailX = 0, trailZ = 0;
-  const cultureTrail = () => trail ??= createCultureTrail(basin, log!);
+  const cultureTrail = () => trail ??= createCultureTrail(basin, log!, terrain);
   const prints = dunes ? basinFootprints(__GAME__ && log ? contact => {
-    const culture = log.chapter?.culture;
-    if (culture?.armed || culture?.remaining) cultureTrail().stamp(contact);
+    if (isPropagationEnabled(log)) cultureTrail().stamp(contact);
   } : undefined) : undefined;
   const reducedTrail = __GAME__ ? matchMedia('(prefers-reduced-motion: reduce)') : undefined;
   const oasis = terrain ? await createOasis() : undefined;
@@ -482,12 +510,14 @@ export async function addEnvironment(scene: THREE.Scene, dunes = false, log?: Fi
   const updateAtmosphere = dunes ? makeAtmosphere({
     scene, panorama, floor: floor.material, sun, fill, bounce, shadow: shadow.material,
   }) : undefined;
-  if (__GAME__ && blossoms) {
-    blossoms.tintSand(floor.material, saltWidth);
-    tintWormSand(floor.material);
-  }
+  const updateLabAtmosphere = __GAME__ && dunes
+    ? makeLabAtmosphere({ scene, floor: floor.material, sun, fill, bounce, shadow: shadow.material })
+    : undefined;
+  if (__GAME__ && blossoms) blossoms.tintSand(floor.material, saltWidth);
+  const updateWormStains = __GAME__ && blossoms ? tintWormSand(floor.material) : undefined;
   let yaw = 0;
   let oasisClarity = 0;
+  let labHaze = 0;
 
   return {
     ...(__GAME__ ? {
@@ -500,6 +530,7 @@ export async function addEnvironment(scene: THREE.Scene, dunes = false, log?: Fi
     } : {}),
     setAtmosphere(hour: number, storm: number, headlights: number, seconds: number) {
       const night = updateAtmosphere?.(hour, storm, headlights, seconds, yaw, oasisClarity);
+      if (__GAME__ && night !== undefined) updateLabAtmosphere?.(labHaze, night);
       if (night !== undefined) oasis?.setLight(night, storm, seconds);
       if (__GAME__ && dunes && log?.chapter?.culture?.trail?.length) {
         cultureTrail().update(trailX, trailZ, reducedTrail?.matches, night, storm);
@@ -507,12 +538,17 @@ export async function addEnvironment(scene: THREE.Scene, dunes = false, log?: Fi
     },
     setPose(pose: BasinPose, origin: THREE.Vector3, contacts: readonly Landing[] = [], clock?: number) {
       const { x, z } = pose;
+      if (__GAME__) labHaze = labHazeAt(pose);
       yaw = pose.yaw;
       // The Walker and shadow volume stay near the camera. Convert fixed basin
       // landmarks to this moving frame, and let the floor sample the same basin.
       originOffset.set(origin.x, 0, origin.z);
       if (terrain) {
-        if (__GAME__) { trailX = x; trailZ = z; }
+        if (__GAME__) {
+          trailX = x;
+          trailZ = z;
+          updateWormStains?.(x, z);
+        }
         oasisClarity = 1 - THREE.MathUtils.smoothstep(Math.hypot(x - oasisX, z - oasisZ), 64, 145);
         oasis?.update(x, z);
         updateStakes(pose, __GAME__ ? clock : undefined);

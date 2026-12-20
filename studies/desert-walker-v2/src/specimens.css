@@ -342,3 +342,19 @@
   opacity: .88;
   border-radius: 46% 44% 18% 18%;
 }
+
+[data-sample='root'] .sample-material {
+  inset: 16% 16% 12%;
+  background: linear-gradient(#adc47c, #4c743c 68%, #d0a56c 69%, #725234);
+  clip-path: polygon(47% 69%, 47% 49%, 13% 30%, 0% 12%, 30% 18%, 48% 39%, 52% 17%, 78% 4%, 100% 0%, 88% 20%, 56% 39%, 56% 58%, 81% 47%, 94% 46%, 82% 59%, 54% 66%, 55% 74%, 74% 80%, 75% 100%, 25% 100%, 28% 79%);
+}
+
+[data-sample='wheel'] .sample-material {
+  inset: 23% 17% auto;
+  aspect-ratio: 1;
+  border: .25em solid #ac854e;
+  border-radius: 50%;
+  background: radial-gradient(circle, #cba872 0 17%, transparent 19%),
+    repeating-conic-gradient(transparent 0deg 25deg, #ac854e 26deg 34deg, transparent 35deg 60deg);
+  box-shadow: inset 0 0 0 .07em #443422, 0 0 0 .07em #443422;
+}

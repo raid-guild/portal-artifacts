@@ -1,4 +1,5 @@
 import { showEquipmentRecovery } from './equipment';
+import { perimeterCaption } from './advisory';
 import { repairLocations } from './system-status';
 import * as THREE from 'three';
 import { condition, type Fault } from './condition';
@@ -148,7 +149,9 @@ export function createGoggles(ctx: Voyage, access: { toggleDrone(): void; openRe
     if (repairs.hidden === hasShortcut) repairs.hidden = !hasShortcut;
     const warnings = canRepair ? [] : faults?.map(fault => repairLocations[fault].fault) ?? [];
     if (canvas.dataset.onWorms === 'true') warnings.unshift('Toxic ground · Step clear');
-    if (ctx.storm > 0) {
+    const perimeter = perimeterCaption(canvas.dataset);
+    if (perimeter) warnings.unshift(perimeter);
+    else if (ctx.storm > 0) {
       const shelter = aboard() ? (canvas.dataset.stable === 'true' ? 'Legs secured' : 'Park and stabilize') : 'Return aboard';
       warnings.unshift((ctx.storm >= .76 ? 'Sandstorm' : 'Rising wind') + ' · ' + shelter);
     }

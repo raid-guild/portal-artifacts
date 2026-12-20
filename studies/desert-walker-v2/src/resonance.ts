@@ -5,14 +5,17 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Action, Voyage } from './voyage';
+import { sites, type WellId } from './chapter';
+import type { PointToMark } from './clipboard';
+import { bedInReach, collectHarvest, harvestTarget, nearbyBed, ripe } from './harvest';
 import { condition, fault, repair, type Fault } from './condition';
-import { canCalibrate, canPropagate } from './culture';
+import { armPropagation, canCalibrate, canPropagate, isPropagationEnabled, propagationPauseReason, propagationStatus } from './culture';
 import { createResonanceArt, type ResonanceCue } from './resonance-art.js';
 import { createResonanceAudio } from './resonance-audio.js';
 
 const maximumCharge = 6;
 const initialPeriod = 1.45;
-type Task = 'cruise' | Fault;
+type Task = 'cruise' | 'harvest' | 'propagation' | Fault;
 type BenchCircuit = 'culture' | 'propagation';
 type Circuit = Task | BenchCircuit;
 const repairTargets = {
@@ -94,7 +97,11 @@ function mountSocket(ctx: Voyage) {
   return face;
 }
 
-export function createResonance(ctx: Voyage, earn: () => void) {
+export function createResonance(ctx: Voyage, earn: () => void, field: {
+  blocked(): boolean;
+  persist(): boolean;
+  mark(point: PointToMark): boolean;
+}) {
   const socket = mountSocket(ctx);
   const action: Action = { label: 'Resonance drive unit', run: () => open() };
   const dialog = document.querySelector<HTMLDialogElement>('#instrument')!;
@@ -112,20 +119,30 @@ export function createResonance(ctx: Voyage, earn: () => void) {
     const { camera, drive, wreckScene, periscope } = ctx.canvas.dataset;
     const covered = camera === 'cockpit' || remote && ['deck', 'monitor', 'service', 'bunk'].includes(camera ?? '') ||
       calibration && camera === 'culture';
-    return covered && drive !== 'parking' && wreckScene !== 'playing' &&
+    return covered && !field.blocked() && drive !== 'parking' && wreckScene !== 'playing' &&
       !['active', 'deploying', 'stowing'].includes(periscope ?? '');
   }
 
   function cruiseBlock() {
-    if (ctx.canvas.dataset.arrived === 'true') return 'Journey complete';
+    if (ctx.canvas.dataset.arrived === 'true') return 'Clear the Sirocco berth';
     if (fault(ctx.fieldLog!, 'throttle')) return 'Throttle fault';
     if (ctx.storm >= .76) return 'Sandstorm';
     return '';
   }
 
+  function reachableBed(id = nearbyBed(ctx.fieldLog, ctx.pose)) {
+    if (ctx.drive !== 'parked' || !available(true)) return;
+    return bedInReach(ctx.fieldLog, ctx.pose, id);
+  }
+
+  function canHarvest(id = reachableBed()) {
+    if (id) return harvestTarget(ctx.fieldLog, ctx.pose, id);
+  }
+
   function canUse(task: Circuit) {
     if (task === 'culture') return canCalibrate(ctx.fieldLog!);
     if (task === 'propagation') return canPropagate(ctx.fieldLog!);
+    if (task === 'harvest') return !!canHarvest();
     return task === 'cruise' ? !cruiseBlock() : fault(ctx.fieldLog!, task);
   }
 
@@ -166,7 +183,8 @@ export function createResonance(ctx: Voyage, earn: () => void) {
     const calibration = !!bench;
     if (session || !available(remote, calibration) || !ctx.fieldLog || bench && !canUse(bench.task)) return;
     const log = ctx.fieldLog;
-    let task: Circuit = bench?.task ?? (target !== undefined && canUse(target) ? target : systems.find(canUse) ?? 'cruise');
+    const defaultTask = (): Task => canHarvest() ? 'harvest' : systems.find(canUse) ?? 'cruise';
+    let task: Circuit = bench?.task ?? (target !== undefined && canUse(target) ? target : defaultTask());
     const root = document.createElement('section');
     root.id = 'resonance-unit';
     root.dataset.state = 'idle';
@@ -193,12 +211,16 @@ export function createResonance(ctx: Voyage, earn: () => void) {
           <select id="resonance-target"></select>
         </label>
         <p class="resonance-help">Strike when the sweep reaches the cyan mark.</p>
-        <button type="button" id="resonance-strike" aria-keyshortcuts="Space">Strike <kbd>Space</kbd></button>
+        <div class="resonance-actions">
+          <button type="button" id="resonance-strike" aria-keyshortcuts="Space">Strike <kbd>Space</kbd></button>
+          <button type="button" id="mark-harvest-well" hidden>Mark here</button>
+        </div>
       </div>`;
     const glass = root.querySelector('canvas')!;
     const selector = root.querySelector<HTMLSelectElement>('#resonance-target')!;
     const meterLabel = root.querySelector<HTMLLabelElement>('label[for="resonance-charge"]')!;
     const trigger = root.querySelector<HTMLButtonElement>('#resonance-strike')!;
+    const mark = root.querySelector<HTMLButtonElement>('#mark-harvest-well')!;
     const filter = root.querySelector<HTMLButtonElement>('#resonance-focus')!;
     const aid = root.querySelector<HTMLInputElement>('#resonance-assist')!;
     const meter = root.querySelector<HTMLMeterElement>('#resonance-charge')!;
@@ -221,6 +243,7 @@ export function createResonance(ctx: Voyage, earn: () => void) {
     let chain = 0;
     let decided = false;
     let state: 'idle' | 'charging' | 'charged' = 'idle';
+    let sweepBed: WellId | undefined;
     let completeAt = Infinity;
     let syncedSound: boolean | undefined;
     let syncedVolume: number | undefined;
@@ -231,10 +254,11 @@ export function createResonance(ctx: Voyage, earn: () => void) {
     function taskLabel() {
       root.dataset.target = task;
       meterLabel.textContent = task === 'culture' ? 'Calibration charge' : task === 'propagation' ? 'Propagation charge'
-        : task === 'cruise' ? 'Cruise charge' : 'Repair charge';
+        : task === 'cruise' ? 'Cruise charge' : task === 'harvest' ? 'Harvester charge' : 'Repair charge';
       trigger.disabled = !canUse(task);
       const block = cruiseBlock();
-      hint.textContent = trigger.disabled ? (block === 'Sandstorm' ? 'Wait for the storm to ease.'
+      hint.textContent = trigger.disabled && task === 'propagation' ? propagationStatus(log)
+        : trigger.disabled ? (block === 'Sandstorm' ? 'Wait for the storm to ease.'
         : block === 'Throttle fault' ? 'Repair the throttle to charge cruise.' : block)
         : 'Strike when the sweep reaches the cyan mark.';
     }
@@ -244,15 +268,34 @@ export function createResonance(ctx: Voyage, earn: () => void) {
       if (state === 'charged' || calibration) return;
       const goggles = condition(log).goggles;
       const block = cruiseBlock();
-      const signature = goggles + '/' + block + '/' + ctx.canvas.dataset.faults;
+      const bed = nearbyBed(log, ctx.pose);
+      const inReach = bed && reachableBed(bed);
+      const ready = inReach && canHarvest(inReach);
+      const harvestBlock = !log.chapter?.harvester ? 'Harvester not fitted'
+        : ctx.drive !== 'parked' ? 'Park by the well'
+        : !inReach ? 'Approach the well' : !ripe(log, inReach) ? 'Regrowing' : '';
+      const propagationReady = canPropagate(log);
+      const propagationBlock = propagationReady ? '' : isPropagationEnabled(log)
+        ? propagationPauseReason(log) || 'On' : propagationStatus(log);
+      const signature = [goggles, block, ctx.canvas.dataset.faults, bed, inReach, harvestBlock, propagationBlock].join('/');
       if (signature === lastOptions) return;
       lastOptions = signature;
       const faults = systems.filter(canUse);
       const previousTask = task;
-      if (!canUse(task)) task = faults[0] ?? 'cruise';
+      if (!canUse(task)) task = ready ? 'harvest' : faults[0] ?? 'cruise';
       const cruise = new Option(block ? 'Cruise charge · ' + block : 'Cruise charge', 'cruise');
       cruise.disabled = !!block;
       selector.replaceChildren(cruise);
+      if (bed) {
+        const crop = sites[bed].kind === 'flower' ? 'blossoms' : 'worms';
+        const option = new Option('Harvest ' + crop + (harvestBlock ? ' · ' + harvestBlock : ''), 'harvest');
+        option.disabled = !ready;
+        selector.append(option);
+      }
+      const propagation = new Option(propagationBlock ? 'Propagation · ' + propagationBlock : 'Propagation', 'propagation');
+      propagation.disabled = !propagationReady;
+      selector.append(propagation);
+      mark.hidden = !inReach;
       for (const system of systems) {
         const broken = faults.includes(system);
         const status = broken ? ' · Repair' : system === 'goggles' && goggles === 'missing' ? ' · Missing' : ' · Ready';
@@ -261,7 +304,8 @@ export function createResonance(ctx: Voyage, earn: () => void) {
         selector.append(option);
       }
       selector.value = task;
-      if (task !== previousTask || (state === 'charging') !== canUse(task)) resetSweep();
+      if (task !== previousTask || task === 'harvest' && ready !== sweepBed ||
+          (state === 'charging') !== canUse(task)) resetSweep();
       else taskLabel();
     }
 
@@ -305,9 +349,11 @@ export function createResonance(ctx: Voyage, earn: () => void) {
         completeAt = time + (ctx.reduced ? .4 : .85);
         verdict.dataset.kind = 'discharge';
         verdict.textContent = task === 'culture' ? 'Culture calibrated' : task === 'propagation' ? 'Propagation calibrated'
-          : task === 'cruise' ? (canUse(task) ? '4× cruise charged' : 'Cruise unavailable') : repairTargets[task].success;
+          : task === 'cruise' ? (canUse(task) ? '4× cruise charged' : 'Cruise unavailable')
+            : task === 'harvest' ? 'Harvester charged' : repairTargets[task].success;
         trigger.disabled = true;
         selector.disabled = true;
+        mark.disabled = true;
         hint.hidden = true;
         cue('discharge');
       } else {
@@ -362,15 +408,34 @@ export function createResonance(ctx: Voyage, earn: () => void) {
       }
       const dt = advance(now);
       if (time >= completeAt) {
-        if (task === 'culture' || task === 'propagation') {
+        if (bench) {
           const ready = canUse(task);
           stop();
-          if (ready) bench?.onSuccess();
+          if (ready) bench.onSuccess();
           return;
         }
-        if (canUse(task)) {
+        if (task === 'propagation') {
+          const armed = log === ctx.fieldLog && available(remote) && armPropagation(log);
+          stop();
+          if (armed) {
+            const saveHint = field.persist() ? '' : ' Save unavailable. Export from Menu.';
+            report('Propagation on. Planting begins on clear sand.' + saveHint);
+          } else report(propagationStatus(log));
+          return;
+        }
+        if (task === 'harvest') {
+          const id = sweepBed;
+          if (id && log === ctx.fieldLog && available(remote) && canHarvest() === id && collectHarvest(log, id)) {
+            const kind = sites[id].kind;
+            const vat = kind === 'flower' ? 'red' : 'black';
+            const specimenHint = kind && !log.samples?.includes(kind)
+              ? ' Walk to the stain and choose Inspect specimen to fill a jar.' : '';
+            const saveHint = field.persist() ? '' : ' Save unavailable. Export from Menu.';
+            report('Load transferred to the ' + vat + ' vat.' + specimenHint + saveHint);
+          } else report('Harvest unavailable');
+        } else if (canUse(task)) {
           if (task === 'cruise') earn();
-          else {
+          else if (task !== 'culture') {
             repair(log, task);
             report(repairTargets[task].success);
           }
@@ -385,6 +450,7 @@ export function createResonance(ctx: Voyage, earn: () => void) {
     }
 
     function resetSweep() {
+      sweepBed = task === 'harvest' ? canHarvest() : undefined;
       state = canUse(task) ? 'charging' : 'idle';
       lastTime = performance.now();
       time = cycleStart = cycle = charge = chain = 0;
@@ -418,6 +484,12 @@ export function createResonance(ctx: Voyage, earn: () => void) {
       if (!trigger.disabled) trigger.focus({ preventScroll: true });
     };
     trigger.onclick = strike;
+    mark.onclick = () => {
+      const id = reachableBed();
+      if (!id) return;
+      const { x, z, name } = sites[id];
+      if (!field.mark({ x, z, name, wellId: id })) verdict.textContent = 'The clipboard has no space for another pin.';
+    };
     glass.addEventListener('pointerdown', event => {
       if (event.isPrimary && event.button === 0 && state === 'charging') {
         event.preventDefault();

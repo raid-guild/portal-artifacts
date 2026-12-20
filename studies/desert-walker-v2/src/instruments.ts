@@ -3,7 +3,8 @@ import type { Journey } from './saves';
 import { clockMount, oilGauge, radioKnobs, radioKnobX, radioKnobY, radioMount } from './cockpit';
 import { cabRandom } from './cab-textures';
 import { createClipboard, markWreck, type PointToMark } from './clipboard';
-import { availableSites, bearingTo, contactKnown, targetFor, trackedPin } from './discovery';
+import { drawChartLabels, waypointReading, type ChartLabel } from './chart-labels';
+import { availableSites, bearingTo, contactKnown, contactName, targetFor, trackedPin } from './discovery';
 import { sites } from './chapter';
 import { approachGap, oasisX, oasisZ, shorePoint } from './shore';
 import { createSpotSchedule } from './radio-spots';
@@ -549,7 +550,7 @@ function createChart(ctx: Voyage) {
   sheet.width = 512;
   sheet.height = 256;
   sheet.setAttribute('role', 'img');
-  sheet.setAttribute('aria-label', 'Survey map showing the route, current bearing and Sirocco Oasis');
+  sheet.setAttribute('aria-label', 'Survey map showing the route, heading and tracked waypoint');
   const ink = sheet.getContext('2d')!;
   const paper = document.createElement('canvas');
   paper.width = sheet.width;
@@ -577,6 +578,8 @@ function createChart(ctx: Voyage) {
   const chart = element('div', 'chart-paper');
   chart.append(sheet, metrics);
   const clipboard = __GAME__ && ctx.fieldLog ? createClipboard(ctx, chart, () => draw(ctx.pose)) : null;
+  // Reuse the chart coordinates for both the trail and label clearance.
+  const projected: { x: number; y: number }[] = [];
   let drawnContact = 0;
   let drawnWaypoint = 'contact';
 
@@ -672,21 +675,34 @@ function createChart(ctx: Voyage) {
     ink.lineJoin = 'round';
     ink.beginPath();
     ink.moveTo(projectX(0), projectY(0));
-    for (const p of points) ink.lineTo(projectX(p.x), projectY(p.z));
-    ink.lineTo(pathX, pathY);
+    if (__GAME__) {
+      projected.length = points.length + 2;
+      for (let i = 0; i < projected.length; i++) {
+        const p = i === 0 ? undefined : points[i - 1] ?? pose;
+        const pixel = projected[i] ??= { x: 0, y: 0 };
+        pixel.x = projectX(p?.x ?? 0);
+        pixel.y = projectY(p?.z ?? 0);
+        ink.lineTo(pixel.x, pixel.y);
+      }
+    } else {
+      for (const p of points) ink.lineTo(projectX(p.x), projectY(p.z));
+      ink.lineTo(pathX, pathY);
+    }
     ink.stroke();
     ink.fillStyle = '#554631';
     ink.beginPath();
     ink.arc(projectX(0), projectY(0), 3, 0, turn);
     ink.fill();
-    ink.fillStyle = '#3d4434';
-    ink.font = 'bold 11px Georgia';
-    ink.textAlign = 'right';
-    ink.fillText('Sirocco Oasis', destX + 4, destY - 32 * scale);
-    ink.textAlign = 'left';
-    ink.fillStyle = '#5d4d34';
-    ink.font = '9px monospace';
-    ink.fillText('DEPARTURE', projectX(0) - 6, projectY(0) + 17);
+    if (!__GAME__) {
+      ink.fillStyle = '#3d4434';
+      ink.font = 'bold 11px Georgia';
+      ink.textAlign = 'right';
+      ink.fillText('Sirocco Oasis', destX + 4, destY - 32 * scale);
+      ink.textAlign = 'left';
+      ink.fillStyle = '#5d4d34';
+      ink.font = '9px monospace';
+      ink.fillText('DEPARTURE', projectX(0) - 6, projectY(0) + 17);
+    }
     if (__GAME__ && pins.length) {
       const selected = trackedPin(ctx.fieldLog);
       ink.save();
@@ -713,26 +729,39 @@ function createChart(ctx: Voyage) {
       ink.restore();
     }
     if (__GAME__ && ctx.fieldLog) {
-      const { seen, recovered } = ctx.fieldLog;
-      if (contactKnown(ctx.fieldLog)) markWreck(ink, projectX, projectY, seen, recovered);
-      ink.save();
-      ink.font = 'bold 9px monospace';
+      const { seen, recovered, waypoint = 'contact' } = ctx.fieldLog;
+      const labels: ChartLabel[] = [
+        { x: projectX(0), y: projectY(0), text: 'DEPARTURE', color: '#5d4d34', radiusX: 3, radiusY: 3 },
+        { x: destX, y: destY, text: 'Sirocco Oasis', color: '#3d4434', font: 'bold 11px Georgia',
+          radiusX: 30 * scale, radiusY: 30 * scale, selected: waypoint === 'oasis' },
+      ];
+      if (contactKnown(ctx.fieldLog)) {
+        const marker = markWreck(ink, projectX, projectY, seen, recovered);
+        const radius = seen ? 7 : 11;
+        labels.push({ ...marker, text: contactName(seen), color: '#82432c', font: 'bold 10px Georgia',
+          radiusX: radius, radiusY: radius, selected: waypoint === 'contact' });
+      }
       for (const id of visibleSites) {
         if (id === 'oasis') continue;
         const site = sites[id];
         const x = projectX(site.x);
         const y = projectY(site.z);
-        ink.fillStyle = site.kind === 'flower' ? '#962e29' : '#3e3b30';
+        const color = site.kind === 'flower' ? '#962e29' : '#3e3b30';
+        const selected = waypoint === id;
+        const radius = selected ? 4 : 3;
+        ink.fillStyle = color;
         ink.beginPath();
-        ink.arc(x, y, ctx.fieldLog.waypoint === id ? 4 : 3, 0, Math.PI * 2);
+        ink.arc(x, y, radius, 0, Math.PI * 2);
         ink.fill();
-        ink.textAlign = x > 400 ? 'right' : 'left';
-        const nearPilot = Math.abs(x - pathX) < 18 && Math.abs(y - pathY) < 16;
-        ink.fillText(site.name.toUpperCase(), x + (x > 400 ? -6 : 6), nearPilot ? pathY - 13 : y - 5);
+        labels.push({ x, y, text: site.name.toUpperCase(), color, radiusX: radius, radiusY: radius, selected });
       }
-      ink.restore();
+      const project = (point: Point) => ({ x: projectX(point.x), y: projectY(point.z) });
+      const pilot = { x: pathX, y: pathY };
+      ink.font = '9px monospace';
+      drawChartLabels(ink, labels, pilot, pins.map(project),
+        projected, currentTarget && project(currentTarget));
       drawnContact = chartRevision();
-      drawnWaypoint = ctx.fieldLog.waypoint ?? 'contact';
+      drawnWaypoint = waypoint;
       if (chart.isConnected) clipboard?.refresh();
     }
     // Draw the pilot last so a site or a handwritten pin cannot cover the heading.
@@ -767,8 +796,18 @@ function createChart(ctx: Voyage) {
     ink.fillText('50 m', 34 + scaleBar, 228);
     ink.textAlign = 'right';
     ink.fillText('000° →', 480, 229);
-    const distance = Math.round(1.5 * Math.max(0, approachGap(pose.x, pose.z)));
-    metrics.textContent = `Bearing ${headingDigits(headingDegrees(pose.yaw))}°   ·   Sirocco ${distance} m`;
+    const heading = headingDigits(headingDegrees(pose.yaw));
+    if (__GAME__) {
+      const state = ctx.fieldLog;
+      const approximate = !state?.seen && (state?.waypoint ?? 'contact') === 'contact';
+      const target = currentTarget
+        ? currentTarget.name + ' · ' + waypointReading(pose, currentTarget, approximate, !!trackedPin(state))
+        : 'Tracking off';
+      metrics.textContent = `Heading ${heading}° · ${target}`;
+    } else {
+      const distance = Math.round(1.5 * Math.max(0, approachGap(pose.x, pose.z)));
+      metrics.textContent = `Bearing ${heading}°   ·   Sirocco ${distance} m`;
+    }
     texture.needsUpdate = true;
     dirty = false;
   }
@@ -812,7 +851,8 @@ function createChart(ctx: Voyage) {
       }
       const chartChanged = __GAME__ && (drawnContact !== chartRevision() || drawnWaypoint !== (ctx.fieldLog?.waypoint ?? 'contact'));
       const needsUpdate = dirty || chartChanged || Math.abs(pose.yaw - lastBearing) > .07
-        || chart.isConnected && Math.hypot(pose.x - drawnPose.x, pose.z - drawnPose.z) > .05;
+        || chart.isConnected && (Math.hypot(pose.x - drawnPose.x, pose.z - drawnPose.z) > .05
+          || (__GAME__ && headingDegrees(pose.yaw) !== headingDegrees(lastBearing)));
       if (needsUpdate && now - lastDraw > .22) {
         lastDraw = now;
         lastBearing = pose.yaw;
@@ -1101,7 +1141,7 @@ export function makeCab(ctx: Voyage) {
     const selected = bank[station - 1];
     const stationId = liveMode ? liveIds[station - 1] : station;
     const interference = __GAME__ && ctx.sound && level && !document.hidden ? radioStormInterference(ctx.storm, ctx.time) : 0;
-    const mixLevel = __GAME__ ? ctx.sceneRadioLevel ?? 1 : 1;
+    const mixLevel = __GAME__ ? (ctx.sceneRadioLevel ?? 1) * (ctx.radioDuck ?? 1) : 1;
     const state = `${frequency}|${level}|${ctx.sound}|${document.hidden}|${stationId}` + (__GAME__ ? '|' + interference + '|' + mixLevel : '');
     if (radioState === state && !gesture) return;
     radioState = state;

@@ -5,6 +5,9 @@ import type { FieldLog } from './discovery';
 import type { createBlossoms } from './blossoms';
 import { growth } from './harvest';
 import { heightAt } from './terrain';
+import { buildPerimeterSite, type PerimeterId } from './perimeter-art';
+import { buildLab } from './lab-art';
+import { createAutomaticWalker } from './automatic-walker';
 import { createWormBed } from './worms';
 
 type Point = { x: number; z: number };
@@ -123,9 +126,13 @@ function place(parent: THREE.Object3D, name: string, shape: THREE.BufferGeometry
 function plate(parent: THREE.Object3D, name: string, lines: [string, string], x: number, y: number, z: number,
   w: number, h = w * .4, yaw = 0) {
   const card = document.createElement('canvas');
-  card.width = 160;
-  card.height = 64;
+  // Small perimeter placards occupy a fraction of the original archive sign.
+  const scale = parent.name === 'Sirocco intake station' ? .5
+    : w < 2 && parent.name === 'Perimeter site detail' ? .75 : 1;
+  card.width = 160 * scale;
+  card.height = 64 * scale;
   const paint = card.getContext('2d')!;
+  paint.scale(scale, scale);
   paint.fillStyle = '#9d8961';
   paint.fillRect(0, 0, 160, 64);
   paint.fillStyle = '#393126';
@@ -484,6 +491,54 @@ function sampler(parent: THREE.Object3D, id: 'hollow' | 'ridge') {
   clipboard(parent, id, x - .016, y + 1.118, z + .032);
 }
 
+function intakeDial(parent: THREE.Object3D, label: string, reading: string, x: number, y: number, z: number, fraction: number) {
+  const face = document.createElement('canvas');
+  face.width = face.height = 96;
+  const ink = face.getContext('2d')!;
+  ink.scale(.75, .75);
+  const angle = (point: number) => Math.PI * (.77 + 1.46 * point);
+  ink.fillStyle = '#b19d70';
+  ink.fillRect(0, 0, 128, 128);
+  ink.beginPath();
+  ink.arc(64, 64, 59, 0, Math.PI * 2);
+  ink.fillStyle = '#ded0a2';
+  ink.fill();
+  ink.lineWidth = 3;
+  ink.strokeStyle = '#695740';
+  ink.stroke();
+  for (let i = 0; i <= 20; i++) {
+    const at = angle(i / 20);
+    const radius = i % 5 ? 47 : 42;
+    ink.beginPath();
+    ink.moveTo(64 + Math.cos(at) * radius, 61 + Math.sin(at) * radius);
+    ink.lineTo(64 + Math.cos(at) * 52, 61 + Math.sin(at) * 52);
+    ink.lineWidth = i % 5 ? 1.2 : 2.6;
+    ink.stroke();
+  }
+  ink.textAlign = 'center';
+  ink.fillStyle = '#473b2d';
+  ink.font = 'bold 16px monospace';
+  ink.fillText(label, 64, 85);
+  ink.fillText(reading, 64, 105);
+  ink.beginPath();
+  ink.moveTo(64, 61);
+  ink.lineTo(64 + 42 * Math.cos(angle(fraction)), 61 + 42 * Math.sin(angle(fraction)));
+  ink.lineWidth = 3.5;
+  ink.strokeStyle = '#923e30';
+  ink.stroke();
+  ink.beginPath();
+  ink.arc(64, 61, 6, 0, Math.PI * 2);
+  ink.fillStyle = '#433c33';
+  ink.fill();
+  const map = new THREE.CanvasTexture(face);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const dial = new THREE.Mesh(new THREE.CircleGeometry(.187, 24),
+    new THREE.MeshStandardMaterial({ map, roughness: .77, emissive: '#81734e', emissiveIntensity: .26 }));
+  dial.name = label + ' · ' + reading;
+  dial.position.set(x, y, z);
+  parent.add(dial);
+}
+
 function addIntake(oasis: THREE.Object3D) {
   const coast = oasis.getObjectByName('Sirocco shore')!;
   const intake = new THREE.Group();
@@ -493,17 +548,105 @@ function addIntake(oasis: THREE.Object3D) {
   const x = 27;
   const z = -5;
   const y = atGround(origin, x, z);
-  const dock = batch(intake, 'Intake pump and worn siding');
+  const dock = batch(intake, 'Intake pump, sealed return, and worn siding');
+  const darkPaint = '#302e2b';
+  const mineral = '#a2a092';
   for (let i = 0; i < 9; i++) {
-    dock.box(x + .11 - i * .49, y + .07, z, .47, .11, 1.17, i % 3 === 0 ? bronze : steel);
+    const plank = x + .11 - i * .49;
+    dock.box(plank, y + .045, z, .465, .07, 1.17, i % 3 === 0 ? bronze : steel);
+    for (const side of [-1, 1]) {
+      dock.box(plank, y + .083, z + .47 * side, .044, .011, .044, iron);
+      dock.box(plank - .15, y + .082, z + .29 * side, .15, .007, .042, oxide);
+    }
   }
-  dock.box(x - .6, y + .42, z - .88, 1.10, .85, .80, jade);
-  dock.box(x - .6, y + .86, z - .88, 1.20, .115, .91, iron);
-  dock.tube(xyz(x - .88, y + .49, z - .93), xyz(x - 2.6, y + .20, z - .93), .16, steel);
-  dock.tube(xyz(x - 2.6, y + .20, z - .93), xyz(x - 3.3, y - .04, z - .87), .16, steel);
-  for (const dx of [0, -.37, -.74]) dock.box(x + dx, y + .53, z - .46, .13, .055, .062, bronze);
+  const housing = x - .87;
+  const pipes = z - 1.53;
+  dock.box(housing, y + .088, pipes, 2.37, .18, 1.23, mineral);
+  dock.box(housing, y + .27, pipes, 1.99, .29, .94, iron);
+  for (const dx of [-.64, .64]) {
+    dock.box(housing + dx, y + .67, pipes, .88, .78, .90, jade);
+    dock.box(housing + dx, y + 1.04, pipes, .91, .083, .94, iron);
+    dock.box(housing + dx, y + .755, pipes + .458, .744, .46, .028, steel);
+    for (let i = 0; i < 6; i++) {
+      dock.box(housing + dx - .28 + i * .11, y + .47, pipes + .46, .055, .12, .018, darkPaint);
+    }
+    for (const dz of [-.385, .38]) {
+      dock.tube(xyz(housing + dx, y + 1.05, pipes + dz), xyz(housing + dx, y + 1.108, pipes + dz), .052, bronze, .038, 6);
+    }
+  }
+  dock.tube(xyz(housing - .64, y + 1.03, pipes + .29), xyz(housing - .64, y + 1.38, pipes + .29), .055, bronze);
+  dock.tube(xyz(housing + .10, y + 1.03, pipes + .29), xyz(housing + .10, y + 1.38, pipes + .29), .055, bronze);
+  dock.box(housing - .27, y + 1.38, pipes + .28, 1.12, .48, .15, iron);
+  for (const dx of [-.56, .02]) {
+    dock.tube(xyz(housing + dx, y + 1.395, pipes + .32), xyz(housing + dx, y + 1.395, pipes + .409), .221, bronze, .208, 24);
+    dock.tube(xyz(housing + dx, y + 1.395, pipes + .42), xyz(housing + dx, y + 1.395, pipes + .438), .199, iron, .200, 24);
+  }
+
+  const discharge = [
+    [x - 1.62, y + .57, pipes], [x - 2.29, y + .57, pipes], [x - 2.65, y + .41, pipes + .12],
+    [x - 3.13, y + .24, pipes + .51], [x - 4.69, y + .19, pipes + .78], [x - 5.45, y + .06, pipes + .78],
+  ] as const;
+  const returnLine = [
+    [x - 1.76, y + .36, pipes - .35], [x - 2.50, y + .36, pipes - .35], [x - 2.78, y + .32, pipes - .55],
+    [x - 3.06, y + .21, pipes - .72], [x - 4.49, y + .21, pipes - .72], [x - 4.66, y + .02, pipes - .72],
+  ] as const;
+  for (const [path, radius, paint] of [[discharge, .174, steel], [returnLine, .106, oxide]] as const) {
+    const points = path.map(point => new THREE.Vector3(...point));
+    const route = new THREE.CatmullRomCurve3(points, false, 'centripetal');
+    dock.shape(new THREE.TubeGeometry(route, 30, radius, 11, false), paint);
+    for (const at of [.17, .54, .78, .95]) {
+      const center = route.getPointAt(at);
+      const tangent = route.getTangentAt(at).multiplyScalar(.028);
+      dock.tube(center.clone().sub(tangent), center.clone().add(tangent), radius + .040, iron);
+    }
+  }
+  const sealedX = x - 2.45;
+  const sealedZ = pipes - .36;
+  dock.tube(xyz(sealedX - .14, y + .37, sealedZ), xyz(sealedX + .14, y + .37, sealedZ), .238, iron);
+  dock.tube(xyz(sealedX - .09, y + .37, sealedZ), xyz(sealedX + .09, y + .37, sealedZ), .246, oxide);
+  for (let index = 0; index < 8; index++) {
+    const angle = index * Math.PI / 4;
+    const boltY = y + .37 + Math.cos(angle) * .202;
+    const boltZ = sealedZ + Math.sin(angle) * .202;
+    dock.tube(xyz(sealedX - .165, boltY, boltZ), xyz(sealedX + .165, boltY, boltZ), .025, bronze, .024, 6);
+  }
+  dock.tube(xyz(sealedX, y + .49, sealedZ), xyz(sealedX, y + .78, sealedZ), .037, steel);
+  dock.shape(new THREE.TorusGeometry(.175, .023, 6, 15).rotateX(Math.PI / 2).translate(sealedX, y + .78, sealedZ), oxide);
+  dock.box(sealedX + .101, y + .64, sealedZ + .083, .159, .096, .047, enamel, -.11);
+  dock.tube(xyz(sealedX + .035, y + .68, sealedZ + .088), xyz(sealedX - .038, y + .543, sealedZ + .14), .009, iron);
+  dock.box(x - 3.81, y + .04, pipes - .68, .52, .091, .35, mineral);
+  dock.box(x - 3.69, y + .058, pipes + .57, .41, .117, .40, mineral);
+
+  // Lamp, level rod and sample table all sit inside the previous dock footprint.
+  const lampX = housing + .15;
+  const lampZ = pipes - .37;
+  dock.tube(xyz(lampX, y + .79, lampZ), xyz(lampX, y + 2.12, lampZ), .026, steel);
+  dock.tube(xyz(lampX, y + 2.12, lampZ), xyz(lampX, y + 2.12, pipes + .21), .023, iron);
+  dock.tube(xyz(lampX, y + 1.998, pipes + .21), xyz(lampX, y + 2.12, pipes + .21), .15, iron, .053, 12);
+  const levelX = x - 4.48;
+  const levelZ = pipes + .81;
+  dock.box(levelX, y + .47, levelZ, .074, 1.02, .084, iron);
+  dock.box(levelX, y + .51, levelZ + .041, .136, .91, .026, enamel);
+  for (let i = 0; i < 11; i++) {
+    dock.box(levelX - .021, y + .14 + i * .068, levelZ + .057, i % 2 ? .047 : .077, .017, .008, darkPaint);
+  }
+  dock.box(levelX, y + .82, levelZ + .057, .137, .039, .012, oxide);
   dock.finish();
-  plate(intake, 'Sirocco intake stencil', ['INTAKE', 'SURFACE WATER'], x - .6, y + .68, z - .478, .66);
+  intakeDial(intake, 'FLOW', '0.00', housing - .56, y + 1.395, pipes + .448, 0);
+  intakeDial(intake, 'LEVEL', 'HIGH', housing + .02, y + 1.395, pipes + .448, .89);
+  plate(intake, 'Sirocco intake stencil', ['C6-41 INTAKE', 'SURFACE WATER'], housing - .64, y + .81, pipes + .486, .72);
+  plate(intake, 'Intact return seal', ['C6-41', 'SEALED 04:13'], sealedX, y + .54, sealedZ + .206, .43);
+  const lamp = place(intake, 'Sirocco intake lamp', new THREE.CylinderGeometry(.092, .112, .036, 12), '#ffda8e',
+    lampX, y + 1.989, pipes + .21);
+  lamp.material.emissive.set('#fb9638');
+  lamp.material.emissiveIntensity = 1.09;
+  const spill = new THREE.PointLight('#ffaf62', 3.3, 4.8, 2);
+  spill.position.set(lampX, y + 1.94, pipes + .23);
+  intake.add(spill);
+  const sight = new THREE.Object3D();
+  sight.name = 'Sirocco intake readings';
+  sight.position.set(housing - .22, y + 1.32, pipes + .45);
+  intake.add(sight);
   const level = openWorkbench(intake, origin, x + .3, z - .8, 1.18);
   clipboard(intake, 'oasis', x + .16, level, z - .83);
   const vial = place(intake, 'Field sample oasis', new THREE.CylinderGeometry(.056, .056, .24, 12), '#74ab9b',
@@ -576,6 +719,19 @@ export function createLandmarks(basin: THREE.Object3D, blossoms: ReturnType<type
   book.set('oasis', oasis);
   addIntake(oasis);
 
+  const tools = { batch, plate, openWorkbench, clipboard, atGround };
+  const perimeter = (['greenhouse', 'relay', 'watchtower'] as const).map((id: PerimeterId) => {
+    const root = makeSite(id);
+    const update = buildPerimeterSite(id, root, sites[id], tools);
+    return { id, update };
+  });
+
+  const lab = buildLab(makeSite('lab'));
+  const roamer = createAutomaticWalker(basin);
+  function updateRoamer(pose: Point, storm: number, log: FieldLog, reduced: boolean, pedestrian?: Point) {
+    roamer.update(log.journeySeconds ?? 0, log.chapter?.layout?.seed ?? 0, pose, storm, reduced, pedestrian);
+  }
+
   let colony: ReturnType<typeof createWormBed> | undefined;
   let activeColony: SiteId | undefined;
   const distance = (pose: Point, id: SiteId) => Math.hypot(pose.x - sites[id].x, pose.z - sites[id].z);
@@ -589,8 +745,11 @@ export function createLandmarks(basin: THREE.Object3D, blossoms: ReturnType<type
   }
 
   return {
+    roamer: roamer.walker,
+    updateRoamer,
     target: (id: SiteId) => book.get(id),
-    update(pose: Point, time: number, storm: number, log: FieldLog, reduced = false) {
+    update(pose: Point, time: number, storm: number, log: FieldLog, reduced = false, pedestrian?: Point) {
+      updateRoamer(pose, storm, log, reduced, pedestrian);
       const shade = updateStructure(pose, 'pump', pumpDetail, storm, 240);
       for (const stack of stacks) {
         stack.visible = shade > .015;
@@ -619,6 +778,12 @@ export function createLandmarks(basin: THREE.Object3D, blossoms: ReturnType<type
         }
       }
 
+      for (const { id, update } of perimeter) {
+        const gap = distance(pose, id);
+        update(gap, storm);
+      }
+
+      lab.update(distance(pose, 'lab'), pedestrian ? distance(pedestrian, 'lab') : Infinity, time, reduced);
       blossoms.update(pose.x, pose.z, log);
 
       const nearest = nearestWell(pose.x, pose.z, 'worm');
@@ -631,7 +796,8 @@ export function createLandmarks(basin: THREE.Object3D, blossoms: ReturnType<type
           book.get(nearest)!.add(colony.mesh);
           activeColony = nearest;
         }
-        colony.update(time, reduced, growth(log, nearest));
+        const remnant = !!log.chapter?.harvests?.[nearest] && !log.samples?.includes('worm');
+        colony.update(time, reduced, growth(log, nearest), remnant);
       }
       if (colony) colony.mesh.visible = visible;
     },

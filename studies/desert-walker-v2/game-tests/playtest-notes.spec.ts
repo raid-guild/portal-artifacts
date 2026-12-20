@@ -15,13 +15,13 @@ test('playtest history and official credits work offline', async ({page},info)=>
     await expect(page.locator('#game-credits')).toBeInViewport({ratio:1});
     await notes.click();
     const dialog=page.locator('#game-dialog');
-    await expect(dialog.locator('article')).toContainText('separate vats');
-    await expect(dialog.locator('article')).toContainText('24 planted footfalls');
-    await expect(dialog.locator('article h3')).toHaveText('Propagation');
+    await expect(dialog.locator('details').filter({hasText:'separate vats'})).toContainText('separate vats');
+    await expect(dialog.locator('details').filter({hasText:'separate vats'})).toContainText('480 planted footfalls');
+    await expect(dialog.locator('article h3')).toHaveText('Contract fulfilled');
     await expect(dialog.locator('article')).toHaveAttribute('data-version',await notes.locator('span').innerText());
     await page.screenshot({path:info.outputPath('notes-'+width+'.jpg'),quality:94});
     await dialog.locator('summary').first().click();
-    await expect(dialog.locator('details[open] p')).toBeVisible();
+    await expect(dialog.locator('details[open] p').first()).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(notes).toBeFocused();
     await page.click('#game-credits');

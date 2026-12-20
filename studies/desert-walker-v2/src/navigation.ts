@@ -1,5 +1,6 @@
 import { MathUtils } from 'three';
-import { avoidLandmarks, avoidWreck } from './discovery';
+import { restrictShoreDrive } from './shore';
+import { avoidLandmarks, avoidRoamer, avoidWreck } from './discovery';
 
 export type DrivePose = { x: number; z: number; yaw: number };
 
@@ -7,7 +8,9 @@ export type DrivePose = { x: number; z: number; yaw: number };
 const maxCurvature = .20;
 const steeringTime = .48;
 
-function advance(pose: DrivePose, distance: number, steer: number): DrivePose {
+type MovingObstacle = () => { x: number; z: number } | undefined;
+
+function advance(pose: DrivePose, distance: number, steer: number, movingObstacle?: MovingObstacle): DrivePose {
   const yaw = pose.yaw + maxCurvature * steer * distance;
   const heading = (pose.yaw + yaw) * .5;
   const next = {
@@ -15,7 +18,15 @@ function advance(pose: DrivePose, distance: number, steer: number): DrivePose {
     z: pose.z + distance * Math.sin(heading),
     yaw,
   };
-  return typeof __GAME__ !== 'undefined' && __GAME__ ? avoidLandmarks(pose, avoidWreck(pose, next)) : next;
+  if (typeof __GAME__ !== 'undefined' && __GAME__) {
+    avoidWreck(pose, next);
+    const obstacle = movingObstacle?.();
+    if (obstacle) avoidRoamer(pose, next, obstacle);
+    // A moving-obstacle slide must still respect stationary structures.
+    avoidLandmarks(pose, next);
+    restrictShoreDrive(pose, next);
+  }
+  return next;
 }
 
 export function toBasin(x: number, z: number, pose: DrivePose): DrivePose {
@@ -24,7 +35,7 @@ export function toBasin(x: number, z: number, pose: DrivePose): DrivePose {
   return { x: pose.x + x * c + z * s, z: pose.z - x * s + z * c, yaw: pose.yaw };
 }
 
-export function createNavigation(firstLift: number, beat: number, reachTime: number, cruiseDistance: (time: number) => number) {
+export function createNavigation(firstLift: number, beat: number, reachTime: number, cruiseDistance: (time: number) => number, movingObstacle?: MovingObstacle) {
   let origin: DrivePose = { x: 0, z: 0, yaw: 0 };
   let pose = origin;
   let steer = 0;
@@ -54,7 +65,7 @@ export function createNavigation(firstLift: number, beat: number, reachTime: num
         const next = straight ? end : Math.min(end, time + 1 / 30);
         const nextDistance = distanceAt(next);
         const nextSteer = straight ? 0 : MathUtils.damp(steer, targetSteer, 1 / steeringTime, next - time);
-        pose = advance(pose, nextDistance - distance, (steer + nextSteer) / 2);
+        pose = advance(pose, nextDistance - distance, (steer + nextSteer) / 2, movingObstacle);
         distance = nextDistance;
         steer = nextSteer;
         time = next;
@@ -70,7 +81,7 @@ export function createNavigation(firstLift: number, beat: number, reachTime: num
       const ahead = cruiseDistance(lift + reachTime) - cruiseDistance(lift);
       // Subdivide the predicted arc to match the integrated course.
       let predicted = pose;
-      for (let step = 0; step < 6; step++) predicted = advance(predicted, ahead / 6, steer);
+      for (let step = 0; step < 6; step++) predicted = advance(predicted, ahead / 6, steer, movingObstacle);
       targets[nextSlot % 8] = predicted;
       nextSlot++;
     }

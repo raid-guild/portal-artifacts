@@ -3,9 +3,9 @@ import { Group, Mesh } from 'three';
 import { createCultureTrail } from '../src/culture-trail';
 import type { FieldLog } from '../src/discovery';
 import { sites } from '../src/chapter';
-import { armPropagation, cultureTrailSteps, type Culture } from '../src/culture';
+import { armPropagation, cultureBatchSteps, cultureTrailSteps, maxCultureContacts, stopPropagation, type Culture } from '../src/culture';
 
-function trial() {
+function trial(surface?: { sample(x: number, z: number): number; revision(): number }) {
   const culture: Culture = { flower: true, worm: true, shoot: true };
   const log: FieldLog = {
     seen: true, recovered: true, notes: '', journeySeconds: 10,
@@ -16,9 +16,9 @@ function trial() {
     },
   };
   const parent = new Group();
-  const growth = createCultureTrail(parent, log);
+  const growth = createCultureTrail(parent, log, surface);
   expect(armPropagation(log)).toBe(true);
-  const mesh = () => parent.children[0] as Mesh;
+  const mesh = () => parent.children.find(child => child.name.includes('tread seedlings')) as Mesh;
   return { culture, log, growth, mesh, parent };
 }
 
@@ -37,7 +37,7 @@ test('propagation avoids existing sites and sprouts in both lanes after the Walk
   growth.stamp({ worldX: -50, worldZ: 23, yaw: 0 });
   expect(culture.trail).toHaveLength(2);
   expect(culture.pairsUsed).toBe(1);
-  expect(culture.remaining).toBe(22);
+  expect(culture.remaining).toBe(cultureTrailSteps - 2);
   growth.update(-50, 20);
   expect(mesh().visible).toBe(false);
   log.journeySeconds = 11.8;
@@ -54,19 +54,17 @@ test('propagation avoids existing sites and sprouts in both lanes after the Walk
   expect(mesh().frustumCulled).toBe(true);
 });
 
-test('the carpet survives reload and a charge stops after 24 eligible footsteps', () => {
+test('the carpet survives reload and one load pair covers 480 eligible contacts', () => {
   const { culture, log, growth, mesh } = trial();
-  for (let i = 0; i < 140; i++) {
-    growth.stamp({ worldX: -50 - i, worldZ: 20, yaw: 0 });
-    log.journeySeconds = 11 + i;
-    growth.update(-50, 20);
-  }
+  for (let i = 0; i < cultureTrailSteps + 5; i++) growth.stamp({ worldX: 40 + i, worldZ: 20, yaw: 0 });
+  log.journeySeconds = 20;
+  growth.update(40, 20);
   expect(culture.trail).toHaveLength(cultureTrailSteps);
-  expect(culture.trail!.at(-1)?.worldX).toBe(-50 - cultureTrailSteps + 1);
+  expect(culture.trail!.at(-1)?.worldX).toBe(40 + cultureTrailSteps - 1);
   const parent = new Group();
   const restored = JSON.parse(JSON.stringify(log)) as FieldLog;
-  createCultureTrail(parent, restored).update(-50, 20);
-  const copy = parent.children[0] as Mesh;
+  createCultureTrail(parent, restored).update(40, 20);
+  const copy = parent.children.find(child => child.name.includes('tread seedlings')) as Mesh;
   expect(copy.visible).toBe(true);
   expect(positions(copy)).toEqual(positions(mesh()));
   expect(restored.chapter?.culture?.trail).toEqual(culture.trail);
@@ -79,58 +77,77 @@ test('reduced motion shows mature plants immediately', () => {
   expect(mesh().visible).toBe(true);
 });
 
-test('refilling and calibrating again keeps the original trail after travelling away and back', () => {
+test('refilling resumes propagation and preserves the original trail after travelling away and back', () => {
   const { culture, log, growth, mesh, parent } = trial();
   const stamp = (worldX: number) => growth.stamp({ worldX, worldZ: 20, yaw: 0 });
-  for (let i = 0; i < cultureTrailSteps; i++) stamp(-50 - i);
-  growth.update(-50, 20, true);
+  for (let i = 0; i < cultureTrailSteps; i++) stamp(40 + i);
+  growth.update(40, 20, true);
   const original = positions(mesh());
-  growth.update(-1000, 20, true);
-  expect(parent.children).toHaveLength(0);
+  growth.update(1000, 20, true);
+  expect(parent.children).toHaveLength(1);
+  expect(parent.children[0].name).toContain('distant carpet');
   expect(culture.trail).toHaveLength(cultureTrailSteps);
 
   log.chapter!.harvests!.ridge!.count++;
   log.chapter!.harvests!.hollow!.count++;
-  expect(armPropagation(log)).toBe(true);
   expect(culture.pairsUsed).toBe(1);
-  stamp(-50);
+  stamp(40);
   expect(culture.pairsUsed).toBe(1);
-  stamp(-1000);
-  growth.update(-1000, 20, true);
+  stamp(1000);
+  growth.update(1000, 20, true);
   expect(mesh().visible).toBe(true);
   expect(culture.pairsUsed).toBe(2);
   expect(culture.trail).toHaveLength(cultureTrailSteps + 1);
-  growth.update(-50, 20, true);
-  expect(parent.children).toHaveLength(1);
+  growth.update(40, 20, true);
   expect(positions(mesh())).toEqual(original);
 });
 
-test('legacy tracks survive import and an uncharged trial cannot spend vat contents', () => {
+test('a stopped circuit keeps its remaining charge and renders earlier contacts', () => {
   const { culture, growth, log, mesh } = trial();
-  delete culture.armed;
-  culture.trial = true;
-  culture.trail = [{ worldX: -50, worldZ: 20, yaw: 0, at: 2 }];
+  growth.stamp({ worldX: -50, worldZ: 20, yaw: 0 });
+  expect(stopPropagation(log)).toBe(true);
   growth.stamp({ worldX: -55, worldZ: 20, yaw: 0 });
   growth.update(-50, 20);
+  growth.update(-50, 20, true);
   expect(mesh().visible).toBe(true);
   expect(culture.trail).toHaveLength(1);
-  expect(log.chapter?.culture?.pairsUsed).toBeUndefined();
+  expect(culture.remaining).toBe(cultureTrailSteps - 1);
 });
 
-test('nearby carpet batches stay bounded when several charges were planted in one area', () => {
+test('detailed blades stay within six batches and the rest of the trail uses one mesh', () => {
   const { culture, log, growth, parent } = trial();
-  const charges = 7;
-  log.chapter!.harvests!.ridge!.count = charges;
-  log.chapter!.harvests!.hollow!.count = charges;
-  for (let charge = 0; charge < charges; charge++) {
-    if (charge > 0) expect(armPropagation(log)).toBe(true);
-    for (let step = 0; step < cultureTrailSteps; step++) {
-      const index = charge * cultureTrailSteps + step;
-      growth.stamp({ worldX: -45 - index * .44, worldZ: 20, yaw: 0 });
-    }
+  for (let step = 0; step < cultureTrailSteps; step++) {
+    growth.stamp({ worldX: 40 + step % 24 * .52, worldZ: 20 + Math.floor(step / 24) * 1.2, yaw: 0 });
   }
-  expect(culture.trail).toHaveLength(charges * cultureTrailSteps);
-  growth.update(-80, 20, true);
-  expect(parent.children).toHaveLength(6);
+  expect(culture.trail).toHaveLength(cultureTrailSteps);
+  growth.update(46, 23, true);
+  expect(parent.children.filter(mesh => mesh.name.includes('tread seedlings'))).toHaveLength(6);
+  expect(parent.children.filter(mesh => mesh.name.includes('distant carpet'))).toHaveLength(1);
   expect(parent.children.every(mesh => mesh.visible)).toBe(true);
+  expect(log.chapter!.culture!.pairsUsed).toBe(1);
+});
+
+test('the distant carpet follows visible terrain and replaces discarded contacts', () => {
+  let revision = 0;
+  const { culture, log, growth, parent } = trial({ sample: () => revision, revision: () => revision });
+  log.chapter!.harvests!.ridge!.count = 5;
+  log.chapter!.harvests!.hollow!.count = 5;
+  const stamp = (step: number) => growth.stamp({ worldX: 40 + step * .26, worldZ: 20, yaw: 0 });
+  for (let step = 0; step < maxCultureContacts; step++) stamp(step);
+  growth.update(1000, 20, true);
+  const distant = parent.children[0] as Mesh;
+  expect(distant.name).toContain('distant carpet');
+  expect(distant.geometry.index!.getX(0)).toBe(0);
+  expect(distant.geometry.attributes.position.getX(0)).toBe(40);
+  expect(distant.geometry.attributes.position.getY(0)).toBeCloseTo(.075);
+
+  revision = 1;
+  growth.update(1000, 20, true);
+  expect(distant.geometry.attributes.position.getY(0)).toBeCloseTo(1.075);
+  stamp(maxCultureContacts);
+  growth.update(1000, 20, true);
+  expect(culture.discardedSteps).toBe(cultureBatchSteps);
+  const rolled = parent.children[0] as Mesh;
+  expect(rolled).not.toBe(distant);
+  expect(rolled.geometry.attributes.position.getX(0)).toBeCloseTo(40 + cultureBatchSteps * .26);
 });

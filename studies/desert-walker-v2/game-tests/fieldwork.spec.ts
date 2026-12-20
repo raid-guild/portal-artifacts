@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { chapterFor, sites } from '../src/chapter';
 import { collectHarvest, growth, harvestRemaining, ripe, vatTotals } from '../src/harvest';
 import { parseSave, type Slot } from '../src/saves';
-import { clock } from './field-trial';
+import { clock, harvestBed, openHarvest, strikeHarvest } from './field-trial';
 
 const url = pathToFileURL(resolve('dist-game/Walker-Game.html')).href + '?export&measure';
 const key = 'the-long-crossing.journeys.v1';
@@ -62,7 +62,7 @@ test('working vats accept another load after a large saved harvest', async () =>
   expect(vatTotals(loaded)).toEqual({ flower: 5_000_001, worm: 500_001 });
 });
 
-test('the drone harvests a well from the cabin, marks it, and saves the vat', async ({ page }, info) => {
+test('Resonance saves one load and a well pin with a grounded drone', async ({ page }, info) => {
   test.setTimeout(130_000);
   const slot = await fixture();
   slot.journey.pose = { x: sites.ridge.x + 12, z: sites.ridge.z, yaw: 0 };
@@ -72,7 +72,7 @@ test('the drone harvests a well from the cabin, marks it, and saves the vat', as
   log.journeySeconds = 90;
   const chapter = chapterFor(log);
   chapter.harvester = true;
-  log.condition = { faults: [], goggles: 'worn', wear: 0, exposure: 0, stormRisk: 0, lastStrike: -1 };
+  log.condition = { faults: ['drone'], goggles: 'worn', wear: 0, exposure: 0, stormRisk: 0, lastStrike: -1 };
   await page.goto(url);
   await page.evaluate(({ key, slot }) => localStorage.setItem(key, JSON.stringify([slot])), { key, slot });
   await page.reload();
@@ -81,30 +81,40 @@ test('the drone harvests a well from the cabin, marks it, and saves the vat', as
   await expect(walker).toHaveAttribute('data-ready', 'true', { timeout: 60000 });
   const tick = await clock(page);
   const click = (id: string) => page.locator('#' + id).evaluate((b: HTMLButtonElement) => b.click());
-  await click('goggles-drone');
-  await tick(.2);
-  await expect(page.locator('#drone-harvest')).toHaveText('Inspect well');
-  await click('drone-launch');
-  await tick(.2, 30);
-  await expect(walker).toHaveAttribute('data-drone-phase', 'survey');
-  await expect(page.locator('#drone-harvest')).toHaveText('Harvest well');
-  await click('drone-harvest');
-  await expect(page.locator('#collect-harvest')).toBeVisible();
-  await click('collect-harvest');
-  await expect(page.locator('.field-equipment p').filter({ hasText: 'Load transferred to the red vat.' })).toBeVisible();
+  const savedLog = async () => (await page.evaluate(
+    key => JSON.parse(localStorage.getItem(key)!)[0] as Slot, key,
+  )).journey.fieldLog!;
+  async function save() {
+    await click('game-menu');
+    await click('save-journey');
+    const log = await savedLog();
+    await click('resume-journey');
+    return log;
+  }
+
+  const unit = await openHarvest(page);
+  await strikeHarvest(page, tick, 1);
+  await expect(unit).toHaveAttribute('data-charge', '2');
+  await page.keyboard.press('Escape');
+  await expect(unit).toBeHidden();
+  expect(vatTotals(await save())).toEqual({ flower: 0, worm: 0 });
+
+  await harvestBed(page, tick, 'red');
+  await expect(walker).toHaveAttribute('data-drone-phase', 'docked');
   await page.screenshot({ path: info.outputPath('flower-harvest.jpg'), quality: 94 });
+  await page.keyboard.press('r');
+  const regrowing = page.locator('#resonance-target option[value="harvest"]');
+  await expect(regrowing).toHaveJSProperty('disabled', true);
+  await expect(regrowing).toContainText(/regrowing/i);
   await click('mark-harvest-well');
   await expect(page.locator('#waypoint-name')).toHaveValue('White ridge');
   await click('put-down');
-  await click('close-drone-remote');
-  await tick(.2);
-  await click('game-menu');
-  await click('save-journey');
-  const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!)[0] as Slot, key);
-  const after = saved.journey.fieldLog!;
+  const after = await save();
   expect(after.chapter?.harvests?.ridge?.count).toBe(1);
   expect(after.pins?.some(pin => pin.wellId === 'ridge')).toBe(true);
   expect(after.samples).toEqual(log.samples);
+  expect(vatTotals(after)).toEqual({ flower: 1, worm: 0 });
+  expect(after.condition?.faults).toEqual(['drone']);
 });
 
 test('resting on the bunk clears exposure and leaves other repairs pending', async ({ page }) => {
