@@ -25,6 +25,17 @@ export function gardenerReady(log: ResearchRecord) {
     intakeComparisonAvailable(log) && (chapter.culture.pairsUsed ?? 0) > 0;
 }
 
+export function canFitGardener(log: ResearchRecord) {
+  return gardenerReady(log) && log.chapter?.culture?.gardenerFrom === undefined;
+}
+
+export function fitGardener(log: ResearchRecord) {
+  const culture = log.chapter?.culture;
+  if (!culture || !canFitGardener(log)) return false;
+  culture.gardenerFrom = (culture.discardedSteps ?? 0) + (culture.trail?.length ?? 0);
+  return true;
+}
+
 export function hasGraftEvidence(log: ResearchRecord) {
   return !!log.chapter?.papers.includes('lab') || !!log.labShutdown || !!log.graftSeen;
 }

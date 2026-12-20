@@ -2,7 +2,8 @@ import { condition, faultIds, fullThrottleSeconds, stormDamageSeconds, type Cond
 import { fixedFlowerIds, fixedSite, fixedSiteIds, fixedWellIds, sampleIds, seededSiteIds, seededWellCatalogue,
   type Chapter, type SampleId, type SiteId, type WellId } from './chapter';
 import { cultureBatchSteps, cultureTrailSteps, legacyCultureContacts, maxCultureContacts, type Culture } from './culture';
-import { intakeComparisonAvailable } from './research';
+import { gardenerReady, intakeComparisonAvailable } from './research';
+import { maxArchivedGroves, type GroveAnchor } from './gardener-history';
 import { harvestedTotals } from './harvest';
 import type { Layout } from './well-layout';
 import { availableSites, isWaypoint, MAX_FIELD_NOTES, MAX_WAYPOINT_NAME, MAX_WAYPOINT_NOTES, MAX_WAYPOINTS, type FieldLog } from './discovery';
@@ -158,6 +159,30 @@ function readCulture(value: unknown, journeySeconds: number, samples?: SampleId[
         culture.armed && contacts + cultureBatchSteps > maxContacts))) {
     throw new Error('The culture trail does not match the Propagation charge.');
   }
+  if (source.gardenerFrom !== undefined) {
+    const start = number(source.gardenerFrom, 0, lifetimeContacts);
+    if (legacy || !Number.isSafeInteger(start)) throw new Error('The Gardener retrofit record is invalid.');
+    culture.gardenerFrom = start;
+  }
+  if (source.groves !== undefined) {
+    if (culture.gardenerFrom === undefined || culture.discardedSteps === undefined) {
+      throw new Error('The Gardener grove history has no corresponding trail.');
+    }
+    const discarded = culture.discardedSteps;
+    const lastTime = culture.trail?.[0]?.at ?? journeySeconds;
+    let previousSeed = culture.gardenerFrom;
+    let previousTime = 0;
+    culture.groves = array(source.groves, maxArchivedGroves).map(value => {
+      if (!Array.isArray(value) || value.length !== 5) throw new Error('A Gardener grove anchor is malformed.');
+      const [x, z, yaw, at, seed] = value;
+      const start = number(at, previousTime, lastTime);
+      const index = number(seed, previousSeed + 1, discarded);
+      if (!Number.isSafeInteger(index)) throw new Error('A Gardener grove anchor has an invalid index.');
+      previousTime = start;
+      previousSeed = index;
+      return [number(x, -worldLimit, worldLimit), number(z, -worldLimit, worldLimit), heading(yaw), start, index] satisfies GroveAnchor;
+    });
+  }
   if (!legacy || culture.armed || pairs) culture.ledger = 2;
   if (legacy && culture.remaining) culture.armed = true;
   return culture;
@@ -221,6 +246,9 @@ function readChapter(value: unknown, journeySeconds: number, samples?: SampleId[
   };
   if (culture?.intakeCompared && !intakeComparisonAvailable({ chapter, samples })) {
     throw new Error('The intake comparison needs the Sirocco log, water specimen and cultivated shoot.');
+  }
+  if (culture?.gardenerFrom !== undefined && !gardenerReady({ chapter, samples })) {
+    throw new Error('The Gardener retrofit needs completed agricultural research.');
   }
   if (culture?.armed || culture?.pairsUsed) {
     const loads = harvestedTotals(chapter);

@@ -6,7 +6,7 @@ import { tickCondition, devControls, fault, faultIds, type Fault } from './condi
 import { createSpecimens, type SampleSite } from './specimens';
 import { createFieldwork } from './fieldwork';
 import { createCultureBench, type BenchPart } from './culture-bench';
-import { intakeComparisonAvailable, recordIntakeComparison } from './research';
+import { canFitGardener, fitGardener, intakeComparisonAvailable, recordIntakeComparison } from './research';
 import { observe, canCalibrate, completeCulture, canPropagate, armPropagation, isPropagationEnabled,
   propagationStatus, stopPropagation, type Culture } from './culture';
 import { createResonance } from './resonance';
@@ -29,6 +29,7 @@ type FieldSystems = {
   cultureTime(): number;
   cultureBlocked(): boolean;
   revealCulture(): boolean;
+  playGardener(): boolean;
   persistCulture(): boolean;
 };
 export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:PointerEvent)=>Action | undefined, field?: FieldSystems) {
@@ -188,11 +189,46 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     };
   }
 
+  function gardenerAction(): Action | undefined {
+    const log = ctx.fieldLog;
+    if (!log) return;
+    const fitted = cultureState().gardenerFrom !== undefined;
+    if (!fitted && !canFitGardener(log)) return;
+    return {
+      label: fitted ? 'Replay Gardener ending' : 'Fit Gardener',
+      run() {
+        if (!focusedAtBench() || !field || field.cultureBlocked()) return;
+        if (fitted) {
+          field.playGardener();
+          return;
+        }
+        if (ctx.drive === 'parking' || !canFitGardener(log)) return;
+        field.tapFieldwork?.();
+        resonance?.openBench('gardener', () => {
+          const culture = log.chapter?.culture;
+          if (!culture || !fitGardener(log)) return;
+          if (!field.persistCulture()) {
+            delete culture.gardenerFrom;
+            warning = 'Could not save the retrofit. Free browser storage and try Fit Gardener again.';
+            base.render();
+            return;
+          }
+          warning = '';
+          benchMessage(isPropagationEnabled(log)
+            ? 'Gardener fitted · Plant on clear sand.' : 'Gardener fitted · Arm Propagation to plant.');
+          base.render();
+          field.playGardener();
+        });
+      },
+    };
+  }
+
   function cultureAction(part: BenchPart): Action | undefined {
     if (atBench()) return labAction;
     if (!focusedAtBench()) return;
     if (part === 'flower' || part === 'worm') return dishAction(part);
     if (__GAME__ && part === 'water') return intakeAction();
+    if (__GAME__ && part === 'gardener') return gardenerAction();
     if (part === 'calibrate' || part === 'trial') return switchAction();
   }
 
@@ -202,14 +238,16 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     const culture = cultureState();
     const note = focusedAtBench() && reveal === undefined
       ? warning || (culture.shoot && log && ctx.drive !== 'parking'
-        ? (log.samples?.includes('water') && benchNote || propagationStatus(log)) : benchNote)
+        ? benchNote || (canFitGardener(log) ? 'Agricultural trial complete · Fit Gardener.' : propagationStatus(log))
+        : benchNote)
       : '';
     bench.setNote(note);
     if (hint && hint.value !== note) hint.value = note;
     const progress = observation ? (field.cultureTime() - observation.start) / 960 : undefined;
     if (progress !== undefined && progress >= 1) observation = undefined;
     bench.setState(culture, reveal,
-      observation && { kind: observation.kind, progress: Math.max(0, progress!) }, log?.samples?.includes('water'));
+      observation && { kind: observation.kind, progress: Math.max(0, progress!) }, log?.samples?.includes('water'),
+      !!log && canFitGardener(log));
     if (observation && ctx.drive === 'parked' && observationFrame === undefined && !document.hidden) {
       observationFrame = requestAnimationFrame(() => {
         observationFrame = undefined;
@@ -295,6 +333,8 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     if (__GAME__ && bench && focusedAtBench()) {
       actions.unshift(dishAction('flower'), dishAction('worm'), switchAction());
       if (ctx.fieldLog?.samples?.includes('water')) actions.unshift(intakeAction());
+      const gardener = gardenerAction();
+      if (gardener) actions.unshift(gardener);
     }
     if (__GAME__ && !seated && specimens) actions.push(...specimens.actions());
     if (__GAME__ && goggles) actions.push(...goggles.actions());

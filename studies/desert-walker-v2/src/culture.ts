@@ -1,6 +1,7 @@
 import { chapterFor } from './chapter';
 import type { FieldLog } from './discovery';
 import { vatTotals } from './harvest';
+import { archiveGroves, type GroveAnchor } from './gardener-history';
 
 export type CultureContact = { worldX: number; worldZ: number; yaw: number; at: number };
 export type Culture = {
@@ -8,6 +9,10 @@ export type Culture = {
   worm?: true;
   shoot?: true;
   intakeCompared?: true;
+  /** Lifetime count of contacts before the Gardener retrofit was fitted. */
+  gardenerFrom?: number;
+  /** Compact anchors for groves whose original tread contacts have rolled off the trail. */
+  groves?: readonly GroveAnchor[];
   /** The original field trial granted the first patch without vat material. */
   trial?: true;
   trail?: CultureContact[];
@@ -102,8 +107,13 @@ export function plantContact(log: FieldLog, contact: CultureContact): boolean {
   }
   const trail = culture.trail ??= [];
   if (trail.length === maxCultureContacts) {
-    trail.splice(0, cultureBatchSteps);
-    culture.discardedSteps = (culture.discardedSteps ?? 0) + cultureBatchSteps;
+    const removed = trail.splice(0, cultureBatchSteps);
+    const discarded = culture.discardedSteps ?? 0;
+    if (culture.gardenerFrom !== undefined && culture.gardenerFrom < discarded + removed.length) {
+      const groves = archiveGroves(removed, culture.gardenerFrom, discarded, culture.groves);
+      if (groves.length) culture.groves = groves;
+    }
+    culture.discardedSteps = discarded + removed.length;
   }
   // Millimeter-scale coordinates and timestamps keep even full trail saves compact.
   trail.push({

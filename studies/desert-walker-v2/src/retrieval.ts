@@ -1,6 +1,8 @@
 import type { Object3D, Scene, WebGLRenderer } from 'three';
 import { createRetrievalFilm, filmDuration } from './retrieval-film';
-import { playEndingCredits } from './ending-credits';
+import { playEndingCredits, type Ending } from './ending-credits';
+import { createGardenerFilm, gardenerBeats, gardenerDuration } from './gardener-film';
+import { startGardenerScore } from './gardener-score';
 import { startRetrievalScore } from './retrieval-score';
 import type { Voyage } from './voyage';
 import './retrieval.css';
@@ -85,7 +87,7 @@ export function playRetrieval(options: Retrieval) {
       }
     }
     dialog.close();
-    startFilm(options);
+    startFilm(options, 'contract');
   }
   const cancel = button('cancel-retrieval', 'Back to Orders', () => dialog.close());
   actions.append(button('confirm-retrieval', replay ? 'Replay retrieval' : 'Transmit to Tyrell', confirm), cancel);
@@ -103,17 +105,29 @@ export function playRetrieval(options: Retrieval) {
   cancel.focus({ preventScroll: true });
 }
 
-function startFilm({ ctx, renderer, scene, model, reduced, initialVolume, pause, persist, render }: Retrieval) {
+export function playGardener(options: Retrieval): boolean {
+  const { canvas, fieldLog } = options.ctx;
+  if (fieldLog?.chapter?.culture?.gardenerFrom === undefined ||
+      canvas.dataset.retrieval || document.querySelector('dialog[open]')) return false;
+  startFilm(options, 'gardener');
+  return true;
+}
+
+function startFilm(
+  { ctx, renderer, scene, model, reduced, initialVolume, pause, persist, render }: Retrieval,
+  ending: Ending,
+) {
+  const gardener = ending === 'gardener';
   const { canvas, fieldLog } = ctx;
   const main = canvas.closest('main')!;
   const wasInert = main.inert;
   const overlay = document.createElement('section');
   overlay.id = 'retrieval-film';
   overlay.setAttribute('role', 'region');
-  overlay.setAttribute('aria-label', 'Retrieval cinematic');
-  const shotTitle = text('p', 'AdaCol2 · Sirocco');
+  overlay.setAttribute('aria-label', gardener ? 'The Gardener cinematic' : 'Retrieval cinematic');
+  const shotTitle = text('p', gardener ? 'AdaCol2 · Salt basin' : 'AdaCol2 · Sirocco');
   shotTitle.id = 'retrieval-location';
-  const caption = text('p', '');
+  const caption = text('p', gardener ? 'Preparing the Gardener cinematic…' : '');
   caption.id = 'retrieval-captions';
   caption.setAttribute('aria-live', 'polite');
   const skip = button('skip-retrieval-film', 'Skip cinematic', roll);
@@ -121,13 +135,16 @@ function startFilm({ ctx, renderer, scene, model, reduced, initialVolume, pause,
   overlay.append(shotTitle, caption, skip);
 
   canvas.dataset.retrieval = 'film';
+  canvas.dataset.ending = ending;
+  overlay.dataset.loading = String(gardener);
   main.inert = true;
   pause(true);
-  let film: ReturnType<typeof createRetrievalFilm> | undefined;
-  const score = startRetrievalScore(initialVolume);
+  let film: ReturnType<typeof createRetrievalFilm> | ReturnType<typeof createGardenerFilm> | undefined;
+  const gardenScore = gardener ? startGardenerScore(initialVolume) : undefined;
+  const score = gardenScore ?? startRetrievalScore(initialVolume);
   const events = new AbortController();
-  const start = performance.now();
-  let hiddenSince = document.hidden ? start : undefined;
+  let start: number | undefined;
+  let hiddenSince: number | undefined;
   let hiddenTime = 0;
   let frame: number | undefined;
   document.body.append(overlay);
@@ -135,7 +152,7 @@ function startFilm({ ctx, renderer, scene, model, reduced, initialVolume, pause,
   skip.focus({ preventScroll: true });
 
   function roll() {
-    if (!skipFilm) return;
+    if (skipFilm !== roll) return;
     skipFilm = undefined;
     events.abort();
     if (frame !== undefined) cancelAnimationFrame(frame);
@@ -156,12 +173,13 @@ function startFilm({ ctx, renderer, scene, model, reduced, initialVolume, pause,
       score.stop();
       persist();
       location.reload();
-    });
+    }, ending);
   }
 
   function continueJourney() {
     score.stop();
     delete canvas.dataset.retrieval;
+    delete canvas.dataset.ending;
     main.inert = wasInert;
     pause(false);
     render();
@@ -170,30 +188,53 @@ function startFilm({ ctx, renderer, scene, model, reduced, initialVolume, pause,
 
   function draw(now: number) {
     frame = undefined;
-    if (document.hidden) return;
+    if (document.hidden || start === undefined) return;
     const seconds = Math.max(0, now - start - hiddenTime) / 1000;
-    if (seconds >= filmDuration) {
+    if (seconds >= (gardener ? gardenerDuration : filmDuration)) {
       roll();
       return;
     }
-    const line = seconds >= 1 && seconds < 6.5
+    let location = seconds >= 23.5 ? 'AdaCol2 · Low orbit'
+      : seconds >= 17.2 ? 'AdaCol2 · Sirocco basin' : 'AdaCol2 · Sirocco';
+    let line = seconds >= 1 && seconds < 6.5
       ? 'Tyrell Control · Survey received. Settlement window approved. Prepare for retrieval.' : '';
+    if (gardener) {
+      for (const beat of gardenerBeats) {
+        if (beat.at > seconds) break;
+        location = beat.title;
+        line = beat.caption;
+      }
+    }
     if (caption.textContent !== line) caption.textContent = line;
-    const location = seconds >= 23.5 ? 'AdaCol2 · Low orbit' : seconds >= 17.2 ? 'AdaCol2 · Sirocco basin' : 'AdaCol2 · Sirocco';
     if (shotTitle.textContent !== location) shotTitle.textContent = location;
     const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
     try {
       film ??= createRetrievalFilm(renderer, scene, model);
       film.frame(seconds, aspect, reduced.matches);
+      gardenScore?.scene(seconds);
     } catch (error) {
-      console.warn('Retrieval cinematic could not render.', error);
-      roll();
+      unavailable(error);
       return;
     }
     frame = requestAnimationFrame(draw);
   }
 
+  function unavailable(error: unknown) {
+    if (skipFilm !== roll) return;
+    console.warn(overlay.getAttribute('aria-label') + ' could not render.', error);
+    roll();
+  }
+
+  function begin() {
+    if (skipFilm !== roll) return;
+    overlay.dataset.loading = 'false';
+    start = performance.now();
+    hiddenSince = document.hidden ? start : undefined;
+    if (!document.hidden) draw(start);
+  }
+
   document.addEventListener('visibilitychange', () => {
+    if (start === undefined) return;
     if (document.hidden) {
       hiddenSince = performance.now();
       if (frame !== undefined) cancelAnimationFrame(frame);
@@ -204,5 +245,15 @@ function startFilm({ ctx, renderer, scene, model, reduced, initialVolume, pause,
       if (frame === undefined) frame = requestAnimationFrame(draw);
     }
   }, { signal: events.signal });
-  if (!document.hidden) draw(start);
+  if (gardener) {
+    try {
+      const planting = createGardenerFilm(renderer, canvas.dataset.qualityPreset === 'low' || renderer.getPixelRatio() < .85);
+      film = planting;
+      void planting.ready.then(begin, unavailable);
+    } catch (error) {
+      unavailable(error);
+    }
+  } else {
+    begin();
+  }
 }

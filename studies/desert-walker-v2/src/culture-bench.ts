@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { cabRandom } from './cab-textures';
 import type { Culture } from './culture';
 
-export type BenchPart = 'flower' | 'worm' | 'water' | 'calibrate' | 'inspect' | 'trial';
+export type BenchPart = 'flower' | 'worm' | 'water' | 'calibrate' | 'gardener' | 'inspect' | 'trial';
 export type BenchObservation = { kind: 'flower' | 'worm'; progress: number };
 type Point = readonly [number, number, number];
 
@@ -467,6 +467,38 @@ export function createCultureBench(model: THREE.Object3D) {
 
   const maps = surfaceMaps();
   const switchMaterial = makeBenchHardware(root, maps.plate, maps.rail);
+  const retrofit = __GAME__ ? makeRetrofitSwitch() : undefined;
+  function makeRetrofitSwitch() {
+    const retrofit = new THREE.Group();
+    retrofit.name = 'Gardener retrofit switch';
+    retrofit.position.set(-.174, .224, .112);
+    retrofit.visible = false;
+    root.add(retrofit);
+    const retrofitPlate = new THREE.Mesh(new RoundedBoxGeometry(.163, .047, .022, 1, .004),
+      new THREE.MeshStandardMaterial({ color: '#464133', metalness: .4, roughness: .76 }));
+    retrofit.add(retrofitPlate);
+    const retrofitInk = () => canvasTexture(160, 45, pen => {
+      pen.scale(.625, .625);
+      pen.fillStyle = '#242c24';
+      pen.fillRect(0, 0, 256, 72);
+      pen.strokeStyle = '#a88c62';
+      pen.lineWidth = 3;
+      pen.strokeRect(3, 3, 250, 66);
+      pen.fillStyle = '#dfd4ac';
+      pen.font = 'bold 27px monospace';
+      pen.fillText('GARDENER', 73, 46);
+    });
+    const retrofitLabel = new THREE.Mesh(new THREE.PlaneGeometry(.153, .040),
+      new THREE.MeshStandardMaterial({ roughness: .85 }));
+    retrofitLabel.rotation.y = Math.PI;
+    retrofitLabel.position.z = -.0115;
+    retrofit.add(retrofitLabel);
+    const retrofitLamp = new THREE.Mesh(new THREE.CylinderGeometry(.012, .014, .009, 10).rotateX(-Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: '#d69f48', emissive: '#b07625', emissiveIntensity: .75 }));
+    retrofitLamp.position.set(.052, 0, -.017);
+    retrofit.add(retrofitLamp);
+    return { group: retrofit, lamp: retrofitLamp, label: retrofitLabel, ink: retrofitInk };
+  }
   const pen = (maps.plate.image as HTMLCanvasElement).getContext('2d')!;
   const noteArea = { x: 37, y: 93, width: 438, height: 107 };
   const noteBackground = pen.getImageData(noteArea.x, noteArea.y, noteArea.width, noteArea.height);
@@ -523,6 +555,7 @@ export function createCultureBench(model: THREE.Object3D) {
 
   type Pickable = Exclude<BenchPart, 'trial'>;
   const targetBoxes: readonly [Pickable, THREE.Box3][] = [
+    ['gardener', new THREE.Box3(new THREE.Vector3(-.26, .194, .087), new THREE.Vector3(-.088, .253, .13))],
     ['water', new THREE.Box3(new THREE.Vector3(.258, .027, .025), new THREE.Vector3(.326, .142, .095))],
     ['flower', new THREE.Box3(new THREE.Vector3(dishCenters[0] - .126, .027, dishZ - .123),
       new THREE.Vector3(dishCenters[0] + .126, .130, dishZ + .125))],
@@ -542,7 +575,21 @@ export function createCultureBench(model: THREE.Object3D) {
   let observedKind: BenchObservation['kind'] | undefined;
   let observedProgress = -1;
 
-  function setState(state: Readonly<Culture>, reveal?: number, observation?: BenchObservation, hasWater = false) {
+  function setState(state: Readonly<Culture>, reveal?: number, observation?: BenchObservation, hasWater = false,
+      retrofitReady = false) {
+    if (retrofit) {
+      const fitted = state.gardenerFrom !== undefined;
+      retrofit.group.visible = fitted || retrofitReady;
+      if (retrofit.group.visible && !retrofit.label.material.map) {
+        retrofit.label.material.map = retrofit.ink();
+        retrofit.label.material.needsUpdate = true;
+      }
+      if (previous.gardenerFrom !== state.gardenerFrom) {
+        previous.gardenerFrom = state.gardenerFrom;
+        retrofit.lamp.material.color.set(fitted ? '#afd877' : '#d69f48');
+        retrofit.lamp.material.emissive.set(fitted ? '#638e26' : '#b07625');
+      }
+    }
     canTrial = !!state.shoot;
     vial.visible = hasWater;
     wetSand.visible = !!state.intakeCompared;
@@ -579,7 +626,7 @@ export function createCultureBench(model: THREE.Object3D) {
       let nearest = 1.25 ** 2;
       let selected: BenchPart | undefined;
       for (const [part, box] of targetBoxes) {
-        if (part === 'water' && !vial.visible) continue;
+        if ((part === 'water' && !vial.visible) || (part === 'gardener' && !retrofit?.group.visible)) continue;
         if (part === 'inspect' && selected) break;
         if (!localRay.intersectBox(box, hitPoint)) continue;
         hitPoint.applyMatrix4(root.matrixWorld);

@@ -168,7 +168,7 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
   const titleActions = title.querySelector('nav')!;
   const titleDetail = title.querySelector<HTMLElement>('#title-save-detail')!;
   const titleStatus = title.querySelector<HTMLElement>('#game-title-status')!;
-  const endingStamp = text('p', 'Contract fulfilled · 1 of 3 endings discovered', 'title-ending-stamp');
+  const endingStamp = text('p', '', 'title-ending-stamp');
   endingStamp.id = 'title-ending-stamp';
   endingStamp.hidden = true;
   titleDetail.after(endingStamp);
@@ -221,7 +221,11 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
     title.style.setProperty('--storm', String(storm));
     continueButton.hidden = !latest;
     titleDetail.hidden = !latest;
-    endingStamp.hidden = !saves.some(slot => slot.journey.fieldLog?.contractFulfilled);
+    const endings: string[] = [];
+    if (saves.some(slot => slot.journey.fieldLog?.contractFulfilled)) endings.push('Contract fulfilled');
+    if (saves.some(slot => slot.journey.fieldLog?.chapter?.culture?.gardenerFrom !== undefined)) endings.push('The Gardener');
+    endingStamp.hidden = !endings.length;
+    endingStamp.textContent = [...endings, endings.length + ' of 3 endings discovered'].join(' · ');
     titleDetail.textContent = latest ? latest.name + ' · ' + clock(hour) + ' · ' + weather(storm) : '';
     titleActions.querySelectorAll('button').forEach(element => {
       element.toggleAttribute('data-primary', element === (latest ? continueButton : newButton));

@@ -73,3 +73,11 @@ body.game #rear-transmit-report:not(:focus-visible) {
   margin: .6rem 0 0;
   color: #ffd293;
 }
+#retrieval-film[data-loading="true"] {
+  background: #130f0b;
+}
+#retrieval-film[data-loading="true"] #retrieval-captions {
+  bottom: 50%;
+  transform: translate(-50%, 50%);
+  background: transparent;
+}

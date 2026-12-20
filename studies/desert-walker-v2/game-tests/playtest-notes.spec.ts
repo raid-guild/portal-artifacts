@@ -1,6 +1,7 @@
 import {expect,test} from '@playwright/test';
 import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
+import {readFileSync} from 'node:fs';
 
 test('playtest history and official credits work offline', async ({page},info)=>{
   const errors:string[]=[];
@@ -17,7 +18,9 @@ test('playtest history and official credits work offline', async ({page},info)=>
     const dialog=page.locator('#game-dialog');
     await expect(dialog.locator('details').filter({hasText:'separate vats'})).toContainText('separate vats');
     await expect(dialog.locator('details').filter({hasText:'separate vats'})).toContainText('480 planted footfalls');
-    await expect(dialog.locator('article h3')).toHaveText('Contract fulfilled');
+    await expect(dialog.locator('article h3')).toHaveText('The Gardener');
+    await expect(dialog.locator('article')).toContainText('Replay the cinematic', {ignoreCase:true});
+    await expect(dialog.locator('summary').filter({ hasText: '8.9 · Contract fulfilled' })).toBeVisible();
     await expect(dialog.locator('article')).toHaveAttribute('data-version',await notes.locator('span').innerText());
     await page.screenshot({path:info.outputPath('notes-'+width+'.jpg'),quality:94});
     await dialog.locator('summary').first().click();
@@ -33,4 +36,24 @@ test('playtest history and official credits work offline', async ({page},info)=>
     await expect(dialog).toBeHidden();
   }
   expect(errors).toEqual([]);
+});
+
+test('title counts the two endings independently across saved journeys', async ({ page }) => {
+  const url = pathToFileURL(resolve('dist-game/Walker-Game.html')).href;
+  const grove = JSON.parse(readFileSync('game-tests/fixtures/Walker-90-Gardener.json', 'utf8'));
+  const contract = JSON.parse(readFileSync('game-tests/fixtures/Walker-89-Report.json', 'utf8'));
+  contract.journey.fieldLog.contractFulfilled = true;
+  await page.context().setOffline(true);
+  await page.goto(url);
+  const stamp = page.locator('#title-ending-stamp');
+  for (const [slots, label] of [
+    [[contract], 'Contract fulfilled · 1 of 3 endings discovered'],
+    [[grove], 'The Gardener · 1 of 3 endings discovered'],
+    [[contract, grove], 'Contract fulfilled · The Gardener · 2 of 3 endings discovered'],
+  ] as const) {
+    await page.evaluate(saved => localStorage.setItem('the-long-crossing.journeys.v1', JSON.stringify(saved)), slots);
+    await page.reload();
+    await expect(stamp).toHaveText(label);
+    await expect(stamp).toBeVisible();
+  }
 });

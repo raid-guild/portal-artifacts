@@ -1,5 +1,6 @@
 import type { FieldLog } from './discovery';
 import { createCultureTrail } from './culture-trail';
+import { createCampaignForest } from './campaign-forest';
 import { isPropagationEnabled } from './culture';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -484,6 +485,8 @@ export async function addEnvironment(scene: THREE.Scene, dunes = false, log?: Fi
   const basin = new THREE.Group();
   basin.name = 'Basin coordinates';
   let trail: ReturnType<typeof createCultureTrail> | undefined;
+  let forest: ReturnType<typeof createCampaignForest> | undefined;
+  const basinLight = __GAME__ ? new THREE.Vector3() : undefined;
   let trailX = 0, trailZ = 0;
   const cultureTrail = () => trail ??= createCultureTrail(basin, log!, terrain);
   const prints = dunes ? basinFootprints(__GAME__ && log ? contact => {
@@ -528,12 +531,23 @@ export async function addEnvironment(scene: THREE.Scene, dunes = false, log?: Fi
         prints?.stamp(landings, true);
       },
     } : {}),
-    setAtmosphere(hour: number, storm: number, headlights: number, seconds: number) {
+    setAtmosphere(hour: number, storm: number, headlights: number, seconds: number,
+      camera?: THREE.Camera, low = false) {
       const night = updateAtmosphere?.(hour, storm, headlights, seconds, yaw, oasisClarity);
       if (__GAME__ && night !== undefined) updateLabAtmosphere?.(labHaze, night);
       if (night !== undefined) oasis?.setLight(night, storm, seconds);
       if (__GAME__ && dunes && log?.chapter?.culture?.trail?.length) {
         cultureTrail().update(trailX, trailZ, reducedTrail?.matches, night, storm);
+      }
+      if (__GAME__ && terrain && log) {
+        if (!forest && log.chapter?.culture?.gardenerFrom !== undefined) {
+          forest = createCampaignForest(basin, log, terrain);
+        }
+        if (forest && basinLight) {
+          basinLight.copy(sun.position).applyAxisAngle(up, yaw);
+          forest.update(trailX, trailZ, camera, basinLight, night ?? 0, storm, seconds,
+            low, reducedTrail?.matches ?? false);
+        }
       }
     },
     setPose(pose: BasinPose, origin: THREE.Vector3, contacts: readonly Landing[] = [], clock?: number) {
