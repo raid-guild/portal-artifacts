@@ -384,7 +384,7 @@ test('gyro follows both turns across north and restores the saved heading',async
   const heading=await canvas.getAttribute('data-gyro-bearing');
   await page.keyboard.press('j');
   await advance(1);
-  await expect(page.locator('#clipboard .chart-details')).toContainText('Bearing '+heading+'°');
+  await expect(page.locator('#clipboard .chart-details')).toContainText('Heading '+heading+'°');
   await page.keyboard.press('Escape');
   await page.locator('#game-menu').evaluate((b:HTMLButtonElement)=>b.click());
   await page.locator('#save-journey').evaluate((b:HTMLButtonElement)=>b.click());

@@ -1,4 +1,29 @@
-import { landmarkIds, sites, wellIds } from './chapter';
+import { landmarkIds, sites, wellIds, type Site } from './chapter';
+
+const wellReach = 37;
+let indexedLastWell: Site | undefined;
+const wellBands = new Map<number, Site[]>();
+
+function wellsAt(x: number) {
+  // Reactivating a seeded basin replaces its last well object, including on
+  // reload. Index the well sinks along x once per active layout.
+  const lastWell = sites[wellIds[wellIds.length - 1]];
+  if (indexedLastWell !== lastWell) {
+    indexedLastWell = lastWell;
+    wellBands.clear();
+    for (const id of wellIds) {
+      const site = sites[id];
+      const start = Math.floor((site.x - wellReach) / wellReach);
+      const end = Math.floor((site.x + wellReach) / wellReach);
+      for (let band = start; band <= end; band++) {
+        const members = wellBands.get(band) ?? [];
+        if (!members.length) wellBands.set(band, members);
+        members.push(site);
+      }
+    }
+  }
+  return wellBands.get(Math.floor(x / wellReach));
+}
 
 // Basin coordinates are measured from the Walker's departure point.
 export function heightAt(x: number, z: number) {
@@ -26,11 +51,11 @@ export function heightAt(x: number, z: number) {
     height *= padSlope(dx, dz, 35, 64);
     for (const id of landmarkIds) {
       const spot = sites[id];
-      height *= padSlope(x - spot.x, z - spot.z, 12, 42);
+      height *= padSlope(x - spot.x, z - spot.z, id === 'lab' ? 23 : 12, id === 'lab' ? 48 : 42);
     }
-    for (const id of wellIds) {
-      const spot = sites[id];
-      height *= padSlope(x - spot.x, z - spot.z, 9, 37);
+    const wells = wellsAt(x);
+    if (wells) for (const spot of wells) {
+      height *= padSlope(x - spot.x, z - spot.z, 9, wellReach);
     }
   }
   return height;
@@ -69,4 +94,23 @@ function ridge(position: number, crest: number, upwind: number, lee: number, hei
   const offset = position - crest;
   const face = Math.abs(offset) / (offset < 0 ? upwind : lee);
   return face < 1 ? height * (.5 + .5 * Math.cos(Math.PI * face)) : 0;
+}
+
+// Bound the floor shader's search, including when a drone overlooks several beds.
+export const stainLimit = 8;
+
+export function updateNearbyStains<T>(entries: readonly T[], coordinates: (entry: T) => {x: number; z: number},
+  replace: (entry: T, index: number) => void) {
+  if (entries.length <= stainLimit) return () => {};
+  const ranked = entries.map(entry => ({ entry, ...coordinates(entry), distance: 0 }));
+  let previousX = Infinity;
+  let previousZ = Infinity;
+  return (x: number, z: number) => {
+    if ((x - previousX) ** 2 + (z - previousZ) ** 2 < 64) return;
+    previousX = x;
+    previousZ = z;
+    for (const item of ranked) item.distance = (x - item.x) ** 2 + (z - item.z) ** 2;
+    ranked.sort((a, b) => a.distance - b.distance);
+    for (let index = 0; index < stainLimit; index++) replace(ranked[index].entry, index);
+  };
 }

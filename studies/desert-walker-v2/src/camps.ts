@@ -15,7 +15,7 @@ const linen = 0xc9a478;
 const amber = 0xf4ab52;
 const yAxis = new THREE.Vector3(0, 1, 0);
 
-function workshop() {
+export function workshop() {
   const pieces: THREE.BufferGeometry[] = [];
   const lightSites: Point[] = [];
   function paint(part: THREE.BufferGeometry, tint: number, grain = .11) {

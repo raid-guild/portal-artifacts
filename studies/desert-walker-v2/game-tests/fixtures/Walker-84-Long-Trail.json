@@ -1,0 +1,160 @@
+{
+  "version": 1,
+  "id": "basin-long-trail",
+  "savedAt": 1797446400000,
+  "name": "8.4 · Long trail",
+  "journey": {
+    "pose": {
+      "x": -150,
+      "z": -27,
+      "yaw": 0
+    },
+    "distance": 152.411,
+    "throttle": 0.72,
+    "arrived": false,
+    "stable": false,
+    "cabinLights": true,
+    "hour": 14,
+    "flow": true,
+    "storm": 0,
+    "headlights": 0,
+    "battery": 1,
+    "radio": {
+      "live": false,
+      "tune": 1,
+      "volume": 50
+    },
+    "route": [
+      {
+        "x": 0,
+        "z": -0.0
+      },
+      {
+        "x": -10,
+        "z": -1.8
+      },
+      {
+        "x": -20,
+        "z": -3.6
+      },
+      {
+        "x": -30,
+        "z": -5.4
+      },
+      {
+        "x": -40,
+        "z": -7.2
+      },
+      {
+        "x": -50,
+        "z": -9.0
+      },
+      {
+        "x": -60,
+        "z": -10.8
+      },
+      {
+        "x": -70,
+        "z": -12.6
+      },
+      {
+        "x": -80,
+        "z": -14.4
+      },
+      {
+        "x": -90,
+        "z": -16.2
+      },
+      {
+        "x": -100,
+        "z": -18.0
+      },
+      {
+        "x": -110,
+        "z": -19.8
+      },
+      {
+        "x": -120,
+        "z": -21.6
+      },
+      {
+        "x": -130,
+        "z": -23.4
+      },
+      {
+        "x": -140,
+        "z": -25.2
+      },
+      {
+        "x": -150,
+        "z": -27.0
+      }
+    ],
+    "prints": [],
+    "fieldLog": {
+      "seen": true,
+      "recovered": true,
+      "approachShown": true,
+      "waypoint": "oasis",
+      "notes": "",
+      "journeySeconds": 15,
+      "samples": [
+        "glass",
+        "mineral",
+        "flower",
+        "worm"
+      ],
+      "condition": {
+        "faults": [],
+        "goggles": "worn",
+        "wear": 0,
+        "exposure": 0,
+        "stormRisk": 0,
+        "lastStrike": -1
+      },
+      "chapter": {
+        "visited": [
+          "ridge",
+          "pump",
+          "hollow"
+        ],
+        "surveyed": [
+          "ridge",
+          "pump",
+          "hollow"
+        ],
+        "papers": [
+          "ridge",
+          "pump",
+          "hollow"
+        ],
+        "harvester": true,
+        "pumpLead": true,
+        "layout": {
+          "version": 1,
+          "seed": 141217
+        },
+        "culture": {
+          "flower": true,
+          "worm": true,
+          "shoot": true
+        },
+        "harvests": {
+          "ridge": {
+            "at": 2,
+            "count": 1
+          },
+          "hollow": {
+            "at": 7,
+            "count": 1
+          }
+        }
+      },
+      "relayReceived": true,
+      "flowersShown": true,
+      "wormsShown": true,
+      "cruiseSeconds": 60
+    },
+    "basinVersion": 2
+  }
+}

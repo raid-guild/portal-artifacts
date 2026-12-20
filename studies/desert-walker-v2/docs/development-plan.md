@@ -1,8 +1,12 @@
 # The Long Crossing · Chapter one development plan
 
-[Next playtest plan · Immersion, new wells and discoveries](immersion-plan.md)
+[Phase 8 roadmap and playtest gates](immersion-plan.md#84--the-missing-perimeter) · The missing perimeter, Lab 7, Project Graft and the Sirocco report.
 
-**Chapter review · 7.6–7.10.** See the [playtest guide](chapter-playtest.md) for the direct crossing and seven optional saves. The report stops at intake verification. Endings remain open.
+**8.9 · [Contract fulfilled](immersion-plan.md#89--contract-fulfilled)** brings the first retrieval, photo credits and return to exploration into the Sirocco playtest.
+
+**Current plan · [8.7 through 9.2](immersion-plan.md#87--sirocco-and-the-return-journey).** Reopen exploration after landfall and connect the intake to the research bench. Contract Fulfilled, The Gardener and Project Graft are successive milestones. Each ends with credits drawn from the player’s photographs and a choice to continue or return to the title.
+
+**Chapter review · 7.6–7.10.** See the [playtest guide](chapter-playtest.md) for the direct crossing and seven optional saves. This earlier build stopped at intake verification.
 
 **7.5 · The surveyor’s routine.** Make a short trip feel worth remembering before stretching the map. Use the existing wreck and flower beds to test what a player can see, take home and do between stops. Every phase ends with a playable crossing. Sirocco ends this chapter. Keep its consequences open.
 

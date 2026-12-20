@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { heightAt } from './terrain';
+import { heightAt, stainLimit, updateNearbyStains } from './terrain';
 import { sites, wormIds } from './chapter';
 
 export const WORM_BED = sites.worm1;
@@ -47,7 +47,8 @@ function wormPigment() {
 
 export function tintWormSand(floor: THREE.MeshBasicMaterial) {
   const pigment = wormPigment();
-  const centers = wormIds.map(id => new THREE.Vector2(sites[id].x, sites[id].z));
+  const buds = wormIds.map(id => sites[id]);
+  const centers = buds.slice(0, stainLimit).map(site => new THREE.Vector2(site.x, site.z));
   Object.assign(floor, { wormPigment: pigment });
   // The blossom shader supplies the shared basin coordinates.
   const lightSand = floor.onBeforeCompile;
@@ -70,6 +71,7 @@ export function tintWormSand(floor: THREE.MeshBasicMaterial) {
       }`);
   };
   floor.customProgramCacheKey = () => `${programKey}-worm-stains-${centers.length}`;
+  return updateNearbyStains(buds, site => site, (site, index) => centers[index].set(site.x, site.z));
 }
 
 type Ground = (x: number, z: number) => number;
@@ -254,11 +256,12 @@ export function createWormBed(center = WORM_BED) {
   setCenter(center);
   return {
     mesh, setCenter,
-    update(time: number, reduced: boolean, amount = 1) {
+    update(time: number, reduced: boolean, amount = 1, remnant = false) {
       clock.value = time;
       moving.value = reduced ? 0 : 1;
-      colony.visible = amount > 0;
-      merged.setDrawRange(0, growthIndices[Math.round(amount * tubes.length)]);
+      const drawnWorms = Math.max(Math.round(amount * tubes.length), remnant ? 2 : 0);
+      colony.visible = drawnWorms > 0;
+      merged.setDrawRange(0, growthIndices[drawnWorms]);
     },
   };
 }

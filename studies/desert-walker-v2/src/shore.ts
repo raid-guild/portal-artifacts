@@ -55,6 +55,35 @@ export function approachGap(x: number, z: number) {
   return gap;
 }
 
+// Treat the safe side of a clamped step as touching the berth.
+export const berthContact = .025;
+export const departureClearance = 4;
+
+export function restrictShoreDrive(start: { x: number; z: number }, next: { x: number; z: number }) {
+  if (Math.abs(next.x - oasisX) > 51 || Math.abs(next.z - oasisZ) > 56) return;
+  const endGap = approachGap(next.x, next.z);
+  if (endGap >= 0) return;
+  const startGap = approachGap(start.x, start.z);
+  // Older saves can sit slightly inside the berth. Allow them to leave
+  // that overlap, but do not move a turning chassis or its future feet deeper.
+  if (endGap >= startGap) return;
+  const dx = next.x - start.x, dz = next.z - start.z;
+  let clear = 0, blocked = 1;
+  for (let sample = 0; startGap > 0 && sample < 8; sample++) {
+    const middle = (clear + blocked) / 2;
+    if (approachGap(start.x + dx * middle, start.z + dz * middle) >= 0) clear = middle;
+    else blocked = middle;
+  }
+  next.x = start.x + dx * clear;
+  next.z = start.z + dz * clear;
+}
+
+export function departureSteer({ x, z, yaw }: { x: number; z: number; yaw: number }) {
+  const bearing = Math.atan2(z - oasisZ, oasisX - x);
+  const turn = bearing - yaw;
+  return Math.max(-1, Math.min(1, 3 * Math.atan2(Math.sin(turn), Math.cos(turn))));
+}
+
 export function shoreWalkable(x: number, z: number) {
   if (shoreDistance(x, z) < waterClearance) return false;
   const dx = x - oasisX;

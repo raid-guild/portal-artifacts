@@ -7,12 +7,13 @@ import './arrival.css';
 
 let skipScene: (() => void) | undefined;
 
-export type SurveySite = 'wreck' | 'flowers' | 'worms' | 'oasis' | 'pump' | 'hollow' | 'archive';
+export type SurveySite = 'wreck' | 'flowers' | 'worms' | 'oasis' | 'pump' | 'hollow' | 'archive' | 'greenhouse' | 'relay' | 'watchtower' | 'lab' | 'roamer';
 
 export function surveyName(site: SurveySite) {
   if (site === 'wreck') return 'Survey Walker 17';
   if (site === 'flowers') return 'Blood blossoms';
   if (site === 'worms') return 'Worm bed';
+  if (site === 'roamer') return 'Unidentified Walker';
   return sites[site].name;
 }
 
@@ -32,7 +33,7 @@ export function createArrivalScene(
   canvas: HTMLCanvasElement, wreck: Object3D, time: () => number, render: () => void,
   paused: () => boolean, reducedMotion: MediaQueryList, getDrone: () => DroneController | undefined,
   cue: (event: 'release' | 'flight' | 'idle' | 'latch') => void,
-  flowers?: Object3D,
+  flowers?: Object3D, skipped?: (site: SurveySite) => void,
 ) {
   const camera = new PerspectiveCamera(44, 1, .035, 650);
   const target = new Vector3();
@@ -46,6 +47,7 @@ export function createArrivalScene(
   const goggles = wreck.getObjectByName('Pilot survey goggles')!;
   const log = wreck.getObjectByName('Wreck log target')!;
   const oasis = wreck.parent?.getObjectByName('Sirocco oasis and moored survey airship');
+  const intake = oasis?.getObjectByName('Sirocco intake readings');
   const overlay = document.createElement('section');
   overlay.id = 'wreck-scene';
   overlay.hidden = true;
@@ -71,6 +73,8 @@ export function createArrivalScene(
   let showWalker = false;
   let site: SurveySite = 'wreck';
   let wildlife: Object3D | undefined;
+  let patrol: Object3D | undefined;
+  let emptySeat: Object3D | undefined;
   let lifted = false;
   let returnFocus: HTMLElement | undefined;
 
@@ -83,6 +87,7 @@ export function createArrivalScene(
     if (frame !== null) cancelAnimationFrame(frame);
     frame = null;
     overlay.hidden = true;
+    patrol = emptySeat = undefined;
     canvas.inert = false;
     canvas.dataset.wreckScene = 'complete';
     stagedDrone?.restore();
@@ -97,7 +102,11 @@ export function createArrivalScene(
     returnFocus = undefined;
   }
 
-  skip.onclick = finish;
+  function skipSurvey() {
+    skipped?.(site);
+    finish();
+  }
+  skip.onclick = skipSurvey;
   function tick() {
     frame = null;
     if (overlay.hidden || document.hidden || paused()) return;
@@ -125,6 +134,8 @@ export function createArrivalScene(
       wildlifeTarget ??= nextSite === 'flowers' ? flowers?.children[0] : undefined;
       if (!overlay.hidden || (nextSite === 'oasis' ? !oasis : nextSite !== 'wreck' && !wildlifeTarget)) return;
       wildlife = wildlifeTarget;
+      patrol = nextSite === 'roamer' ? wildlifeTarget : undefined;
+      emptySeat = patrol?.getObjectByName('Automatic Walker empty seat');
       site = nextSite;
       returnFocus = focus;
       title.textContent = surveyName(site);
@@ -140,21 +151,22 @@ export function createArrivalScene(
       overlay.hidden = false;
       canvas.inert = true;
       canvas.dataset.wreckScene = 'playing';
-      skipScene = finish;
+      skipScene = skipSurvey;
       skip.focus({ preventScroll: true });
       render();
     },
     shot(aspect: number) {
       if (overlay.hidden) return;
       if (frame === null && !document.hidden && !paused()) frame = requestAnimationFrame(tick);
-      const seconds = still ? 18 : (time() - startTime) / 1000;
+      const seconds = still ? (site === 'watchtower' ? 14.4 : site === 'lab' ? 11.7 : 18) : (time() - startTime) / 1000;
       const portrait = 1 - MathUtils.clamp(aspect, .48, 1);
       const overWorms = site === 'worms' || site === 'hollow';
       const overWildlife = overWorms || site === 'flowers';
-      const overStructure = site === 'pump' || site === 'archive';
+      const overPerimeter = site === 'greenhouse' || site === 'relay' || site === 'watchtower';
+      const overStructure = site === 'pump' || site === 'archive' || site === 'lab' || overPerimeter;
       const overOasis = site === 'oasis';
       const shot = seconds < 4 ? 'launch' : seconds < 8 ? 'chase' : seconds < 13 ? 'flyby'
-        : site === 'wreck' ? 'pilot' : site;
+        : site === 'wreck' ? 'pilot' : site === 'lab' && seconds >= 13 ? 'roof-breach' : site === 'watchtower' && seconds >= 15.25 ? 'padlock' : site;
       if (overlay.dataset.shot !== shot) overlay.dataset.shot = shot;
       showWalker = seconds < 8;
       const powered = seconds >= .63 && seconds < 13;
@@ -170,6 +182,10 @@ export function createArrivalScene(
           endpoint.y = Math.max(endpoint.y, origin.y + 2.1);
         } else if (overOasis) {
           oasis!.localToWorld(endpoint.set(16.5, 12.1, 12.5));
+        } else if (patrol) {
+          patrol.localToWorld(endpoint.set(-10.8, 6.6, 8.4));
+        } else if (site === 'lab') {
+          wildlife!.localToWorld(endpoint.set(19, 12, 23));
         } else if (overStructure) {
           wildlife!.localToWorld(endpoint.set(13.7, 8.7, 20.2));
         } else {
@@ -207,9 +223,9 @@ export function createArrivalScene(
           camera.position.copy(dronePosition).addScaledVector(direction, -4.5 - 1.8 * pullback)
             .addScaledVector(side, 1.65 - .45 * pullback);
           camera.position.y += 3.55 + .8 * pullback;
-          const landmark = overWildlife || overStructure ? wildlife! : overOasis ? oasis! : wreck;
+          const landmark = patrol ?? (overWildlife || overStructure ? wildlife! : overOasis ? oasis! : wreck);
           landmark.getWorldPosition(target);
-          target.y += overWildlife ? wildlifeHeight(0, 0) : overOasis ? 9.5 : overStructure ? 5.8 : 1.1;
+          target.y += patrol ? 1.7 : overWildlife ? wildlifeHeight(0, 0) : overOasis ? 9.5 : overStructure ? 5.8 : 1.1;
           target.lerp(dronePosition, .55 + .28 * pullback);
           camera.fov = 58 + 35 * portrait;
         }
@@ -236,16 +252,92 @@ export function createArrivalScene(
         wildlife!.localToWorld(target.set(aimX, wildlifeHeight(aimX, 0) + .15, 0));
         camera.fov = MathUtils.lerp(54, 40, progress) + portrait * 37;
       } else if (overOasis) {
-        // Cross the near waterline, then bank out to hold the lake and
-        // the moored balloon in the same composition.
-        const cross = MathUtils.smoothstep(seconds, 8, 11);
-        const reveal = MathUtils.smoothstep(seconds, 10, 15.8);
-        const x = 16.5 - 15 * cross - 8 * reveal;
-        const z = 12.5 - 5 * cross + 63 * reveal;
-        const y = 12.1 - 4 * cross + 15 * reveal;
-        oasis!.localToWorld(camera.position.set(x, y, z));
-        oasis!.localToWorld(target.set(-8 * reveal, MathUtils.lerp(2.5, 24, reveal), -1 - 3 * reveal));
-        camera.fov = MathUtils.lerp(55, 49, reveal) + 36 * portrait;
+        if (seconds < 14.2 || !intake) {
+          // Glide across the lake and climb until the mooring lines lead up
+          // to the retrieval gondola. The envelope stays readable on phones.
+          const cross = MathUtils.smoothstep(seconds, 8, 11.1);
+          const climb = MathUtils.smoothstep(seconds, 9.1, 13.8);
+          const x = 16.5 - 15 * cross + 5 * climb;
+          const z = 12.5 - 5 * cross + (31 + 25 * portrait) * climb;
+          const y = 12.1 - 4 * cross + 23 * climb;
+          oasis!.localToWorld(camera.position.set(x, y, z));
+          oasis!.localToWorld(target.set(-8 * climb, MathUtils.lerp(2.5, 35.1, climb), -1 - 3 * climb));
+          camera.fov = MathUtils.lerp(55, 53, climb) + 21 * portrait;
+        } else {
+          // Hold on the stopped flow and high-water dials near the sealed return.
+          const close = MathUtils.smoothstep(seconds, 14.2, 17.1);
+          intake.localToWorld(camera.position.set(-1.92 + 1.34 * close, 1.48 - .82 * close, 4.9 - 1.63 * close + 1.25 * portrait));
+          intake.localToWorld(target.set(-.62 + .38 * close, -.34 + .16 * close, -.16));
+          camera.fov = 34 + 15 * portrait;
+        }
+      } else if (site === 'greenhouse') {
+        // Stay outside the frame as the broken front bays bring the planting into view.
+        const pass = MathUtils.smoothstep(seconds, 8, 15.1);
+        wildlife!.localToWorld(camera.position.set(
+          MathUtils.lerp(13.7, .8, pass), MathUtils.lerp(8.7, 3.38, pass),
+          MathUtils.lerp(20.2, 8.2 + 4 * portrait, pass),
+        ));
+        wildlife!.localToWorld(target.set(-.7, MathUtils.lerp(4.3, 2.37, pass), -1.8));
+        camera.fov = MathUtils.lerp(48, 59, pass) + portrait * 23;
+      } else if (patrol && emptySeat) {
+        // Match the second Walker's course before holding on the unoccupied cab.
+        const pass = MathUtils.smoothstep(seconds, 8, 13.6);
+        const x = MathUtils.lerp(-10.8, -2.55, pass);
+        const y = MathUtils.lerp(6.6, 2.20, pass);
+        const z = MathUtils.lerp(8.4, 2.10 + portrait, pass);
+        patrol.localToWorld(camera.position.set(x, y, z));
+        patrol.localToWorld(target.set(-.5, 1.57, 0));
+        emptySeat.getWorldPosition(endpoint);
+        target.lerp(endpoint, pass);
+        camera.fov = MathUtils.lerp(49, 37, pass) + 22 * portrait;
+      } else if (site === 'relay') {
+        // Pass the bent gantry, then settle on the service papers and timing wheel.
+        const pass = MathUtils.smoothstep(seconds, 8, 14.5);
+        wildlife!.localToWorld(camera.position.set(
+          MathUtils.lerp(13.7, 2.35 + 1.6 * portrait, pass),
+          MathUtils.lerp(8.7, wildlifeHeight(2.35, 13.7) + 2.7, pass),
+          MathUtils.lerp(20.2, 13.7 + 2.3 * portrait, pass),
+        ));
+        wildlife!.localToWorld(target.set(
+          MathUtils.lerp(-4.2, 0, pass),
+          MathUtils.lerp(2.9, wildlifeHeight(0, 10.7) + .85, pass),
+          MathUtils.lerp(-4.25, 10.7, pass),
+        ));
+        camera.fov = MathUtils.lerp(50, 47, pass) + portrait * 22;
+      } else if (site === 'lab') {
+        // The front flight shows the stair approach. The reverse shot looks
+        // down through the broken roof toward the lower construction bay.
+        const pass = MathUtils.smoothstep(seconds, 8, 13);
+        if (seconds < 13) {
+          wildlife!.localToWorld(camera.position.set(19 + 8 * pass - portrait * 23, 12 + 2 * pass, 23 - 16 * pass + portrait * (20 + 22 * pass)));
+          wildlife!.localToWorld(target.set(0, 5.5, 1 + portrait * 8));
+          camera.fov = 47 + 28 * portrait;
+        } else {
+          const descend = MathUtils.smoothstep(seconds, 13, 17.6);
+          wildlife!.localToWorld(camera.position.set(14 - 7 * descend, 17 - 5 * descend, -27 + 3 * descend - portrait * 4));
+          wildlife!.localToWorld(target.set(.8, 4 - 2.3 * descend, -9.8));
+          camera.fov = 49 + 24 * portrait;
+        }
+      } else if (site === 'watchtower') {
+        if (shot !== 'padlock') {
+          // Pass above the gate to see the lamps from inside the fence.
+          const pass = MathUtils.smoothstep(seconds, 8, 13.1);
+          wildlife!.localToWorld(camera.position.set(
+            MathUtils.lerp(13.7, 5.3 + 5 * portrait, pass), MathUtils.lerp(8.7, 9.0, pass),
+            MathUtils.lerp(20.2, -12.4, pass),
+          ));
+          wildlife!.localToWorld(target.set(0, MathUtils.lerp(4.2, 6.8, pass), -2.9));
+          camera.fov = MathUtils.lerp(51, 44, pass) + 25 * portrait;
+        } else {
+          // Cut to the other side and hold where the shackle and keyhole are visible.
+          const close = MathUtils.smoothstep(seconds, 15.25, 16.55);
+          wildlife!.localToWorld(camera.position.set(
+            MathUtils.lerp(2.84, 2.42, close), MathUtils.lerp(1.72, 1.29, close),
+            MathUtils.lerp(7.65, 7.31 + .36 * portrait, close),
+          ));
+          wildlife!.localToWorld(target.set(2.10, 1.16, 6.20));
+          camera.fov = 33 + portrait * 16;
+        }
       } else if (overStructure) {
         // Hold the entire silhouette against the basin before approaching the yard.
         const pass = MathUtils.smoothstep(seconds, 9.35, 15.5);

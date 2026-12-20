@@ -1,4 +1,6 @@
 import type { FieldLog } from './discovery';
+import { labHazeAt } from './lab-conditions';
+import { boundaryAt } from './survey-boundary';
 import type { Voyage } from './voyage';
 
 export const faultIds = ['throttle', 'scope', 'drone', 'health', 'goggles'] as const;
@@ -86,8 +88,14 @@ export function tickCondition(ctx: Voyage, stable: boolean, onWorms = false) {
   if (!log) return;
   const status = condition(log);
   const { age, event } = stormWindow(log.journeySeconds ?? 0);
-  if (!manualEnvironment) ctx.storm = progression(age);
-  canvas.dataset.stormStage = ctx.storm <= 0 ? 'clear' : manualEnvironment
+  const openStorm = manualEnvironment ? ctx.manualStorm ??= ctx.storm : progression(age);
+  const localStorm = openStorm * (1 - labHazeAt(ctx.pose));
+  const edgeStorm = (typeof __GAME__ === 'undefined' || __GAME__) && ctx.pose
+    ? boundaryAt(ctx.pose).storm : 0;
+  const recovering = canvas.dataset.perimeter === 'parked' || canvas.dataset.perimeter === 'returning';
+  const perimeterStorm = recovering ? Math.min(.60, edgeStorm) : edgeStorm;
+  ctx.storm = Math.max(localStorm, perimeterStorm);
+  canvas.dataset.stormStage = ctx.storm <= 0 ? 'clear' : perimeterStorm > localStorm || manualEnvironment
     ? ctx.storm > peakThreshold ? 'peak' : 'warning'
     : age < stormWarningSeconds ? 'warning'
       : age < stormWarningSeconds + stormPeakSeconds ? 'peak' : 'fading';
@@ -107,7 +115,7 @@ export function tickCondition(ctx: Voyage, stable: boolean, onWorms = false) {
   const exposed = canvas.dataset.camera === 'outside' || canvas.dataset.camera === 'stairs';
   if (!fault(log, 'health')) {
     const risk = onWorms && exposed ? 1 / healthWormSeconds
-      : exposed && ctx.storm > peakThreshold ? 1 / healthWindSeconds
+      : exposed && localStorm > peakThreshold ? 1 / healthWindSeconds
         : -.25;
     status.exposure = Math.min(1, Math.max(0, status.exposure + (risk > 0 && !onWorms ? windySeconds : dt) * risk));
     if (status.exposure >= 1 - 1e-6) {
@@ -116,9 +124,10 @@ export function tickCondition(ctx: Voyage, stable: boolean, onWorms = false) {
     }
   }
   const strike = event < 0 && manualEnvironment ? 0 : event;
-  if (ctx.storm <= .50 || stable && ctx.drive === 'parked') status.stormRisk = 0;
-  else if (ctx.storm > peakThreshold && strike > status.lastStrike) {
-    status.stormRisk = Math.min(stormDamageSeconds, status.stormRisk + windySeconds * ctx.storm * (walking ? 1 + .5 * ctx.throttle : 1));
+  // The perimeter sets visibility and interference. Only a passing weather front causes damage.
+  if (localStorm <= .50 || stable && ctx.drive === 'parked') status.stormRisk = 0;
+  else if (localStorm > peakThreshold && strike > status.lastStrike) {
+    status.stormRisk = Math.min(stormDamageSeconds, status.stormRisk + windySeconds * localStorm * (walking ? 1 + .5 * ctx.throttle : 1));
     if (status.stormRisk >= stormDamageSeconds) {
       for (let offset = 0; offset < stormTargets.length; offset++) {
         const target = stormTargets[(strike + offset) % stormTargets.length];

@@ -1,11 +1,13 @@
-import { chapterFor, siteIds, sites, type SiteId } from './chapter';
+import { chapterFor, landmarkIds, siteIds, sites, type SiteId } from './chapter';
 import type { FieldLog } from './discovery';
 import type { DrivePose } from './navigation';
 import type { SurveySite } from './arrival';
 import { forwardGap } from './cruise';
 
 export function surveyKind(id: SiteId): SurveySite {
-  if (id === 'hollow' || id === 'pump' || id === 'archive' || id === 'oasis') return id;
+  if (id === 'hollow' || id === 'oasis') return id;
+  const landmark = landmarkIds.find(known => known === id);
+  if (landmark) return landmark;
   return sites[id].kind === 'worm' ? 'worms' : 'flowers';
 }
 
@@ -27,7 +29,8 @@ export function nextSurvey(log: FieldLog, pose: DrivePose, cruise = false) {
       (kind === 'flowers' && (log.flowersShown || log.flowerSurveyPending !== undefined)) ||
       (kind === 'worms' && (log.wormsShown || log.wormSurveyPending));
     if (repeat) {
-      if (cruise) clearance = Math.min(clearance, forwardGap(pose, site, site.radius));
+      // Recurring wild beds are optional after the first discovery.
+      if (cruise && (!site.kind || site.note)) clearance = Math.min(clearance, forwardGap(pose, site, site.radius));
       continue;
     }
     const d = cruise ? forwardGap(pose, site, site.radius)

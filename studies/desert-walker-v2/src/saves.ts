@@ -1,7 +1,8 @@
 import { condition, faultIds, fullThrottleSeconds, stormDamageSeconds, type Condition, type Fault } from './condition';
-import { fixedFlowerIds, fixedSite, fixedSiteIds, fixedWellIds, seededSiteIds, seededWellCatalogue,
+import { fixedFlowerIds, fixedSite, fixedSiteIds, fixedWellIds, sampleIds, seededSiteIds, seededWellCatalogue,
   type Chapter, type SampleId, type SiteId, type WellId } from './chapter';
-import { cultureTrailSteps, maxCultureContacts, type Culture } from './culture';
+import { cultureBatchSteps, cultureTrailSteps, legacyCultureContacts, maxCultureContacts, type Culture } from './culture';
+import { intakeComparisonAvailable } from './research';
 import { harvestedTotals } from './harvest';
 import type { Layout } from './well-layout';
 import { availableSites, isWaypoint, MAX_FIELD_NOTES, MAX_WAYPOINT_NAME, MAX_WAYPOINT_NOTES, MAX_WAYPOINTS, type FieldLog } from './discovery';
@@ -37,7 +38,7 @@ export type Slot = {
 export const MAX_SAVES = 12;
 export const MAX_SAVE_NAME = 48;
 // Allow an indented export with a full route, footprints, notes and growth map.
-export const MAX_SAVE_BYTES = 256 * 1024;
+export const MAX_SAVE_BYTES = 512 * 1024;
 const storageKey = 'the-long-crossing.journeys.v1';
 const worldLimit = 1_000_000;
 const headingLimit = Math.PI * 2;
@@ -95,7 +96,11 @@ function readLayout(value: unknown): Layout {
 function readCulture(value: unknown, journeySeconds: number, samples?: SampleId[]): Culture {
   const source = object(value);
   const culture: Culture = {};
-  for (const key of ['flower', 'worm', 'shoot', 'trial', 'armed'] as const) {
+  const legacy = source.ledger === undefined;
+  if (!legacy && source.ledger !== 2 || legacy && (source.legacyPairsUsed !== undefined || source.discardedSteps !== undefined)) {
+    throw new Error('The culture ledger version is invalid.');
+  }
+  for (const key of ['flower', 'worm', 'shoot', 'trial', 'armed', 'intakeCompared'] as const) {
     if (source[key] === undefined) continue;
     if (source[key] !== true) throw new Error('The culture record is invalid.');
     culture[key] = true;
@@ -105,20 +110,30 @@ function readCulture(value: unknown, journeySeconds: number, samples?: SampleId[
       (culture.shoot && !(culture.flower && culture.worm)) ||
       ((culture.trial || culture.armed) && !culture.shoot)) throw new Error('The culture record is incomplete.');
   if (source.pairsUsed !== undefined) {
-    culture.pairsUsed = number(source.pairsUsed, 1, maxCultureContacts / cultureTrailSteps);
+    const maximum = legacy ? legacyCultureContacts / cultureBatchSteps : Math.floor(Number.MAX_SAFE_INTEGER / cultureTrailSteps);
+    culture.pairsUsed = number(source.pairsUsed, 1, maximum);
     if (!culture.shoot || !Number.isInteger(culture.pairsUsed)) throw new Error('The vat ledger is invalid.');
   }
+  const pairs = culture.pairsUsed ?? 0;
+  const oldPairs = legacy ? pairs : source.legacyPairsUsed === undefined
+    ? 0 : number(source.legacyPairsUsed, 1, Math.min(pairs, legacyCultureContacts / cultureBatchSteps));
+  if (!Number.isInteger(oldPairs)) throw new Error('The legacy vat ledger is invalid.');
+  if (oldPairs) culture.legacyPairsUsed = oldPairs;
   if (source.remaining !== undefined) {
-    culture.remaining = number(source.remaining, 1, cultureTrailSteps - 1);
-    if (!culture.pairsUsed || culture.armed || !Number.isInteger(culture.remaining)) {
+    const batch = pairs === oldPairs ? cultureBatchSteps : cultureTrailSteps;
+    culture.remaining = number(source.remaining, 1, batch - 1);
+    if (!pairs || (legacy && culture.armed) || !Number.isInteger(culture.remaining)) {
       throw new Error('The Propagation charge is invalid.');
     }
   }
+  const maxContacts = legacy ? legacyCultureContacts : maxCultureContacts;
   if (source.trail !== undefined) {
     if (!culture.trial && !culture.pairsUsed) throw new Error('The culture trail is invalid.');
     let lastPlanting = 0;
-    culture.trail = array(source.trail, maxCultureContacts).map(value => {
-      const contact = object(value);
+    culture.trail = array(source.trail, maxContacts).map(value => {
+      const contact = !legacy && Array.isArray(value) && value.length === 4
+        ? { worldX: value[0], worldZ: value[1], yaw: value[2], at: value[3] }
+        : object(value);
       const at = number(contact.at, lastPlanting, journeySeconds);
       lastPlanting = at;
       return {
@@ -130,12 +145,21 @@ function readCulture(value: unknown, journeySeconds: number, samples?: SampleId[
     });
   }
   const contacts = culture.trail?.length ?? 0;
-  const planted = (culture.pairsUsed ?? 0) * cultureTrailSteps - (culture.remaining ?? 0);
-  if (contacts < planted || contacts > planted + (culture.trial ? cultureTrailSteps : 0) ||
-      culture.armed && contacts + cultureTrailSteps > maxCultureContacts ||
-      contacts + (culture.remaining ?? 0) > maxCultureContacts) {
+  if (source.discardedSteps !== undefined) {
+    culture.discardedSteps = number(source.discardedSteps, cultureBatchSteps, Number.MAX_SAFE_INTEGER - maxCultureContacts);
+    if (culture.discardedSteps % cultureBatchSteps || contacts <= maxContacts - cultureBatchSteps) {
+      throw new Error('The retained Propagation trail is invalid.');
+    }
+  }
+  const lifetimeContacts = contacts + (culture.discardedSteps ?? 0);
+  const planted = oldPairs * cultureBatchSteps + (pairs - oldPairs) * cultureTrailSteps - (culture.remaining ?? 0);
+  if (lifetimeContacts < planted || lifetimeContacts - planted > (culture.trial ? cultureBatchSteps : 0) ||
+      (legacy && (contacts + (culture.remaining ?? 0) > maxContacts ||
+        culture.armed && contacts + cultureBatchSteps > maxContacts))) {
     throw new Error('The culture trail does not match the Propagation charge.');
   }
+  if (!legacy || culture.armed || pairs) culture.ledger = 2;
+  if (legacy && culture.remaining) culture.armed = true;
   return culture;
 }
 
@@ -195,9 +219,14 @@ function readChapter(value: unknown, journeySeconds: number, samples?: SampleId[
     ...(source.paperTimes === undefined ? {} : { paperTimes }),
     ...(culture === undefined ? {} : { culture }),
   };
+  if (culture?.intakeCompared && !intakeComparisonAvailable({ chapter, samples })) {
+    throw new Error('The intake comparison needs the Sirocco log, water specimen and cultivated shoot.');
+  }
   if (culture?.armed || culture?.pairsUsed) {
     const loads = harvestedTotals(chapter);
-    const required = (culture.pairsUsed ?? 0) + (culture.armed ? 1 : 0);
+    // A legacy armed batch reserved one pair. Current saves can wait with empty vats.
+    const legacyArmed = object(source.culture).ledger === undefined && object(source.culture).armed === true;
+    const required = (culture.pairsUsed ?? 0) + (legacyArmed ? 1 : 0);
     if (!chapter.harvester || loads.flower < required || loads.worm < required) {
       throw new Error('The Propagation charge needs material from both vats.');
     }
@@ -227,13 +256,15 @@ function readFieldLog(value: unknown): FieldLog {
     ? recovered ? { ...condition({ seen, recovered, notes: '' }), goggles: 'broken' as const } : undefined
     : readCondition(log.condition, recovered);
   const journeySeconds = log.journeySeconds === undefined ? undefined : number(log.journeySeconds, 0, Number.MAX_SAFE_INTEGER);
-  const samples = log.samples === undefined ? undefined : array(log.samples, 6).map((item): SampleId => {
-    if (item !== 'glass' && item !== 'flower' && item !== 'worm' &&
-        item !== 'mineral' && item !== 'foil' && item !== 'water') throw new Error('Unknown specimen.');
-    return item;
+  const samples = log.samples === undefined ? undefined : array(log.samples, sampleIds.length).map(item => {
+    if (!sampleIds.includes(item as SampleId)) throw new Error('Unknown specimen.');
+    return item as SampleId;
   });
   if (samples && new Set(samples).size !== samples.length) throw new Error('Duplicate specimen.');
   const chapter = log.chapter === undefined ? undefined : readChapter(log.chapter, journeySeconds ?? 0, samples);
+  if (log.contractFulfilled !== undefined && (log.contractFulfilled !== true || !chapter?.papers.includes('oasis'))) {
+    throw new Error('The contract completion record requires the Sirocco intake log.');
+  }
   const siteIds: readonly SiteId[] = chapter?.layout ? seededSiteIds : fixedSiteIds;
   const wellIds: readonly WellId[] = chapter?.layout ? seededWellCatalogue : fixedWellIds;
   const ids = new Set<number>();
@@ -265,6 +296,13 @@ function readFieldLog(value: unknown): FieldLog {
     ...(log.cruiseSeconds === undefined ? {} : { cruiseSeconds: number(log.cruiseSeconds, 0, 60) }),
     ...(journeySeconds === undefined ? {} : { journeySeconds }),
     ...(log.relayReceived === undefined ? {} : { relayReceived: flag(log.relayReceived) }),
+    ...(log.roamerSurveyed === undefined ? {} : { roamerSurveyed: flag(log.roamerSurveyed) }),
+    ...(log.roamerRead === undefined ? {} : { roamerRead: flag(log.roamerRead) }),
+    ...(log.labRecording === undefined ? {} : { labRecording: flag(log.labRecording) }),
+    ...(log.labPhoto === undefined ? {} : { labPhoto: flag(log.labPhoto) }),
+    ...(log.labShutdown === undefined ? {} : { labShutdown: flag(log.labShutdown) }),
+    ...(log.graftSeen === undefined ? {} : { graftSeen: flag(log.graftSeen) }),
+    ...(log.contractFulfilled === true ? { contractFulfilled: true as const } : {}),
     ...(pins === undefined ? {} : { pins }),
     ...(waypoint === undefined ? {} : { waypoint }),
     ...(approachShown === undefined ? {} : { approachShown }),
@@ -455,18 +493,34 @@ export function listSaves(): Slot[] {
   }
 }
 
+function storeSaves(saves: readonly Slot[]) {
+  const packed = saves.map(slot => {
+    const log = slot.journey.fieldLog;
+    const chapter = log?.chapter;
+    const culture = chapter?.culture;
+    if (culture?.ledger !== 2 || !culture.trail) return slot;
+    // Local storage uses UTF-16. Keep the object keys in exported files, while
+    // packing repeated contact fields in the browser's save collection.
+    const trail = culture.trail.map(({ worldX, worldZ, yaw, at }) => [worldX, worldZ, yaw, at]);
+    return { ...slot, journey: { ...slot.journey, fieldLog: { ...log, chapter: {
+      ...chapter, culture: { ...culture, trail },
+    } } } };
+  });
+  localStorage.setItem(storageKey, JSON.stringify(packed));
+}
+
 export function writeSave(slot: Slot): void {
   const validated = readSlot(slot);
   const saves = readSaves().filter(existing => existing.id !== validated.id);
   if (saves.length >= MAX_SAVES) throw new Error('All journey slots are in use.');
   saves.push(validated);
-  localStorage.setItem(storageKey, JSON.stringify(saves));
+  storeSaves(saves);
 }
 
 export function removeSave(id: string): void {
   const saves = readSaves();
   const remaining = saves.filter(slot => slot.id !== id);
-  if (remaining.length !== saves.length) localStorage.setItem(storageKey, JSON.stringify(remaining));
+  if (remaining.length !== saves.length) storeSaves(remaining);
 }
 
 export function storageAvailable(): boolean {

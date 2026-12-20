@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 import type { GaitState } from './gait';
+import { createLabAudio } from './lab-audio';
 import truckUrl from './truck.wav?url';
 
 type Switch = 'stable' | 'lights' | 'headlights' | 'drive';
@@ -466,6 +467,7 @@ function buildAudio(canvas: HTMLCanvasElement) {
 
   return {
     context,
+    ...(__GAME__ ? { labLevel: createLabAudio(context, master) } : {}),
     async startEngine(cold: boolean, shouldStart: () => boolean) {
       if (truck) return;
       truckBuffer ??= fetch(truckUrl).then(async (response) => {
@@ -879,6 +881,8 @@ export function createAmbience(
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const ray = new THREE.Raycaster();
   const cursor = new THREE.Vector2();
+  const lab = __GAME__ ? scene.getObjectByName('Lab 7') : undefined;
+  const labPoint = __GAME__ ? new THREE.Vector3() : undefined;
   const born = performance.now();
   let stable = false;
   let lamps = true;
@@ -1020,6 +1024,15 @@ export function createAmbience(
         lastMix = now;
       }
     }
+    if (__GAME__ && audio?.labLevel) {
+      const haze = paused || !sound || document.hidden || audio.context.state !== 'running'
+        ? 0 : Number(canvas.dataset.labHaze) || 0;
+      if (haze > 0 && lab && labPoint && (outside || stairs)) {
+        lab.worldToLocal(labPoint.copy(camera.position));
+        const inBuilding = Math.abs(labPoint.x) < 9 && labPoint.z > -20.2 && labPoint.z < 11;
+        audio.labLevel(haze * (document.getElementById('lab-video') ? .035 : inBuilding ? .4 : .22));
+      } else audio.labLevel(haze * .105);
+    }
     hatch = hatchState;
     audio?.dronePower(droneFlying && sound && !document.hidden ? (inside ? .55 : .79) : 0);
     schedule();
@@ -1028,6 +1041,7 @@ export function createAmbience(
   document.addEventListener('visibilitychange', () => {
     audio?.level(sound && !document.hidden, __GAME__ ? volume * sceneLevel : 1);
     if (document.hidden) {
+      if (__GAME__) audio?.labLevel?.(0);
       audio?.dronePower(0);
       clearTimeout(timer);
       if (frame !== undefined) cancelAnimationFrame(frame);
@@ -1074,6 +1088,7 @@ export function createAmbience(
       pause(value: boolean) {
         paused = value;
         if (paused) {
+          audio?.labLevel?.(0);
           clearTimeout(timer);
           if (frame !== undefined) cancelAnimationFrame(frame);
           frame = timer = undefined;

@@ -1,0 +1,75 @@
+#retrieval-film {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow: hidden;
+  pointer-events: none;
+  color: #fae3bd;
+  background: linear-gradient(180deg, #130f0bec, transparent 17%, transparent 79%, #130f0b 100%);
+  box-shadow: inset 0 1.8rem #130f0b, inset 0 -1.8rem #130f0b;
+}
+#retrieval-film p, #retrieval-film button { position: absolute; margin: 0; }
+#retrieval-location {
+  left: max(1rem, env(safe-area-inset-left));
+  top: calc(2.5rem + env(safe-area-inset-top));
+  font-size: .8rem;
+  letter-spacing: .12em;
+  text-shadow: 0 1px 4px #130f0b;
+}
+#retrieval-captions {
+  max-width: 44rem;
+  width: calc(100% - 2rem);
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(5.6rem + env(safe-area-inset-bottom));
+  padding: .64rem 1rem;
+  background: #1d160fe0;
+  text-align: center;
+  font-size: clamp(.92rem, 2.8vw, 1.15rem);
+  line-height: 1.4;
+}
+#retrieval-captions:empty { display: none; }
+#skip-retrieval-film {
+  pointer-events: auto;
+  bottom: calc(2.4rem + env(safe-area-inset-bottom));
+  right: max(1rem, env(safe-area-inset-right));
+  min-height: 2.75rem;
+  padding: .5rem .8rem;
+  color: inherit;
+  background: #252019eb;
+  border: 1px solid #a58156;
+  border-radius: .24rem;
+}
+#skip-retrieval-film:focus-visible { outline: 2px solid #ffe7b8; outline-offset: 3px; }
+body.game:has(#retrieval-film) :is(#voyage-nav, .view-controls, #survey-goggles, #orders-message, #signal-message, #object-tag, #walker-fps) {
+  visibility: hidden;
+}
+body.game #rear-transmit-report:not(:focus-visible) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  clip-path: inset(50%);
+  overflow: hidden;
+  pointer-events: none;
+}
+.title-ending-stamp {
+  margin-block: .7rem;
+  color: inherit;
+  font-size: .8rem;
+  letter-spacing: .05em;
+}
+.title-ending-stamp:not([hidden]) {
+  display: inline-block;
+  padding: .38rem .55rem;
+  border: 1px solid var(--title-rule);
+  border-radius: .17rem;
+  font-family: var(--game-mono, monospace);
+  text-transform: uppercase;
+}
+#retrieval-confirm-dialog [role="alert"]:not([hidden]) {
+  margin: .6rem 0 0;
+  color: #ffd293;
+}

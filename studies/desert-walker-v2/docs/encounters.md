@@ -58,7 +58,7 @@ The Black Hollow comes **after Pump House Six** on the chart route. Smaller worm
 
 A well is a recurring patch of flowers or worms. Scatter them unevenly in sheltered ground. A few are easy to find. Others only show from the right angle. Keep each one in the same place for the life of the journey. Let the pilot decide which deserve a pin.
 
-**Pump House Six.** Recover the harvester and a pair of collection vats together. Fit the harvester to the drone so the pilot can work either kind of well from the cabin. Use the same targeting and collection controls at both. **Take specimen** keeps a single specimen in a display jar. **Harvest** gathers the available patch into the corresponding vat. No timing challenge or extra handling between trips.
+**Pump House Six.** Recover the harvester and a pair of collection vats together. An anomaly signal gives the bearing to a nearby bed. Park within reach and complete **Harvest** in Resonance to fill the corresponding vat. On foot, use **Inspect specimen** to take a sample for the cabinet. A few survivors remain in the stain for anyone still missing that jar.
 
 **The stain stays.** A harvested flower bed leaves a vivid blood-red patch of bare sand. A harvested worm colony leaves a jet-black patch. Keep the stain’s full shape and color through depletion and recovery. From the scope, a flat stain means the pilot has found a well. Petals catching the light or a ripple of black bodies tell them it has come back.
 

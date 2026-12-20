@@ -5,7 +5,7 @@ import { flowerIds, sites, wormIds } from '../src/chapter';
 import type { FrameMetrics } from '../src/measure';
 import { parseSave } from '../src/saves';
 import { wellLayout } from '../src/well-layout';
-import { load } from './field-trial';
+import { harvestBed, load } from './field-trial';
 
 async function visibleColony(page: Page) {
   return page.evaluate(() => {
@@ -56,22 +56,26 @@ for (const [id, viewport] of [
     const { canvas, click, tick, errors } = await load(page, 'seeded-render-' + id, slot);
     const before = await visibleColony(page);
     const originalCenters = (ids: readonly (keyof typeof sites)[]) => ids.map(id => [sites[id].x, sites[id].z]);
-    expect(before).toMatchObject({
-      flowerCenters: [...originalCenters(flowerIds), ...seeded.filter(well => well.id.startsWith('flower')).map(well => [well.x, well.z])],
-      wormCenters: [...originalCenters(wormIds), ...seeded.filter(well => well.id.startsWith('worm')).map(well => [well.x, well.z])],
-      programKey: expect.stringMatching(/blossom-beds-6-.*worm-stains-5/),
-    });
-    expect(before.flowerRoots).toEqual(before.flowerCenters);
+    expect(before.programKey).toMatch(/blossom-beds-8-.*worm-stains-8/);
+    for (const [kind, ids, centers] of [
+      ['flower', flowerIds, before.flowerCenters], ['worm', wormIds, before.wormCenters],
+    ] as const) {
+      const catalogue = [...originalCenters(ids), ...seeded.filter(well => well.id.startsWith(kind)).map(well => [well.x, well.z])];
+      expect(centers).toHaveLength(8);
+      expect(catalogue).toEqual(expect.arrayContaining(centers));
+      if (id.startsWith(kind)) expect(centers).toContainEqual([site.x, site.z]);
+      if (kind === 'flower') expect(before.flowerRoots).toEqual(catalogue);
+    }
     expect(before.flowerCount).toBeLessThanOrEqual(3);
     if (id === 'flower5') {
       expect(before.activeFlower).toEqual([site.x, 0, site.z]);
       expect(before.visibleSprigs).toBeGreaterThan(0);
-      await page.screenshot({ path: info.outputPath('from-the-pilot-seat.jpg'), quality: 93 });
+      await page.screenshot({ timeout: 45000, path: info.outputPath('from-the-pilot-seat.jpg'), quality: 93 });
       await page.keyboard.press('p');
       await tick(.4);
       await expect(canvas).toHaveAttribute('data-periscope', 'active');
       for (let press = 0; press < 7; press++) await page.keyboard.press('ArrowDown');
-      await page.screenshot({ path: info.outputPath('through-the-periscope.jpg'), quality: 93 });
+      await page.screenshot({ timeout: 45000, path: info.outputPath('through-the-periscope.jpg'), quality: 93 });
       await page.keyboard.press('Escape');
       await tick(.4);
     } else {
@@ -80,14 +84,18 @@ for (const [id, viewport] of [
       expect(before.visibleWormIndices).toBeGreaterThan(0);
     }
 
-    await click('goggles-drone');
-    await tick(.2);
-    await click('drone-launch');
-    await tick(.2, 30);
-    await expect(canvas).toHaveAttribute('data-drone-phase', 'survey');
-    await click('drone-expand');
-    await tick(.2);
-    await expect(canvas).toHaveAttribute('data-drone-expanded', 'true');
+    async function launchCamera() {
+      await click('goggles-drone');
+      await tick(.2);
+      await click('drone-launch');
+      await tick(.2, 30);
+      await expect(canvas).toHaveAttribute('data-drone-phase', 'survey');
+      await click('drone-expand');
+      await tick(.2);
+      await expect(canvas).toHaveAttribute('data-drone-expanded', 'true');
+    }
+
+    await launchCamera();
     // Keep the actual drone camera position. Aim the lens at the centre of
     // the patch for two matched frames of terrain with and without organisms.
     const photograph = async (name: string) => {
@@ -100,7 +108,7 @@ for (const [id, viewport] of [
         camera.lookAt(basin.localToWorld(target));
         renderer.render(scene, camera);
       }, site);
-      await page.screenshot({ path: info.outputPath(name + '.jpg'), quality: 93 });
+      await page.screenshot({ timeout: 45000, path: info.outputPath(name + '.jpg'), quality: 93 });
     };
     await photograph('drone-live-colony');
     const metrics = JSON.parse((await canvas.getAttribute('data-frame-metrics'))!) as FrameMetrics;
@@ -109,16 +117,20 @@ for (const [id, viewport] of [
     expect(metrics.estimatedSceneTextureBytes).toBeLessThanOrEqual(34_000_000);
     console.log('colony frame', id, viewport, metrics);
 
-    await click('drone-harvest');
-    await expect(page.locator('#collect-harvest')).toBeVisible();
-    await click('collect-harvest');
-    await expect(page.locator('.field-equipment')).toContainText(id === 'flower5' ? 'red vat' : 'black vat');
-    await click('put-down');
+    await click('close-drone-remote');
+    await tick(.2, 30);
+    await expect(canvas).toHaveAttribute('data-drone-phase', 'docked');
+    await harvestBed(page, tick, id === 'flower5' ? 'red' : 'black');
     await tick(.2);
     const after = await visibleColony(page);
     expect(after.flowerCenters).toEqual(before.flowerCenters);
     expect(after.wormCenters).toEqual(before.wormCenters);
-    expect(id === 'flower5' ? after.visibleSprigs : after.visibleWormIndices).toBe(0);
+    if (id === 'flower5') expect(after.visibleSprigs).toBe(3);
+    else {
+      expect(after.visibleWormIndices).toBeGreaterThan(0);
+      expect(after.visibleWormIndices).toBeLessThan(before.visibleWormIndices / 10);
+    }
+    await launchCamera();
     await photograph('drone-harvested-stain');
     expect(shaderErrors).toEqual([]);
     expect(errors).toEqual([]);

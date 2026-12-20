@@ -1,6 +1,8 @@
 import { Raycaster, Vector2, type Camera } from 'three';
 import { faultIds, type Fault } from './condition';
+import { perimeterAdvice } from './advisory';
 import type { FieldLog } from './discovery';
+import { gardenerReady, graftReady, intakeComparisonAvailable, reportReady } from './research';
 import { acknowledgeFaults, hasUnreadFaults, repairLocations } from './system-status';
 import type { addRearCamera } from './rear-camera';
 import type { createDronePanel } from './drone-panel';
@@ -15,13 +17,39 @@ const landingBrief = [
   'All observations are company',
   'property under your original NDA.',
 ];
+const roamingSignal = [
+  'Survey Walker X-19. Unit 23.',
+  'Autonomous navigation engaged.',
+  'Delivery authorization confirmed.',
+  'Destination… Laboratory Seven.',
+  'Awaiting clearance.',
+  'Clearance not received.',
+  'Repeating route.',
+  'Cycle… forty-seven thousand,',
+  'six hundred and twelve.',
+];
+type RearPage = 'status' | 'objectives' | 'signal';
 
 function assignment(log: FieldLog, state: DOMStringMap): string[] | undefined {
-  if (log.chapter?.papers.includes('oasis')) return ['Intake verified. Report ready.', 'Report held on clipboard.'];
   if (state.surveyHold) return [state.surveySite!, state.surveyHold];
+  if (state.arrived === 'true' && state.drive === 'walking') {
+    return ['Turning away from shore.', 'Steering returns on open sand.'];
+  }
+  if (log.contractFulfilled) {
+    return ['Contract fulfilled.', 'Retrieval available on request.',
+      state.arrived === 'true' ? 'Close hatch. Unclamp. Press Walk.' : 'Continue survey at discretion.'];
+  }
+  if (reportReady(log)) {
+    const research = graftReady(log) ? 'Restricted research filed.'
+      : gardenerReady(log) ? 'Agricultural research filed.'
+      : intakeComparisonAvailable(log) && !log.chapter?.culture?.intakeCompared ? 'Compare water at culture bench.'
+      : 'See Culture log on clipboard.';
+    return ['Intake verified. Report ready.', research,
+      state.arrived === 'true' ? 'Close hatch. Unclamp. Press Walk.' : 'Continue survey at discretion.'];
+  }
   if (state.arrived === 'true') {
     const checkpoint = state.returnCheckpoint === 'saved' ? 'Return checkpoint in Saved Journeys.'
-      : state.returnCheckpoint ? 'Export return checkpoint from Menu.' : '';
+      : state.returnCheckpoint ? 'Export return checkpoint from Menu.' : 'Press Walk to return inland.';
     return ['File the log by the shore pump.', 'Stabilize and take the stairs.', checkpoint];
   }
   if (state.landfallApproach) return ['Sirocco ahead.', 'The Walker will park at the shore.'];
@@ -35,6 +63,7 @@ function assignment(log: FieldLog, state: DOMStringMap): string[] | undefined {
 export function createRearConsole(
   canvas: HTMLCanvasElement, camera: Camera, crt: ReturnType<typeof addRearCamera>,
   drone: ReturnType<typeof createDronePanel>, openRepair: (id: Fault) => void, render: () => void, log: FieldLog,
+  openLabRecording?: () => void, openRetrieval?: () => void,
 ) {
   const droneKey = document.querySelector<HTMLButtonElement>('#drone-tab')!;
   const statusKey = document.createElement('button');
@@ -47,14 +76,32 @@ export function createRearConsole(
   objectiveKey.id = 'rear-objectives';
   objectiveKey.textContent = 'Orders';
   statusKey.after(objectiveKey);
+  const signalKey = statusKey.cloneNode() as HTMLButtonElement;
+  signalKey.id = 'rear-signal';
+  signalKey.textContent = 'Signal';
+  objectiveKey.after(signalKey);
+  const labKey = statusKey.cloneNode() as HTMLButtonElement;
+  labKey.id = 'rear-lab-recording';
+  labKey.textContent = 'Lab 7 · Last transmission';
+  labKey.hidden = true;
+  labKey.removeAttribute('aria-pressed');
+  signalKey.after(labKey);
+  const reportKey = labKey.cloneNode() as HTMLButtonElement;
+  reportKey.id = 'rear-transmit-report';
+  labKey.after(reportKey);
   const message = document.createElement('p');
   message.id = 'orders-message';
   message.setAttribute('role', 'status');
   canvas.after(message);
+  const transcript = message.cloneNode() as HTMLParagraphElement;
+  transcript.id = 'signal-message';
+  message.after(transcript);
+  signalKey.setAttribute('aria-controls', transcript.id);
   const selectorKeys = {
     Drone: droneKey,
     Status: statusKey,
     Orders: objectiveKey,
+    Signal: signalKey,
     Color: document.querySelector<HTMLButtonElement>('#rear-color')!,
     Night: document.querySelector<HTMLButtonElement>('#rear-night')!,
   };
@@ -66,7 +113,7 @@ export function createRearConsole(
   faultsGroup.hidden = true;
   statusKey.after(faultsGroup);
 
-  let active: 'status' | 'objectives' | undefined;
+  let active: RearPage | undefined;
   let resumeDrone = false;
   let briefing = false;
   let signature = '';
@@ -75,6 +122,16 @@ export function createRearConsole(
   let faults: Fault[] = [];
   const ray = new Raycaster();
   const cursor = new Vector2();
+
+  function canTransmit() {
+    return !!openRetrieval && reportReady(log) && !briefing && active === 'objectives' &&
+      canvas.dataset.camera === 'monitor' && canvas.dataset.arrived === 'true' &&
+      canvas.dataset.drive === 'parked' && canvas.dataset.wreckScene !== 'playing';
+  }
+
+  reportKey.onclick = () => {
+    if (canTransmit() && !canvas.dataset.retrieval && !document.querySelector('dialog[open]')) openRetrieval?.();
+  };
 
   function repair(id: Fault) {
     if (active === 'status' && canvas.dataset.camera === 'monitor' && !document.querySelector('dialog[open]')
@@ -86,6 +143,11 @@ export function createRearConsole(
     active = undefined;
     objectiveKey.setAttribute('aria-pressed', 'false');
     objectiveKey.removeAttribute('aria-description');
+    signalKey.setAttribute('aria-pressed', 'false');
+    signalKey.removeAttribute('aria-description');
+    labKey.hidden = true;
+    reportKey.hidden = true;
+    transcript.textContent = '';
     delete canvas.dataset.rearPage;
     statusKey.setAttribute('aria-pressed', 'false');
     faultsGroup.hidden = true;
@@ -93,7 +155,7 @@ export function createRearConsole(
     resumeDrone = false;
   }
 
-  function select(page: 'status' | 'objectives') {
+  function select(page: RearPage) {
     if (canvas.dataset.camera !== 'monitor' || canvas.dataset.droneExpanded === 'true' ||
         document.querySelector('dialog[open]')) return;
     if (active === page) dismiss(true);
@@ -107,19 +169,30 @@ export function createRearConsole(
       if (page === 'status') acknowledgeFaults(canvas);
       statusKey.setAttribute('aria-pressed', String(page === 'status'));
       objectiveKey.setAttribute('aria-pressed', String(page === 'objectives'));
+      signalKey.setAttribute('aria-pressed', String(page === 'signal'));
+      if (page !== 'signal') {
+        labKey.hidden = true;
+        signalKey.removeAttribute('aria-description');
+        transcript.textContent = '';
+      }
       faultsGroup.hidden = page !== 'status';
     }
     render();
   }
   statusKey.onclick = () => select('status');
   objectiveKey.onclick = () => select('objectives');
+  signalKey.onclick = () => select('signal');
+  labKey.onclick = () => {
+    if (active === 'signal' && canvas.dataset.camera === 'monitor' && log.labRecording &&
+        !document.querySelector('dialog[open]')) openLabRecording?.();
+  };
   droneKey.addEventListener('click', () => dismiss(), true);
   for (const id of ['rear-color', 'rear-night']) {
     document.getElementById(id)!.addEventListener('click', () => dismiss(), true);
   }
   window.addEventListener('keydown', event => {
     if (document.querySelector('#context-wheel:not([hidden])')) return;
-    if (event.key !== 'Escape' || !active || canvas.dataset.camera !== 'monitor' ||
+    if (event.key !== 'Escape' || canvas.dataset.retrieval || !active || canvas.dataset.camera !== 'monitor' ||
         document.querySelector('dialog[open]')) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -154,11 +227,15 @@ export function createRearConsole(
           return button;
         }));
       }
-      const task = assignment(log, canvas.dataset);
-      const relay = log.relayReceived ? ['Ignore plume at 025° from landing.', 'Off course risks termination.'] : [];
+      const perimeter = perimeterAdvice(canvas.dataset);
+      const task = perimeter ? [perimeter.status, perimeter.action, perimeter.bearing] : assignment(log, canvas.dataset);
+      const relay = perimeter ? ['Survey Control transmission.', canvas.dataset.perimeter === 'warning' ? 'Automatic turnaround armed.' : '']
+        : log.relayReceived && !reportReady(log) ? ['Ignore plume at 025° from landing.', 'Off course risks termination.'] : [];
       const notice = [...(task ?? []), ...relay].filter(Boolean).join(' ');
-      if (notice !== announced) {
-        announced = notice;
+      // Treat a changing bearing as instrument data, not another incoming message.
+      const order = perimeter?.status ?? notice;
+      if (order !== announced) {
+        announced = order;
         unread = !!notice;
         message.textContent = notice ? 'Orders. ' + notice : '';
       }
@@ -178,8 +255,25 @@ export function createRearConsole(
       const description = lines?.filter(Boolean).join(' ');
       if (description && objectiveKey.ariaDescription !== description) objectiveKey.ariaDescription = description;
       const orderLight = unread ? reduced ? 1 : .85 + .15 * Math.cos(time * 3.7) : 0;
+      const reportLabel = canTransmit() ? (log.contractFulfilled ? 'Replay retrieval' : 'Send report') : undefined;
+      reportKey.hidden = !reportLabel;
+      if (reportLabel && reportKey.textContent !== reportLabel) reportKey.textContent = reportLabel;
+      const archived = !!openLabRecording && !!log.labRecording && active === 'signal';
+      labKey.hidden = !archived;
+      const signal = active === 'signal' ? log.roamerSurveyed ? roamingSignal
+        : archived ? ['Archive recovered from Lab 7.'] : ['No signal on file.'] : undefined;
+      if (signal) {
+        if (log.roamerSurveyed) log.roamerRead = true;
+        const copy = signal.join(' ') + (archived ? ' Lab 7 last transmission available.' : '');
+        if (signalKey.ariaDescription !== copy) {
+          signalKey.ariaDescription = copy;
+          transcript.textContent = copy;
+        }
+      }
+      signalKey.toggleAttribute('data-alert', !!log.roamerSurveyed && !log.roamerRead);
+      const signalLight = log.roamerSurveyed && !log.roamerRead ? reduced ? 1 : .85 + .15 * Math.cos(time * 3.7) : 0;
       crt.status!(active === 'status' ? faults : undefined, faults.length > 0,
-        drone.active && !drone.remote, time, reduced || !hasUnreadFaults(canvas), lines, brief, orderLight);
+        drone.active && !drone.remote, time, reduced || !hasUnreadFaults(canvas), lines, brief, orderLight, signal, signalLight, archived, reportLabel);
     },
     hit(event: PointerEvent): Action | undefined {
       if (canvas.dataset.camera !== 'monitor' || canvas.dataset.droneExpanded === 'true') return;
@@ -189,9 +283,16 @@ export function createRearConsole(
         label: selector,
         run: () => selectorKeys[selector].click(),
       };
-      if (active !== 'status') return;
+      if (!active) return;
       cursor.set((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2);
       ray.setFromCamera(cursor, camera);
+      if (active === 'signal' && !labKey.hidden && crt.labSignal!(ray)) {
+        return { label: labKey.textContent!, run: () => labKey.click() };
+      }
+      if (active === 'objectives') {
+        return !reportKey.hidden && crt.reportAction!(ray)
+          ? { label: reportKey.textContent!, run: () => reportKey.click() } : undefined;
+      }
       const id = crt.statusFault!(ray);
       if (id) return { label: repairLocations[id].label, run: () => repair(id) };
     },

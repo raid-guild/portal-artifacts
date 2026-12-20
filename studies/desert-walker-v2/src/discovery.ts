@@ -1,3 +1,4 @@
+import { labWalkable } from './lab-layout';
 import type { Condition } from './condition';
 import { fixedSite, landmarkIds, siteIds, sites, type Chapter, type SampleId, type SiteId, type WellId } from './chapter';
 
@@ -35,7 +36,14 @@ export type FieldLog = {
   cruiseSeconds?: number;
   journeySeconds?: number;
   relayReceived?: boolean;
+  roamerSurveyed?: boolean;
+  roamerRead?: boolean;
   flowersShown?: boolean;
+  labRecording?: boolean;
+  labPhoto?: boolean;
+  labShutdown?: boolean;
+  graftSeen?: boolean;
+  contractFulfilled?: true;
   condition?: Condition;
 };
 
@@ -143,25 +151,105 @@ export function avoidWreck<T extends Point>(start: Point, next: T): T {
 }
 
 export const landmarkWalkingBounds = {
-  pump: { minX: -4.2, maxX: 4.2, minZ: -3.6, maxZ: 1.1 },
-  archive: { minX: -3.7, maxX: 3.7, minZ: -3.9, maxZ: 1.5 },
+  pump: [{ minX: -4.2, maxX: 4.2, minZ: -3.6, maxZ: 1.1 }],
+  archive: [{ minX: -3.7, maxX: 3.7, minZ: -3.9, maxZ: 1.5 }],
+  greenhouse: [
+    { minX: .55, maxX: 2.15, minZ: 3.18, maxZ: 3.82 },
+    { minX: -2.55, maxX: -1.75, minZ: 2.55, maxZ: 3.05 },
+  ],
+  relay: [
+    { minX: -.8, maxX: .8, minZ: 10.38, maxZ: 11.02 },
+    { minX: 3.09, maxX: 5.19, minZ: -9.77, maxZ: -7.80 },
+    { minX: -7.78, maxX: -7.22, minZ: -6.89, maxZ: -6.41 },
+    { minX: -4.38, maxX: -3.82, minZ: -6.89, maxZ: -6.41 },
+  ],
+  watchtower: [
+    { minX: -1.7, maxX: 1.7, minZ: -3.7, maxZ: -.3 },
+    { minX: -7, maxX: -2, minZ: 5.8, maxZ: 6.2 },
+    { minX: 2, maxX: 7, minZ: 5.8, maxZ: 6.5 },
+    { minX: .4, maxX: 2, minZ: 2.78, maxZ: 3.42 },
+  ],
 };
-export const landmarkClearance = 11.5;
+export function landmarkClearance(id: typeof landmarkIds[number]) {
+  if (id === 'lab') return 23;
+  return id === 'relay' || id === 'greenhouse' ? 16 : 11.5;
+}
+export const greenhouseDoor = { halfWidth: 1.2, inner: 6.18, outer: 6.8 };
 
 // Include a little shoulder room at solid walls on foot.
-export function canWalkPastLandmarks(x: number, z: number) {
+export function canWalkPastLandmarks(x: number, z: number, fromX = x, fromZ = z, labHeight?: number) {
   return landmarkIds.every(id => {
-    const bounds = landmarkWalkingBounds[id];
     const dx = x - sites[id].x;
     const dz = z - sites[id].z;
-    return dx <= bounds.minX - .24 || dx >= bounds.maxX + .24 ||
-      dz <= bounds.minZ - .24 || dz >= bounds.maxZ + .24;
+    if (id === 'lab') return labWalkable(dx, dz, fromX - sites.lab.x, fromZ - sites.lab.z, labHeight);
+    const distanceSq = dx * dx + dz * dz;
+    if (id === 'greenhouse' &&
+        distanceSq > greenhouseDoor.inner ** 2 && distanceSq < greenhouseDoor.outer ** 2 &&
+        (dz <= 0 || Math.abs(dx) >= greenhouseDoor.halfWidth)) return false;
+    return landmarkWalkingBounds[id].every(bounds =>
+      dx <= bounds.minX - .24 || dx >= bounds.maxX + .24 ||
+      dz <= bounds.minZ - .24 || dz >= bounds.maxZ + .24);
   });
 }
 
 export function avoidLandmarks<T extends Point>(start: Point, next: T): T {
-  for (const id of landmarkIds) slideAround(start, next, sites[id], landmarkClearance);
+  for (const id of landmarkIds) {
+    if (id === 'lab') slidePastLab(start, next);
+    else slideAround(start, next, sites[id], landmarkClearance(id));
+  }
   return next;
+}
+
+// Convex envelope around the hangar, upper lab, and forward stair rails.
+const labFootprint = [
+  [-9.5, -20.4], [9.5, -20.4], [9.5, -7.7], [8.4, 11.4],
+  [2.75, 17.3], [-2.75, 17.3], [-8.4, 11.4], [-9.5, -7.7],
+];
+const labHullClearance = 5.45;
+const labPlanes = (typeof __GAME__ === 'undefined' || __GAME__) ? labFootprint.map(([x, z], i) => {
+  const [endX, endZ] = labFootprint[(i + 1) % labFootprint.length];
+  const length = Math.hypot(endX - x, endZ - z);
+  const normalX = (endZ - z) / length;
+  const normalZ = (x - endX) / length;
+  return { normalX, normalZ, limit: normalX * x + normalZ * z + labHullClearance };
+}) : [];
+
+function slidePastLab(start: Point, next: Point) {
+  const {x, z} = sites.lab;
+  const startX = start.x - x, startZ = start.z - z;
+  const dx = next.x - start.x, dz = next.z - start.z;
+  if (!dx && !dz) return;
+  if (Math.min(startX, next.x - x) > 16 || Math.max(startX, next.x - x) < -16 ||
+      Math.min(startZ, next.z - z) > 24 || Math.max(startZ, next.z - z) < -27) return;
+
+  let enter = 0, exit = 1;
+  let hit = labPlanes[0], closest = hit;
+  let separation = -Infinity;
+  for (const plane of labPlanes) {
+    const offset = plane.normalX * startX + plane.normalZ * startZ - plane.limit;
+    const speed = plane.normalX * dx + plane.normalZ * dz;
+    if (offset > separation) { separation = offset; closest = plane; }
+    if (speed < 0) {
+      const time = -offset / speed;
+      if (time >= enter) { enter = time; hit = plane; }
+    } else if (speed > 0) {
+      exit = Math.min(exit, -offset / speed);
+    } else if (offset >= 0) return;
+  }
+  if (separation < 0) {
+    // Old saves can begin inside a wall. Permit travel toward an exit and
+    // preserve yaw so the pilot can turn toward the closest face.
+    hit = closest;
+    enter = 0;
+  } else if (enter >= exit || enter >= 1) return;
+  const inward = Math.min(0, hit.normalX * dx + hit.normalZ * dz);
+  next.x -= inward * hit.normalX * (1 - enter);
+  next.z -= inward * hit.normalZ * (1 - enter);
+}
+
+export const roamingVehicleClearance = 9;
+export function avoidRoamer<T extends Point>(start: Point, next: T, roamer: Point) {
+  return slideAround(start, next, roamer, roamingVehicleClearance);
 }
 
 function slideAround<T extends Point>(start: Point, next: T, obstacle: Point, radius: number): T {

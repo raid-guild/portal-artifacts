@@ -4,6 +4,7 @@ import oasisUrl from './oasis.mesh?url';
 import { oasisX, oasisZ } from './shore';
 import { addCamps } from './camps';
 import { makeShoreArt } from './shore-art';
+import { addRetrievalAirship } from './sirocco-airship';
 
 export { oasisX, oasisZ } from './shore';
 
@@ -31,6 +32,19 @@ export async function createOasis() {
   mesh.add(balloon, coast);
   const shore = makeShoreArt(coast);
   const lightCamps = addCamps(coast);
+  const retrieval = __GAME__ ? addRetrievalAirship(balloon, coast) : undefined;
+  // The low-detail basket begins below the envelope. Keep it at range and
+  // replace it with the detailed retrieval gondola on the local approach.
+  let envelopeIndices = balloonIndices;
+  if (__GAME__) {
+    const position = geometry.getAttribute('position');
+    const index = geometry.getIndex()!;
+    for (let at = 0; at < balloonIndices; at += 3) {
+      if (position.getY(index.getX(at)) >= 35.35) continue;
+      envelopeIndices = at;
+      break;
+    }
+  }
   geometry.setDrawRange(0, balloonIndices);
   const flare = document.createElement('canvas');
   flare.width = flare.height = 32;
@@ -81,6 +95,7 @@ ${shader.fragmentShader}`.replace('#include <opaque_fragment>', `
       if (coast.visible) {
         shore.setLight(darkness, storm, seconds);
         lightCamps(darkness, seconds);
+        if (__GAME__) retrieval?.setLight(darkness);
       }
       updateVisibility();
       signal.visible = darkness > .17 && storm < .91;
@@ -97,6 +112,10 @@ ${shader.fragmentShader}`.replace('#include <opaque_fragment>', `
       updateVisibility();
       coast.visible = distance < 112;
       if (coast.visible) shore.update(distance);
+      if (__GAME__) {
+        retrieval?.update(distance);
+        geometry.setDrawRange(0, distance < 108 ? envelopeIndices : balloonIndices);
+      }
     },
   };
 }

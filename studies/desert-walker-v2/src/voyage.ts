@@ -22,11 +22,13 @@ export type Voyage = {
   close(): void;
   clock(): void;
   hour: number; flow: boolean; storm: number; headlights: number;
+  manualStorm?: number;
   dt: number; time: number; throttle: number; grade: number; phase: number;
   drive: 'walking' | 'parking' | 'parked';
   sound: boolean; reduced: boolean;
   gameVolume?: number;
   sceneRadioLevel?: number;
+  radioDuck?: number;
   fieldLog?: FieldLog;
   waypointPosition?(): { x: number; z: number; name?: string; wellId?: import("./chapter").WellId };
   pose: { x: number; z: number; yaw: number };
@@ -86,7 +88,7 @@ export function clockPanel(ctx: Voyage) {
     svg.onpointermove=e=>{if(svg.hasPointerCapture(e.pointerId))turn(e)};
     hours.oninput=()=>setHour(hours.valueAsNumber/60);
     for (const b of box.querySelectorAll<HTMLButtonElement>('[data-time]')) b.onclick=()=>setHour(Number(b.dataset.time));
-    wind.oninput=()=>{ctx.storm=wind.valueAsNumber/100;refresh();ctx.render()};
+    wind.oninput=()=>{ctx.storm=wind.valueAsNumber/100;if (__GAME__) ctx.manualStorm=ctx.storm;ctx.render();refresh()};
     flow.onclick=()=>{ctx.flow=!ctx.flow;refresh();ctx.render()};
   } else {
     svg.style.cursor = 'default';

@@ -10,12 +10,9 @@
   pointer-events: none;
 }
 
-#fieldwork-actions button, #drone-harvest {
+#fieldwork-actions button {
   min-height: 2.75rem;
   pointer-events: auto;
-}
-
-#fieldwork-actions button {
   color: #25190e;
   background: #f2c87f;
   border-color: #ffe2a9;
@@ -35,6 +32,39 @@
   border: 1px solid #a78052;
   border-radius: .28rem;
   text-align: center;
+}
+
+#fieldwork-status:is([data-anomaly], [data-propagation]) {
+  max-width: min(27rem, calc(100% - 2rem));
+  font: .77rem/1.4 ui-monospace, monospace;
+}
+
+#survey-goggles #fieldwork-status:is([data-anomaly], [data-propagation]):not([hidden]) {
+  display: block;
+  box-sizing: border-box;
+  position: static;
+  transform: none;
+  max-width: min(25rem, 100%);
+  margin-top: .4rem;
+  padding: .35rem 0 0;
+  border: 0;
+  border-top: 1px solid #6ea69b;
+  border-radius: 0;
+  background: none;
+  color: #ddfff0;
+  text-align: left;
+}
+
+.drone-expanded .viewport > #fieldwork-actions:has(#fieldwork-status[data-propagation]:not([hidden])) {
+  display: flex !important;
+}
+
+.drone-expanded #fieldwork-actions button {
+  display: none;
+}
+
+.drone-expanded #fieldwork-status[data-propagation] {
+  top: calc(1rem + env(safe-area-inset-top));
 }
 
 .field-note-sheet, .field-equipment {
@@ -92,10 +122,23 @@
 }
 
 @media (max-width: 700px) {
+  #fieldwork-status:is([data-anomaly], [data-propagation]) { top: calc(6.3rem + env(safe-area-inset-top)); }
+
   #fieldwork-actions {
     left: auto;
     right: max(.75rem, env(safe-area-inset-right));
     justify-content: flex-end;
     max-width: 44vw;
   }
+}
+
+.lab-photo img[hidden], .lab-video [hidden] { display: none; }
+.field-note-sheet #lab-file-shutdown {
+  background: #58432d;
+  color: #fff0d4;
+}
+.field-note-sheet #lab-file-shutdown:disabled {
+  opacity: 1;
+  color: #36291c;
+  background: #c9a675;
 }

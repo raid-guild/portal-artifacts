@@ -172,6 +172,13 @@
   text-shadow: 0 1px 5px #0c0806;
 }
 
+.resonance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .4rem;
+}
+
 #resonance-strike {
   min-width: 8.5rem;
   background: #d9a56b;

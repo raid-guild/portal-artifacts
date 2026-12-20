@@ -6,6 +6,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 
 const width = 320;
 const height = 176;
+const archiveRow = 146;
+const archiveBottom = 170;
 const firstStatusRow = 36;
 const statusRowStep = 24;
 const statusRowHeight = 20;
@@ -113,6 +115,7 @@ export function addRearCamera(model: THREE.Object3D, scene: THREE.Scene, rendere
     ['Drone', -.263, .113, '#af9061'],
     ['Status', -.123, .113, '#af9061'],
     ['Orders', .017, .113, '#af9061'],
+    ['Signal', .137, .089, '#af9061'],
     ['Color', .323, .070, '#b2c294'],
     ['Night', .399, .070, '#dfb07b'],
   ] as const).map(([label, z, keyWidth, finish]) => {
@@ -142,6 +145,9 @@ export function addRearCamera(model: THREE.Object3D, scene: THREE.Scene, rendere
     return { label, key, cap, keyWidth };
   }) : undefined;
   let objectiveRows: readonly string[] | undefined;
+  let signalRows: readonly string[] | undefined;
+  let labArchive = false;
+  let reportAction: string | undefined;
   let landingBrief = false;
   let statusRows: readonly Fault[] | undefined;
   let statusSignature = '';
@@ -169,6 +175,26 @@ export function addRearCamera(model: THREE.Object3D, scene: THREE.Scene, rendere
   function drawDisplay() {
     phosphorMode.value = !feedLabel && (night || !hasSignal) ? 1 : 0;
     context.clearRect(0, 0, width, height);
+    if (__GAME__ && signalRows) {
+      context.fillStyle = '#102720';
+      context.fillRect(0, 0, width, height);
+      context.textAlign = 'left';
+      context.font = 'bold 14px monospace';
+      context.fillStyle = '#efbe78';
+      context.fillText('05 / RECEIVED SIGNAL', 12, 17);
+      context.font = '13px monospace';
+      context.fillStyle = '#dbebc6';
+      for (const [index, line] of signalRows.entries()) context.fillText(line, 12, 34 + index * (labArchive ? 13 : 16), 296);
+      if (labArchive) {
+        context.fillStyle = '#294238';
+        context.fillRect(9, archiveRow, 302, archiveBottom - archiveRow);
+        context.fillStyle = '#efbe78';
+        context.font = 'bold 12px monospace';
+        context.fillText('LAB 7  /  LAST TRANSMISSION  ›', 15, 162, 290);
+      }
+      map.needsUpdate = true;
+      return;
+    }
     if (__GAME__ && objectiveRows) {
       context.fillStyle = '#102720';
       context.fillRect(0, 0, width, height);
@@ -187,11 +213,21 @@ export function addRearCamera(model: THREE.Object3D, scene: THREE.Scene, rendere
       context.font = 'bold 14px monospace';
       context.fillStyle = '#efbe78';
       context.fillText('04 / SURVEY ORDERS', 12, 20);
-      context.fillText('CONTROL  /  RELAY', 12, 107);
+      if (!reportAction) context.fillText('CONTROL  /  RELAY', 12, 107);
       context.font = '15px monospace';
       context.fillStyle = '#dbebc6';
       const positions = [43, 62, 81, 130, 149];
-      for (const [index, line] of objectiveRows.entries()) context.fillText(line, 12, positions[index], 296);
+      for (const [index, line] of objectiveRows.entries()) {
+        if (reportAction && index >= 3) break;
+        context.fillText(line, 12, positions[index], 296);
+      }
+      if (reportAction) {
+        context.fillStyle = '#294238';
+        context.fillRect(9, archiveRow - 20, 302, archiveBottom - archiveRow + 20);
+        context.fillStyle = '#efbe78';
+        context.font = 'bold 14px monospace';
+        context.fillText(reportAction.toUpperCase() + '  ›', 15, 152, 290);
+      }
       map.needsUpdate = true;
       return;
     }
@@ -296,12 +332,16 @@ export function addRearCamera(model: THREE.Object3D, scene: THREE.Scene, rendere
   return {
     refresh,
     ...(__GAME__ ? {
-      status(rows: readonly Fault[] | undefined, alerted: boolean, drone: boolean, time: number, reduced: boolean, orders?: readonly string[], brief = false, orderLight = 0) {
-        const signature = orders ? orders.join('/') : rows ? rows.join('/') + '/' : '';
+      status(rows: readonly Fault[] | undefined, alerted: boolean, drone: boolean, time: number, reduced: boolean,
+        orders?: readonly string[], brief = false, orderLight = 0, signal?: readonly string[], signalLight = 0, archived = false, report?: string) {
+        const signature = signal ? 'signal/' + archived + '/' + signal.join('/') : orders ? orders.join('/') + (report ?? '') : rows ? rows.join('/') + '/' : '';
         if (statusSignature !== signature) {
           statusSignature = signature;
           statusRows = rows;
           objectiveRows = orders;
+          signalRows = signal;
+          labArchive = archived;
+          reportAction = report;
           landingBrief = brief;
           drawDisplay();
         }
@@ -309,6 +349,9 @@ export function addRearCamera(model: THREE.Object3D, scene: THREE.Scene, rendere
         const ordersLamp = selectors![2].cap.material.color;
         if (orderLight) ordersLamp.set('#ffc788').multiplyScalar(orderLight);
         else ordersLamp.set(orders ? '#ffe6b6' : '#d0baa0');
+        const signalLamp = selectors![3].cap.material.color;
+        if (signalLight) signalLamp.set('#ffc788').multiplyScalar(signalLight);
+        else signalLamp.set(signal ? '#ffe6b6' : '#d0baa0');
         const lamp = selectors![1].cap.material.color;
         if (alerted) lamp.set('#ffc788').multiplyScalar(reduced ? 1 : .82 + .18 * Math.cos(time * 3.7));
         else lamp.set(rows ? '#ffe6b6' : '#d0baa0');
@@ -340,6 +383,22 @@ export function addRearCamera(model: THREE.Object3D, scene: THREE.Scene, rendere
         }
         return label;
       },
+      labSignal(ray: THREE.Raycaster) {
+        if (!signalRows || !labArchive) return false;
+        const uv = ray.intersectObject(screen, false)[0]?.uv;
+        if (!uv) return false;
+        const x = uv.x * width;
+        const y = (1 - uv.y) * height;
+        return x >= 9 && x <= 311 && y >= archiveRow && y <= archiveBottom;
+      },
+      reportAction(ray: THREE.Raycaster) {
+        if (!objectiveRows || !reportAction) return false;
+        const uv = ray.intersectObject(screen, false)[0]?.uv;
+        if (!uv) return false;
+        const x = uv.x * width;
+        const y = (1 - uv.y) * height;
+        return x >= 9 && x <= 311 && y >= archiveRow - 20 && y <= archiveBottom;
+      },
       statusFault(ray: THREE.Raycaster) {
         if (!statusRows) return;
         const uv = ray.intersectObject(screen, false)[0]?.uv;
@@ -357,8 +416,8 @@ export function addRearCamera(model: THREE.Object3D, scene: THREE.Scene, rendere
       if (night === enabled) return;
       night = enabled;
       if (__GAME__) {
-        selectors![3].cap.material.color.set(enabled ? '#afbaac' : '#ffffff');
-        selectors![4].cap.material.color.set(enabled ? '#ffffff' : '#b8a999');
+        selectors!.find(key => key.label === 'Color')!.cap.material.color.set(enabled ? '#afbaac' : '#ffffff');
+        selectors!.find(key => key.label === 'Night')!.cap.material.color.set(enabled ? '#ffffff' : '#b8a999');
       }
       drawDisplay();
     },

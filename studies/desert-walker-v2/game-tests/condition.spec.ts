@@ -3,6 +3,9 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { condition, fault, firstStorm, fullThrottleSeconds, radioStormInterference, repair, stormAt, tickCondition } from '../src/condition';
+import { sites } from '../src/chapter';
+import { perimeterAdvice, perimeterCaption } from '../src/advisory';
+import { labCircuit, labHazeAt } from '../src/lab-conditions';
 import { copyFieldLog, type FieldLog } from '../src/discovery';
 import { parseSave } from '../src/saves';
 import type { Voyage } from '../src/voyage';
@@ -64,6 +67,100 @@ test('storms recur and cause one fault per event unless parked on stabilizers', 
   expect(condition(exposed.log).faults).toEqual([]);
   expect(new Set([0, .4, .8, 1.2].map(time => radioStormInterference(1, time))).size).toBeGreaterThan(1);
   expect(radioStormInterference(0, 3)).toBe(0);
+});
+
+test('Lab 7 clears storms on approach and shelter keeps the weather clock running', () => {
+  const { voyage, log, advance } = crossing(.6);
+  const { x, z } = sites.lab;
+  voyage.pose = { x, z: z + 72, yaw: 0 };
+  log.journeySeconds = firstStorm + 29;
+  advance(1);
+  expect(voyage.storm).toBeCloseTo(1 - labHazeAt(voyage.pose));
+  expect(voyage.storm).toBeLessThan(.55);
+  voyage.pose.z = z + 26;
+  voyage.drive = 'parked';
+  voyage.canvas.dataset.camera = 'outside';
+  advance(23);
+  expect(voyage.storm).toBe(0);
+  expect(voyage.canvas.dataset.stormStage).toBe('clear');
+  expect(condition(log).faults).toEqual([]);
+  expect(condition(log).exposure).toBe(0);
+  expect(condition(log).stormRisk).toBe(0);
+  expect(radioStormInterference(voyage.storm, 3)).toBe(0);
+  voyage.pose.z = z + 113;
+  advance(1);
+  expect(voyage.storm).toBe(stormAt(log.journeySeconds!));
+  expect(voyage.storm).toBe(1);
+});
+
+test('the perimeter storm increases on departure and eases once the return course is set', () => {
+  const { voyage, log, advance } = crossing(.6);
+  const state = voyage.canvas.dataset;
+  voyage.pose = { x: 490, z: 0, yaw: 0 };
+  state.perimeter = 'warning';
+  advance(1);
+  expect(voyage.storm).toBeGreaterThan(0);
+  expect(voyage.storm).toBeLessThan(.76);
+  expect(state.stormStage).toBe('warning');
+  voyage.pose.x = 516;
+  state.perimeter = 'turning';
+  advance(40);
+  expect(voyage.storm).toBe(1);
+  expect(state.stormStage).toBe('peak');
+  expect(radioStormInterference(voyage.storm, 4)).toBeGreaterThan(0);
+
+  state.perimeter = 'parked';
+  voyage.drive = 'parked';
+  advance(1);
+  expect(voyage.storm).toBe(.60);
+  state.perimeter = 'returning';
+  voyage.drive = 'walking';
+  advance(1);
+  expect(voyage.storm).toBe(.60);
+  expect(condition(log).faults).toEqual([]);
+  expect(condition(log).stormRisk).toBe(0);
+
+  voyage.pose.x = 460;
+  delete state.perimeter;
+  advance(1);
+  expect(voyage.storm).toBe(0);
+  expect(state.stormStage).toBe('clear');
+});
+
+test('boundary visibility never turns a natural warning or fading front into a damage strike', () => {
+  const { voyage, log, advance } = crossing(.6);
+  voyage.pose = { x: 516, z: 0, yaw: 0 };
+  voyage.canvas.dataset.perimeter = 'turning';
+  log.journeySeconds = firstStorm;
+  advance(29);
+  expect(voyage.storm).toBe(1);
+  expect(condition(log).stormRisk).toBe(0);
+  log.journeySeconds = firstStorm + 90;
+  advance(19);
+  expect(voyage.storm).toBe(1);
+  expect(condition(log).lastStrike).toBe(-1);
+  expect(condition(log).faults).toEqual([]);
+
+  log.journeySeconds = firstStorm + 30;
+  voyage.canvas.dataset.perimeter = 'returning';
+  advance(23);
+  expect(voyage.storm).toBe(1);
+  expect(condition(log).faults).toEqual(['scope']);
+});
+
+test('the perimeter caption gives the pilot a muted return instruction', () => {
+  const state = { perimeter: 'parked', returnBearing: '7' };
+  expect(perimeterAdvice(state)?.bearing).toBe('Return bearing 007°.');
+  expect(perimeterCaption(state)).toContain('Press Walk to leave the storm.');
+  expect(perimeterCaption({ ...state, perimeter: 'turning' })).not.toContain('Press Walk');
+  expect(perimeterCaption({ ...state, perimeter: 'turning', drive: 'parked' })).toContain('Press Walk to finish the turn.');
+  expect(perimeterCaption({})).toBe('');
+});
+
+test('Lab 7 electrical faults vary in time and stay steady with reduced motion', () => {
+  const moments = [.1, .2, .4, .6, 3, 5];
+  expect(new Set(moments.map(time => labCircuit(time, false, 1))).size).toBeGreaterThan(1);
+  expect(moments.map(time => labCircuit(time, true, 1))).toEqual(moments.map(() => 1));
 });
 
 test('outdoor dust and worms cause persistent exposure that can be repaired separately', () => {

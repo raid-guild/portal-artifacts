@@ -7,15 +7,22 @@ export type Culture = {
   flower?: true;
   worm?: true;
   shoot?: true;
+  intakeCompared?: true;
   /** The original field trial granted the first patch without vat material. */
   trial?: true;
   trail?: CultureContact[];
+  /** The control stays enabled between loads and across encounters. */
   armed?: true;
+  ledger?: 2;
   pairsUsed?: number;
+  legacyPairsUsed?: number;
   remaining?: number;
+  discardedSteps?: number;
 };
-export const cultureTrailSteps = 24;
-export const maxCultureContacts = 480;
+export const cultureBatchSteps = 24;
+export const cultureTrailSteps = 480;
+export const maxCultureContacts = 1920;
+export const legacyCultureContacts = 480;
 type Specimen = 'flower' | 'worm';
 
 export function observe(log: FieldLog, kind: Specimen): boolean {
@@ -38,12 +45,7 @@ export function completeCulture(log: FieldLog): boolean {
   return true;
 }
 
-function propagationBlock(log: FieldLog): string {
-  const culture = log.chapter?.culture;
-  if (!culture?.shoot) return 'Grow the first shoot';
-  if (culture.armed) return 'Propagation armed';
-  if (culture.remaining) return `Propagation · ${culture.remaining} steps left`;
-  if ((culture.trail?.length ?? 0) + cultureTrailSteps > maxCultureContacts) return 'Propagation map full';
+function missingLoad(log: FieldLog): string {
   if (!log.chapter?.harvester) return 'Find harvester at Pump House Six';
   const { flower, worm } = vatTotals(log);
   if (flower < 1 && worm < 1) return 'Harvest one load for each vat';
@@ -52,33 +54,64 @@ function propagationBlock(log: FieldLog): string {
   return '';
 }
 
+export function isPropagationEnabled(log: FieldLog): boolean {
+  return !!log.chapter?.culture?.armed;
+}
+
+export function propagationPauseReason(log: FieldLog): string {
+  return isPropagationEnabled(log) && !log.chapter?.culture?.remaining ? missingLoad(log) : '';
+}
+
 export function propagationStatus(log: FieldLog): string {
-  return propagationBlock(log) || 'Propagation ready';
+  const culture = log.chapter?.culture;
+  if (!culture?.shoot) return 'Grow the first shoot';
+  const enabled = isPropagationEnabled(log);
+  if (culture.remaining) return `Propagation${enabled ? '' : ' off'} · ${culture.remaining} steps left`;
+  const missing = missingLoad(log);
+  if (enabled) return missing ? `Propagation paused · ${missing}` : 'Propagation armed';
+  return missing || 'Propagation ready';
 }
 
 export function canPropagate(log: FieldLog): boolean {
-  return propagationBlock(log) === '';
+  const culture = log.chapter?.culture;
+  return !!(culture?.shoot && !culture.armed && (culture.remaining || !missingLoad(log)));
 }
 
 export function armPropagation(log: FieldLog): boolean {
   if (!canPropagate(log)) return false;
-  log.chapter!.culture!.armed = true;
+  const culture = log.chapter!.culture!;
+  culture.ledger = 2;
+  culture.armed = true;
+  return true;
+}
+
+export function stopPropagation(log: FieldLog): boolean {
+  const culture = log.chapter?.culture;
+  if (!culture?.armed) return false;
+  delete culture.armed;
   return true;
 }
 
 export function plantContact(log: FieldLog, contact: CultureContact): boolean {
   const culture = log.chapter?.culture;
-  if (!(culture?.armed || culture?.remaining) ||
-      (culture.trail?.length ?? 0) >= maxCultureContacts ||
-      culture.trail?.some(p => Math.hypot(contact.worldX - p.worldX, contact.worldZ - p.worldZ) < .16)) return false;
-  if (culture.armed) {
-    const { flower, worm } = vatTotals(log);
-    if (flower < 1 || worm < 1) return false;
-    delete culture.armed;
+  if (!culture?.armed || propagationPauseReason(log) ||
+      culture.trail?.some(p => (contact.worldX - p.worldX) ** 2 + (contact.worldZ - p.worldZ) ** 2 < .16 ** 2)) return false;
+  if (!culture.remaining) {
     culture.pairsUsed = (culture.pairsUsed ?? 0) + 1;
     culture.remaining = cultureTrailSteps;
   }
-  (culture.trail ??= []).push({ ...contact });
+  const trail = culture.trail ??= [];
+  if (trail.length === maxCultureContacts) {
+    trail.splice(0, cultureBatchSteps);
+    culture.discardedSteps = (culture.discardedSteps ?? 0) + cultureBatchSteps;
+  }
+  // Millimeter-scale coordinates and timestamps keep even full trail saves compact.
+  trail.push({
+    worldX: Math.round(contact.worldX * 1000) / 1000,
+    worldZ: Math.round(contact.worldZ * 1000) / 1000,
+    yaw: Math.round(contact.yaw * 10000) / 10000,
+    at: Math.floor(contact.at * 1000) / 1000,
+  });
   const remaining = culture.remaining! - 1;
   if (remaining > 0) culture.remaining = remaining;
   else delete culture.remaining;

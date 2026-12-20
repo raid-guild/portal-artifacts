@@ -140,7 +140,7 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
   let pausedSound = false;
   let checkpointExport: Slot | undefined;
   new MutationObserver(() => {
-    if (session && active && canvas.dataset.arrived === 'true') saveCurrent();
+    if (session && active) saveCurrent();
   }).observe(canvas, { attributes: true, attributeFilter: ['data-arrived'] });
 
   document.title = 'The Long Crossing';
@@ -168,6 +168,10 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
   const titleActions = title.querySelector('nav')!;
   const titleDetail = title.querySelector<HTMLElement>('#title-save-detail')!;
   const titleStatus = title.querySelector<HTMLElement>('#game-title-status')!;
+  const endingStamp = text('p', 'Contract fulfilled · 1 of 3 endings discovered', 'title-ending-stamp');
+  endingStamp.id = 'title-ending-stamp';
+  endingStamp.hidden = true;
+  titleDetail.after(endingStamp);
   const continueButton = button('Continue Journey', () => saves[0] && void embark(saves[0]), 'continue-journey');
   continueButton.setAttribute('aria-describedby', 'title-save-detail');
   const newButton = button('New Journey', () => show('new'), 'new-journey');
@@ -217,6 +221,7 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
     title.style.setProperty('--storm', String(storm));
     continueButton.hidden = !latest;
     titleDetail.hidden = !latest;
+    endingStamp.hidden = !saves.some(slot => slot.journey.fieldLog?.contractFulfilled);
     titleDetail.textContent = latest ? latest.name + ' · ' + clock(hour) + ' · ' + weather(storm) : '';
     titleActions.querySelectorAll('button').forEach(element => {
       element.toggleAttribute('data-primary', element === (latest ? continueButton : newButton));
@@ -305,10 +310,13 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
     starting = true;
     wind.dispose();
     dialog.close();
-    title.inert = true;
+    titleActions.inert = true;
+    title.dataset.loading = 'true';
     notify(slot ? 'Returning to your Walker…' : 'Preparing the Walker…');
     main.hidden = false;
     try {
+      // Give the loading indicator a paint before setting up the WebGL scene.
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       const id = slot?.id ?? slotId();
       const live = await start(slot?.journey, id, saveBeforeLandfall, () => saveCurrent());
       if (!live) throw new Error('Walker did not initialize.');
@@ -324,7 +332,6 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
       });
       main.inert = false;
       title.hidden = true;
-      title.inert = false;
       document.body.classList.add('game-playing');
       canvas.focus({ preventScroll: true });
       live.intro();
@@ -333,17 +340,20 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
     } catch (error) {
       console.error(error);
       main.hidden = true;
-      title.inert = false;
+      title.hidden = false;
+      titleActions.inert = false;
       titleActions.replaceChildren(button('Reload and try again', () => location.reload(), 'retry-journey'));
       notify('The Walker could not start.');
       document.querySelector<HTMLButtonElement>('#retry-journey')?.focus();
     } finally {
+      delete title.dataset.loading;
+      titleActions.inert = false;
       starting = false;
     }
   }
 
   function openPause() {
-    if (!session || paused) return;
+    if (!session || paused || canvas.dataset.retrieval || document.getElementById('retrieval-confirm-dialog')?.matches('[open]')) return;
     if (instrument.open) document.getElementById('put-down')?.click();
     paused = true;
     pausedSound = canvas.dataset.sound === 'on';
@@ -461,8 +471,8 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
         ? 'Save slots are full. Export the return checkpoint above.'
         : 'Export the return checkpoint to keep it.', 'game-note'));
     }
-    if (active.journey.arrived && listSaves().some(s => s.checkpointFor === active?.id)) {
-      dialogBody.append(text('p', 'To explore again, open the Before Sirocco checkpoint in Saved Journeys.', 'game-note'));
+    if (active.journey.arrived) {
+      dialogBody.append(text('p', 'Close the hatch, release the stabilizers and press Walk at the pilot station. The Walker turns toward open sand.', 'game-note'));
     }
     if (saveError) {
       dialogBody.append(button('Return without saving', () => {
@@ -687,7 +697,7 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
       ['Periscope', 'Pull the cockpit handle or press P. Drag or use the arrow keys to look, and scroll or use the zoom buttons. Mark sighting pins the ground under the reticle. Press Escape to stow.'],
       ['Camera', 'Use the shutter on the drone or scope. Press J and open Photos to caption or download a picture. Photos stay on this device and are separate from exported journey files.'],
       ['Field papers', 'Check both sides of the pilot’s page. File a paper on foot, then open Filed papers on the clipboard to follow its bearings.'],
-      ['Wells', 'With a harvester fitted, park by a well and launch the drone. Harvest a load and mark your position. Regrowth takes 20 minutes of journey time.'],
+      ['Wells', 'Park near a bed and run Harvest in Resonance with the Pump House harvester. Collect jar specimens on foot. Regrowth takes 20 minutes of journey time.'],
       ['Samples', 'Look for samples on foot near the wreck and blossoms, or survey them from the rear drone console. The glass case is in the aisle.'],
       ['Resonance', 'Use the drive unit or press R at the wheel. Charge up to cruise at 4× for one minute. Steering or parking cancels cruise.'],
       ['Repairs', 'Click a fault under the engine cover or either floor grate. You can also choose its circuit in Resonance or use a goggles shortcut. Recover aboard with Resonance or rest on the bunk for 35 seconds while parked. Ease below 90% to cool the drive. Full throttle still causes wear during 4× cruise.'],
@@ -722,6 +732,7 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
     updateTitleWind();
   }, { once: true, capture: true });
   window.addEventListener('keydown', event => {
+    if (canvas.dataset.retrieval || document.getElementById('retrieval-confirm-dialog')?.matches('[open]')) return;
     if (!windReady) {
       windReady = true;
       updateTitleWind();

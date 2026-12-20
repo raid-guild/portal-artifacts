@@ -49,6 +49,11 @@
   animation: none;
 }
 
+#clipboard .chart-details {
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
 .field-track {
   display: flex;
   flex-wrap: wrap;

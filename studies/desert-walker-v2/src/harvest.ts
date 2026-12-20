@@ -1,7 +1,28 @@
-import { chapterFor, fixedSite, type Chapter, type WellId } from './chapter';
+import { chapterFor, fixedSite, nearestWell, sites, type Chapter, type WellId } from './chapter';
 import type { FieldLog } from './discovery';
 
 export const regrowthSeconds = 20 * 60;
+
+type BedPose = { x: number; z: number };
+
+export function nearbyBed(log: FieldLog | undefined, pose: BedPose, radius = 48): WellId | undefined {
+  if (!log) return;
+  const id = nearestWell(pose.x, pose.z);
+  const bed = sites[id];
+  if (Math.hypot(pose.x - bed.x, pose.z - bed.z) <= radius) return id;
+}
+
+export function bedInReach(log: FieldLog | undefined, pose: BedPose, id = nearbyBed(log, pose)) {
+  if (!log || !id) return;
+  const bed = sites[id];
+  if (bed && Math.hypot(pose.x - bed.x, pose.z - bed.z) <= bed.radius + 4) return id;
+}
+
+export function harvestTarget(log: FieldLog | undefined, pose: BedPose, candidate?: WellId) {
+  if (!log?.chapter?.harvester) return;
+  const id = bedInReach(log, pose, candidate);
+  if (id && ripe(log, id)) return id;
+}
 
 export function harvestRemaining(log: FieldLog | undefined, id: WellId) {
   const last = log?.chapter?.harvests?.[id]?.at;

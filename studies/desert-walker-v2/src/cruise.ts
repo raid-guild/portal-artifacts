@@ -21,7 +21,7 @@ export function createCruise(canvas: HTMLCanvasElement, log: FieldLog) {
   let brakeNotice = 0;
   function refresh() {
     const left = Math.ceil(log.cruiseSeconds ?? 0);
-    const reason = block || (clearing ? 'Clearing site' : '');
+    const reason = block || (clearing ? (canvas.dataset.perimeter ? 'Survey perimeter' : 'Clearing site') : '');
     const status = left ? (reason ? 'held' : walking ? 'active' : 'ready') : block ? 'blocked' : 'idle';
     if (canvas.dataset.cruise !== status) canvas.dataset.cruise = status;
     const text = left ? (reason ? '4× held · ' + reason : walking ? '4× cruise · ' + left + 's' : '4× ready') + '   ×'

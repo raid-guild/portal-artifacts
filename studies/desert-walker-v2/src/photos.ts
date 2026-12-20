@@ -17,8 +17,10 @@ type Photo = {
   image: Blob;
 };
 type PhotoLocation = { x: number; z: number; name: string; notes: string };
+export type CreditPhoto = Pick<Photo, 'image' | 'caption'> & { lens: string; time: string };
 
 const albums = new WeakMap<Voyage, (back: () => void, mark: (location: PhotoLocation) => boolean) => void>();
+const creditAlbums = new WeakMap<Voyage, () => Promise<CreditPhoto[]>>();
 let connection: Promise<IDBDatabase> | undefined;
 
 function database() {
@@ -127,6 +129,14 @@ export function createPhotos(ctx: Voyage, slot: string, shoot: (mode: PhotoCamer
       for (const photo of records) stored.add(photo.id);
     })
     .catch(() => { storageOK = false; });
+
+  if (__GAME__) creditAlbums.set(ctx, async () => {
+    await load();
+    return photos.filter(photo => photo.slot === slot && photo.image instanceof Blob && photo.image.size > 0)
+      .sort((a, b) => a.takenAt - b.takenAt || a.id.localeCompare(b.id))
+      .map(({ image, caption, source, hour }) => ({ image, caption,
+        lens: lenses[source] ?? 'Field photograph', time: dialTime(hour) }));
+  });
 
   function save(photo: Photo) {
     if (!storageOK) return Promise.resolve();
@@ -299,4 +309,8 @@ export function createPhotos(ctx: Voyage, slot: string, shoot: (mode: PhotoCamer
 
 export function openPhotoAlbum(ctx: Voyage, back: () => void, mark: (location: PhotoLocation) => boolean) {
   albums.get(ctx)?.(back, mark);
+}
+
+export function loadCreditPhotos(ctx: Voyage): Promise<CreditPhoto[]> {
+  return creditAlbums.get(ctx)?.() ?? Promise.resolve([]);
 }

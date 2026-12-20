@@ -3,12 +3,15 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { Action, Voyage } from './voyage';
 
-import type { ChapterSample, SampleId as Sample } from './chapter';
+import { chapterSampleSites, type SampleId as Sample } from './chapter';
 
-export type SampleSite = 'wreck' | 'flowers' | 'worms' | 'pump' | 'archive' | 'oasis';
+type ChapterSampleSite = keyof typeof chapterSampleSites;
+export type SampleSite = 'wreck' | 'flowers' | 'worms' | ChapterSampleSite;
 const siteSample: Record<SampleSite, Sample> = {
-  wreck: 'glass', flowers: 'flower', worms: 'worm', pump: 'mineral', archive: 'foil', oasis: 'water',
+  wreck: 'glass', flowers: 'flower', worms: 'worm', ...chapterSampleSites,
 };
+const chapterSources = Object.keys(chapterSampleSites) as ChapterSampleSite[];
+const chapterSamples = Object.values(chapterSampleSites);
 
 const fieldSamples = {
   glass: {
@@ -41,11 +44,21 @@ const fieldSamples = {
     siteName: 'Sirocco Oasis',
     description: 'A little lake water from the intake. Tiny points appear as the cabin darkens.',
   },
+  root: {
+    name: 'Rooted cutting',
+    siteName: 'Greenhouse',
+    description: 'A green cutting from the test garden. Its fine roots are still holding a plug of sand.',
+  },
+  wheel: {
+    name: 'Timing wheel',
+    siteName: 'Service relay',
+    description: 'A spare brass wheel from the route station. A shallow notch marks the service stop.',
+  },
 } satisfies Record<Sample, { name: string; siteName: string; description: string }>;
 
-const slots: readonly (Sample | undefined)[] = [
+const slots: readonly Sample[] = [
   'flower', 'glass', 'worm', 'mineral',
-  'foil', 'water', undefined, undefined,
+  'foil', 'water', 'root', 'wheel',
 ];
 const mount = new THREE.Vector3(-1.10, 3.338, 1.085);
 const width = .82;
@@ -298,6 +311,40 @@ function makeCabinet(model: THREE.Object3D) {
       }
       return { jar, pieces };
     }
+    if (sample === 'root') {
+      const sand = new THREE.MeshStandardMaterial({ color: '#91714b', roughness: .92 });
+      const plant = new THREE.MeshStandardMaterial({ color: '#89a65b', roughness: .86 });
+      cylinder(.036, .043, sand, .045);
+      cylinder(.003, .139, plant, .117).rotation.z = .13;
+      const leaf = new THREE.SphereGeometry(1, 7, 4).scale(.030, .004, .013);
+      for (let index = 0; index < 3; index++) {
+        const mesh = new THREE.Mesh(leaf, plant);
+        const side = index & 1 ? 1 : -1;
+        mesh.position.set(side * .022, .11 + index * .033, -.004);
+        mesh.rotation.z = side * .36;
+        jar.add(mesh);
+      }
+      fluid.opacity = .06;
+      return { jar };
+    }
+    if (sample === 'wheel') {
+      const brass = new THREE.MeshStandardMaterial({ color: '#bb8b4c', roughness: .48, metalness: .55 });
+      const wheel = new THREE.Group();
+      wheel.position.y = .109;
+      wheel.rotation.y = -.24;
+      wheel.add(new THREE.Mesh(new THREE.TorusGeometry(.046, .008, 6, 20), brass));
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, .017, 10).rotateX(Math.PI / 2), brass);
+      wheel.add(hub);
+      const spoke = new THREE.BoxGeometry(.084, .007, .009);
+      for (let index = 0; index < 3; index++) {
+        const mesh = new THREE.Mesh(spoke, brass);
+        mesh.rotation.z = index * Math.PI / 3;
+        wheel.add(mesh);
+      }
+      jar.add(wheel);
+      fluid.opacity = 0;
+      return { jar };
+    }
     const stem = new THREE.MeshStandardMaterial({ color: '#5e7449', roughness: .8, emissive: '#10160c' });
     const leaf = cylinder(.005, .125, stem, .091);
     leaf.rotation.z = .16;
@@ -327,7 +374,7 @@ function makeCabinet(model: THREE.Object3D) {
     jar.add(pigment);
     return { jar, pigment };
   }
-  const chapter = (['mineral', 'foil', 'water'] as const).map(makeJar);
+  const chapter = chapterSamples.map(makeJar);
   return { pane, glass: makeJar('glass').jar, flower: makeJar('flower'), worm: makeJar('worm'), chapter };
 }
 
@@ -383,8 +430,6 @@ export function createSpecimens(ctx: Voyage, near: () => SampleSite | undefined,
   ctx.canvas.parentElement!.append(outside, feedback);
   let feedbackTimeout: number | undefined;
   let nextTap = 0;
-  const chapterSamples = ['mineral', 'foil', 'water'] as const satisfies readonly ChapterSample[];
-  const chapterSources = ['pump', 'archive', 'oasis'] as const;
   const anchors = chapterSources.map(id => ctx.scene.getObjectByName('Field sample ' + id));
 
   function collected(sample: Sample) {
@@ -478,7 +523,7 @@ export function createSpecimens(ctx: Voyage, near: () => SampleSite | undefined,
     if (!canInspectCase()) return;
     const view = node('div', 'sample-cabinet-inspection');
     view.id = 'specimen-case';
-    for (const sample of slots) view.append(jarPlate(sample, sample !== undefined && collected(sample)));
+    for (const sample of slots) view.append(jarPlate(sample, collected(sample)));
     ctx.panel('Specimen cabinet', view);
   }
 
@@ -491,8 +536,8 @@ export function createSpecimens(ctx: Voyage, near: () => SampleSite | undefined,
     hit(ray: THREE.Raycaster): Action | undefined {
       if (canInspectCase() && ray.intersectObject(cabinet.pane, false).length) return caseAction;
       const site = near();
-      if (site === 'pump' || site === 'archive' || site === 'oasis') {
-        const anchor = anchors[chapterSources.indexOf(site)];
+      if (site) {
+        const anchor = anchors[chapterSources.findIndex(id => id === site)];
         if (anchor?.visible && nearby() && ray.intersectObject(anchor, true).length) return sampleAction;
       }
     },

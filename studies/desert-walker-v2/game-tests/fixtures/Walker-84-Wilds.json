@@ -1,0 +1,313 @@
+{
+  "version": 1,
+  "id": "perimeter-wilds",
+  "savedAt": 1797446400000,
+  "name": "8.4 · Wild beds",
+  "journey": {
+    "pose": {
+      "x": -40,
+      "z": 0,
+      "yaw": 0
+    },
+    "distance": 40,
+    "throttle": 0.75,
+    "arrived": false,
+    "stable": false,
+    "cabinLights": true,
+    "hour": 14,
+    "flow": true,
+    "storm": 0,
+    "headlights": 0,
+    "battery": 1,
+    "radio": {
+      "live": false,
+      "tune": 1,
+      "volume": 50
+    },
+    "route": [
+      {
+        "x": 0,
+        "z": 0
+      },
+      {
+        "x": -8,
+        "z": 0
+      },
+      {
+        "x": -16,
+        "z": 0
+      },
+      {
+        "x": -24,
+        "z": 0
+      },
+      {
+        "x": -32,
+        "z": 0
+      },
+      {
+        "x": -40,
+        "z": 0
+      }
+    ],
+    "prints": [
+      {
+        "id": 100035,
+        "worldX": -21.1,
+        "worldZ": 1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100034,
+        "worldX": -21.62,
+        "worldZ": -1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100033,
+        "worldX": -22.14,
+        "worldZ": 1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100032,
+        "worldX": -22.66,
+        "worldZ": -1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100031,
+        "worldX": -23.18,
+        "worldZ": 1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100030,
+        "worldX": -23.7,
+        "worldZ": -1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100029,
+        "worldX": -24.22,
+        "worldZ": 1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100028,
+        "worldX": -24.74,
+        "worldZ": -1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100027,
+        "worldX": -25.26,
+        "worldZ": 1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100026,
+        "worldX": -25.78,
+        "worldZ": -1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100025,
+        "worldX": -26.3,
+        "worldZ": 1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100024,
+        "worldX": -26.82,
+        "worldZ": -1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100023,
+        "worldX": -27.34,
+        "worldZ": 1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100022,
+        "worldX": -27.86,
+        "worldZ": -1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100021,
+        "worldX": -28.38,
+        "worldZ": 1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100020,
+        "worldX": -28.9,
+        "worldZ": -1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100019,
+        "worldX": -29.42,
+        "worldZ": 1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100018,
+        "worldX": -29.94,
+        "worldZ": -1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100017,
+        "worldX": -30.46,
+        "worldZ": 1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100016,
+        "worldX": -30.98,
+        "worldZ": -1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100015,
+        "worldX": -31.5,
+        "worldZ": 1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100014,
+        "worldX": -32.02,
+        "worldZ": -1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100013,
+        "worldX": -32.54,
+        "worldZ": 1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100012,
+        "worldX": -33.06,
+        "worldZ": -1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100011,
+        "worldX": -33.58,
+        "worldZ": 1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100010,
+        "worldX": -34.1,
+        "worldZ": -1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100009,
+        "worldX": -34.62,
+        "worldZ": 1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100008,
+        "worldX": -35.14,
+        "worldZ": -1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100007,
+        "worldX": -35.66,
+        "worldZ": 1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100006,
+        "worldX": -36.18,
+        "worldZ": -1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100005,
+        "worldX": -36.7,
+        "worldZ": 1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100004,
+        "worldX": -37.22,
+        "worldZ": -1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100003,
+        "worldX": -37.74,
+        "worldZ": 1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100002,
+        "worldX": -38.26,
+        "worldZ": -1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100001,
+        "worldX": -38.78,
+        "worldZ": 1.83,
+        "yaw": 0.0
+      },
+      {
+        "id": 100000,
+        "worldX": -39.3,
+        "worldZ": -1.83,
+        "yaw": 0.0
+      }
+    ],
+    "fieldLog": {
+      "seen": true,
+      "recovered": true,
+      "approachShown": true,
+      "waypoint": "oasis",
+      "notes": "",
+      "journeySeconds": 120,
+      "samples": [
+        "glass",
+        "mineral"
+      ],
+      "condition": {
+        "faults": [],
+        "goggles": "worn",
+        "wear": 0,
+        "exposure": 0,
+        "stormRisk": 0,
+        "lastStrike": -1
+      },
+      "chapter": {
+        "visited": [
+          "pump"
+        ],
+        "surveyed": [
+          "pump"
+        ],
+        "papers": [
+          "pump"
+        ],
+        "harvester": true,
+        "pumpLead": true,
+        "layout": {
+          "version": 1,
+          "seed": 141217
+        }
+      },
+      "relayReceived": true,
+      "flowersShown": true,
+      "wormsShown": true
+    },
+    "basinVersion": 2
+  }
+}

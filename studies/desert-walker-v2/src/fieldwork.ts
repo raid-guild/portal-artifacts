@@ -1,18 +1,26 @@
 import * as THREE from 'three';
-import { chapterFor, nearestWell, sites, type SiteId, type WellId } from './chapter';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { chapterFor, fixedSiteIds, sites, type SiteId, type WellId } from './chapter';
 import { condition, fault, repair } from './condition';
-import { collectHarvest, harvestRemaining, ripe, vatTotals } from './harvest';
+import { isPropagationEnabled, propagationPauseReason } from './culture';
+import { bearingTo } from './discovery';
+import { harvestRemaining, harvestTarget, nearbyBed, vatTotals } from './harvest';
 import type { Action, Module, Voyage } from './voyage';
+import photoSource from './lab-team.webp?url';
+import { graftObservation, labPhotoInscription, labShutdownNotes } from './lab-evidence';
+import { playLabRecording } from './lab-recording';
 import './fieldwork.css';
 
-const paperSites = ['pump', 'hollow', 'archive', 'oasis', 'ridge'] as const;
 const fieldReach = 4.5;
 const restSeconds = 35;
+const alertViews = new Set(['cockpit', 'deck', 'bunk', 'monitor', 'culture', 'service', 'porthole', 'hatch']);
+type PropagationNotice = 'paused' | 'resumed' | 'stopped';
 
 type Access = {
-  harvestTarget?(): WellId | undefined;
-  markWaypoint(point: { x: number; z: number; name: string; wellId: WellId }): boolean;
+  blocked(): boolean;
   openBunkResonance(): void;
+  persist(): boolean;
+  duck?(volume: number): void;
   tap?(): void;
 };
 
@@ -45,16 +53,19 @@ function mountCabinHardware(model: THREE.Object3D) {
     parent.add(obj);
     return obj;
   }
-  part(basin, new THREE.BoxGeometry(.50, .046, .245), steel, 0, -.024, 0);
+  // Share the stationary clamps and brackets across both vats. The glass,
+  // counters and agitated contents still update independently.
+  const brackets: THREE.BufferGeometry[] = [new THREE.BoxGeometry(.50,.046,.245).translate(0,-.024,0)];
+  const rims: THREE.BufferGeometry[] = [];
   const samples = (['flower', 'worm'] as const).map((material, index) => {
     const x = index === 0 ? -.128 : .128;
     const color = index === 0 ? '#9b2831' : '#201e23';
     const shell = new THREE.MeshStandardMaterial({ color: '#a4a49a', roughness: .28, transparent: true, opacity: .33, depthWrite: false });
     part(basin, new THREE.CylinderGeometry(.097, .097, .28, 14, 1, true), shell, x, .142, 0).renderOrder = 3;
     for (const y of [.007, .278]) {
-      part(basin, new THREE.CylinderGeometry(.113, .113, .027, 14), rim, x, y, 0);
+      rims.push(new THREE.CylinderGeometry(.113,.113,.027,14).translate(x,y,0));
     }
-    part(basin, new THREE.CylinderGeometry(.016, .016, .062, 9), steel, x, .315, 0);
+    brackets.push(new THREE.CylinderGeometry(.016,.016,.062,9).translate(x,.315,0));
     const fluid = part(basin, new THREE.CylinderGeometry(.088, .088, .22, 14), new THREE.MeshStandardMaterial({ color, roughness: .34 }), x, .104, 0);
     const ribbon = part(basin, new THREE.TorusGeometry(.068, .009, 5, 20, Math.PI * 1.5),
       new THREE.MeshBasicMaterial({ color: index === 0 ? '#dc7480' : '#92938c' }), x, .210, 0);
@@ -90,69 +101,142 @@ function mountCabinHardware(model: THREE.Object3D) {
     };
   });
 
+  part(basin, mergeGeometries(rims)!, rim, 0, 0, 0);
+  part(basin, mergeGeometries(brackets)!, steel, 0, 0, 0);
+  for (const piece of [...brackets, ...rims]) piece.dispose();
   const mount = new THREE.Group();
   mount.name = 'Resonance bunk dock';
   mount.position.set(1.57, 3.06, .41);
   model.add(mount);
-  part(mount, new THREE.BoxGeometry(.213, .05, .147), steel, 0, 0, 0);
-  const handset = part(mount, new THREE.BoxGeometry(.164, .038, .115),
-    new THREE.MeshStandardMaterial({ color: '#735a3e', roughness: .64, metalness: .28 }), 0, .035, 0);
+  // The static dock, case and keys share one draw even when the camera
+  // faces the Walker from the lab steps. Keep the luminous screen separate.
+  const casing = [
+    new THREE.BoxGeometry(.213, .05, .147),
+    new THREE.BoxGeometry(.164, .038, .115).translate(0, .035, 0),
+    ...[.043, .068].map(x => new THREE.CylinderGeometry(.008, .008, .004, 7).translate(x, .055, .02)),
+  ];
+  const finishes = [steel.color, new THREE.Color('#735a3e'), rim.color, rim.color];
+  casing.forEach((piece, i) => {
+    const colors = new THREE.BufferAttribute(new Float32Array(piece.getAttribute('position').count * 3), 3);
+    const { r, g, b } = finishes[i];
+    for (let j = 0; j < colors.count; j++) colors.setXYZ(j, r, g, b);
+    piece.setAttribute('color', colors);
+  });
+  const handset = part(mount, mergeGeometries(casing)!,
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .64, metalness: .33 }), 0, 0, 0);
+  for (const piece of casing) piece.dispose();
   handset.name = 'Resonance handset';
   part(mount, new THREE.BoxGeometry(.092, .002, .057),
     new THREE.MeshBasicMaterial({ color: '#365e58' }), -.014, .055, 0);
-  for (const x of [.043, .068]) {
-    part(mount, new THREE.CylinderGeometry(.008, .008, .004, 7), rim, x, .055, .02);
-  }
-  const carrier = model.getObjectByName('Survey drone');
-  const scoop = new THREE.Group();
-  scoop.name = 'Folding drone harvester';
-  scoop.position.set(.34, .099, 0);
-  scoop.visible = false;
-  carrier?.add(scoop);
-  part(scoop, new THREE.BoxGeometry(.112, .082, .230), steel, 0, .015, 0);
-  part(scoop, new THREE.CylinderGeometry(.031, .031, .255, 8).rotateX(Math.PI / 2), rim, .056, .002, 0);
-  for (const z of [-.073, .073]) {
-    const edge = part(scoop, new THREE.BoxGeometry(.089, .025, .026), rim, .089, -.010, z);
-    edge.rotation.z = -.29;
-  }
-  return { basin, mount, samples, scoop };
+  return { basin, mount, samples };
 }
 
-export function createFieldwork(ctx: Voyage, access: Access): Module {
+export function createFieldwork(ctx: Voyage, access: Access): Module & { openLabRecording(): void } {
   const { canvas, model, scene, camera } = ctx;
-  const { basin, mount, samples, scoop } = mountCabinHardware(model);
+  const { basin, mount, samples } = mountCabinHardware(model);
   const world = new THREE.Vector3();
   const status = element('output');
   status.id = 'fieldwork-status';
   status.setAttribute('role', 'status');
   let statusAt = 0;
+  let statusTimer: number | undefined;
   let churned: 'flower' | 'worm' | undefined;
   let churnAt = -Infinity;
-  let scoopAt = -Infinity;
   let restAt: number | undefined;
   let lastTickAt = -Infinity;
   let lastRest = -1;
   let lastPaper: SiteId | undefined;
-  let refreshVats = false;
   let vatReadout: Record<'flower' | 'worm', HTMLElement> | undefined;
   let lastVatTotals: ReturnType<typeof vatTotals> | undefined;
-  let lastStatus = '';
+  let previousLoads: ReturnType<typeof vatTotals> | undefined;
+  const announced = new Set<WellId>();
+  let nextDetection = 0;
+  let propagationState: 'off' | 'active' | 'paused' = 'off';
+  let propagationAlert: { kind: PropagationNotice; text: string } | undefined;
 
   const read = button('field-paper', 'Read field paper', () => { if (lastPaper) readPaper(lastPaper); });
   const tool = button('field-tool', 'Inspect harvester', inspectTool);
   const bunk = button('bunk-recovery', 'Recovery', recover);
-  const flight = button('drone-harvest', 'Inspect well', inspectWell);
   const controls = element('div');
   controls.id = 'fieldwork-actions';
   controls.append(status, read, tool, bunk);
   canvas.parentElement!.append(controls);
-  document.querySelector('.drone-command')!.append(flight);
-  const papers = paperSites.map(id => ({ id, anchor: scene.getObjectByName('Field paper ' + id) }));
+  const papers = fixedSiteIds.filter(id => sites[id].note)
+    .map(id => ({ id, anchor: scene.getObjectByName('Field paper ' + id) }));
   const harvester = scene.getObjectByName('Field harvester');
+  const labObjects = {
+    photo: scene.getObjectByName('Lab team photograph'),
+    terminal: scene.getObjectByName('Lab recording terminal'),
+    shutdown: scene.getObjectByName('Lab shutdown record'),
+    graft: scene.getObjectByName('Graft remains'),
+  };
+  const graftPoint = scene.getObjectByName('Graft inspection point');
 
-  function message(value: string) {
+
+  function message(value: string, seconds = 4, anomaly?: WellId, propagation?: PropagationNotice) {
+    if (anomaly) status.dataset.anomaly = anomaly;
+    else delete status.dataset.anomaly;
+    if (propagation) status.dataset.propagation = propagation;
+    else delete status.dataset.propagation;
     status.textContent = value;
-    statusAt = ctx.time + 4;
+    statusAt = ctx.time + seconds;
+    window.clearTimeout(statusTimer);
+    // Parked gameplay may wait for input before rendering another frame.
+    statusTimer = window.setTimeout(() => {
+      statusAt = 0;
+      status.hidden = true;
+      delete status.dataset.anomaly;
+      delete status.dataset.propagation;
+    }, seconds * 1000);
+  }
+
+  function updatePropagationNotice(blocked: boolean) {
+    const log = ctx.fieldLog;
+    const enabled = !!log && isPropagationEnabled(log);
+    const reason = log ? propagationPauseReason(log) : '';
+    const state = !enabled ? 'off' : reason ? 'paused' : 'active';
+    if (state !== propagationState) {
+      if (state === 'paused') propagationAlert = { kind: 'paused', text: 'Propagation paused · ' + reason };
+      else if (state === 'off') propagationAlert = { kind: 'stopped', text: 'Propagation stopped' };
+      else if (propagationState === 'paused') propagationAlert = { kind: 'resumed', text: 'Propagation resumed' };
+      else propagationAlert = undefined;
+      propagationState = state;
+    }
+    if (state === 'paused' && propagationAlert?.kind === 'paused') propagationAlert.text = 'Propagation paused · ' + reason;
+    if (blocked || !propagationAlert || (ctx.time < statusAt && !status.dataset.anomaly)) return;
+    message(propagationAlert.text, 7, undefined, propagationAlert.kind);
+    propagationAlert = undefined;
+    access.tap?.();
+  }
+
+  function detectAnomaly() {
+    // Retain an alert through small heading changes around the detection edge.
+    for (const id of announced) {
+      const bed = sites[id];
+      if (Math.hypot(ctx.pose.x - bed.x, ctx.pose.z - bed.z) > 60) announced.delete(id);
+    }
+    if (ctx.time < nextDetection || ctx.time < statusAt) return;
+    const log = ctx.fieldLog;
+    const id = nearbyBed(log, ctx.pose);
+    if (!id || announced.has(id)) return;
+    const bed = sites[id];
+    const kind = bed.kind === 'flower' ? 'Blood blossoms' : 'Black worm bed';
+    const bearing = String(bearingTo(ctx.pose, bed)).padStart(3, '0');
+    const distance = Math.round(Math.hypot(ctx.pose.x - bed.x, ctx.pose.z - bed.z) * 1.5);
+    let guidance = '';
+    if (log?.chapter?.harvester) {
+      if (harvestRemaining(log, id) > 0) {
+        guidance = ' · Regrowing';
+      } else if (harvestTarget(log, ctx.pose, id) === id) {
+        guidance = ctx.drive === 'parked' ? ' · Harvest in Resonance' : ' · Park to harvest in Resonance';
+      } else {
+        guidance = ' · Close in to harvest in Resonance';
+      }
+    }
+    message(`Anomaly detected · ${kind} · ${bearing}° · ${distance} m${guidance}`, 7, id);
+    nextDetection = ctx.time + 9;
+    announced.add(id);
+    access.tap?.();
   }
 
   function reach(anchor?: THREE.Object3D) {
@@ -160,6 +244,99 @@ export function createFieldwork(ctx: Voyage, access: Access): Module {
     anchor.getWorldPosition(world);
     return camera.position.distanceToSquared(world) <= fieldReach ** 2;
   }
+
+
+  function nearLab(anchor?: THREE.Object3D) {
+    if (!anchor || canvas.dataset.camera !== 'outside' || canvas.dataset.droneRemote ||
+        ctx.drive !== 'parked' || access.blocked()) return false;
+    anchor.getWorldPosition(world);
+    if (anchor === graftPoint) {
+      // Visitors may come around either flank of the long, split hull.
+      const local = anchor.parent!.worldToLocal(world.copy(camera.position));
+      return Math.abs(local.y - 1.2) <= 1.1 &&
+        Math.hypot(local.x - THREE.MathUtils.clamp(local.x, -4.5, 3.5), local.z + 16.38) <= 4.1;
+    }
+    return Math.abs(world.y - camera.position.y) <= 2.5 && camera.position.distanceToSquared(world) <= 3.6 ** 2;
+  }
+
+  function recordLab(flag: 'labPhoto' | 'labRecording' | 'labShutdown' | 'graftSeen') {
+    const log = ctx.fieldLog;
+    if (!log || log[flag]) return false;
+    log[flag] = true;
+    if (!access.persist()) message('Notebook updated. Export this journey to keep it.');
+    return true;
+  }
+
+  function inspectPhoto() {
+    if (!nearLab(labObjects.photo)) return;
+    const page = element('article');
+    page.className = 'lab-photo';
+    page.id = 'lab-team-photo';
+    const image = element('img');
+    image.src = photoSource;
+    image.alt = 'Six researchers raise a dish with a green shoot. A clean X19 stands behind them.';
+    const back = element('p', labPhotoInscription);
+    back.className = 'lab-photo-inscription';
+    back.hidden = true;
+    const turn = button('lab-photo-turn', 'Turn photograph over', () => {
+      const wasBack = !back.hidden;
+      image.hidden = !wasBack;
+      back.hidden = wasBack;
+      turn.textContent = wasBack ? 'Turn photograph over' : 'View photograph';
+      if (!wasBack) recordLab('labPhoto');
+    });
+    page.append(image, back, turn);
+    ctx.panel('Lab 7 · Team photograph', page);
+  }
+
+  function inspectTerminal() {
+    if (!nearLab(labObjects.terminal)) return;
+    recordLab('labRecording');
+    playLabRecording(ctx, access.duck);
+  }
+
+  function openLabRecording() {
+    if (ctx.fieldLog?.labRecording && canvas.dataset.camera === 'monitor' && !access.blocked()) {
+      playLabRecording(ctx, access.duck);
+    }
+  }
+
+  function inspectShutdown() {
+    const log = ctx.fieldLog;
+    if (!log || !nearLab(labObjects.shutdown)) return;
+    const page = element('article');
+    page.className = 'field-note-sheet';
+    page.id = 'lab-shutdown-record';
+    page.append(element('small', 'Containment shutdown log · C6-41'),
+      ...labShutdownNotes.map(line => element('p', line)));
+    const file = button('lab-file-shutdown', log.labShutdown ? 'Filed on the clipboard' : 'File on clipboard', () => {
+      const saved = recordLab('labShutdown');
+      if (saved) {
+        file.disabled = true;
+        file.textContent = 'Filed on the clipboard';
+      }
+    });
+    file.disabled = !!log.labShutdown;
+    page.append(file);
+    ctx.panel('Lab 7 · Shutdown record', page);
+  }
+
+  function inspectGraft() {
+    if (!nearLab(graftPoint)) return;
+    recordLab('graftSeen');
+    const page = element('article');
+    page.className = 'field-note-sheet';
+    page.id = 'lab-graft-remains';
+    page.append(element('small', 'Project Graft'), element('p', graftObservation));
+    ctx.panel('Graft remains', page);
+  }
+
+  const labActions = [
+    { anchor: labObjects.photo, label: 'Inspect team photograph', run: inspectPhoto },
+    { anchor: labObjects.terminal, label: 'Play last transmission', run: inspectTerminal },
+    { anchor: labObjects.shutdown, label: 'Read shutdown record', run: inspectShutdown },
+    { anchor: graftPoint, hitAnchor: labObjects.graft, label: 'Inspect Graft remains', run: inspectGraft },
+  ];
 
   function selectPaper() {
     if (canvas.dataset.camera !== 'outside' || canvas.dataset.droneRemote || ctx.drive !== 'parked') return;
@@ -187,6 +364,7 @@ export function createFieldwork(ctx: Voyage, access: Access): Module {
       if (!chapter.visited.includes(id)) chapter.visited.push(id);
       (chapter.paperTimes ??= {})[id] = log.journeySeconds ?? 0;
       message(id === 'oasis' ? 'Sirocco intake log filed. Survey complete.' : site.lead ? 'Paper filed. New bearing on the clipboard.' : 'Paper filed on the clipboard.');
+      if (id === 'lab' || id === 'watchtower' || id === 'oasis') access.persist();
       ctx.close();
     });
     file.disabled = filed;
@@ -198,29 +376,15 @@ export function createFieldwork(ctx: Voyage, access: Access): Module {
     if (!toolInReach()) return;
     const view = element('div');
     view.className = 'field-equipment';
-    const take = button('take-field-harvester', 'Fit harvester to drone', () => {
+    const take = button('take-field-harvester', 'Fit harvester', () => {
       if (!toolInReach() || !ctx.fieldLog) return;
       chapterFor(ctx.fieldLog).harvester = true;
       if (harvester) harvester.visible = false;
       ctx.close();
-      message('Harvester fitted. Both collection vats are mounted.');
+      message('Harvester fitted. Use Resonance near a well to fill the vats.');
     });
-    view.append(element('p', 'A folding scoop, two return lines and the two collection vats. The coupling fits the survey drone.'), take);
+    view.append(element('p', 'A field intake and two collection vats. Patch the control line into Resonance to harvest from the cabin.'), take);
     ctx.panel('Field harvester', view);
-  }
-
-  function target() {
-    if (!ctx.fieldLog?.chapter?.harvester || ctx.drive !== 'parked' || canvas.inert ||
-      (canvas.dataset.camera !== 'monitor' && !canvas.dataset.droneRemote)) return;
-    return access.harvestTarget?.();
-  }
-
-  function nearLaunch() {
-    if (!ctx.fieldLog?.chapter?.harvester || ctx.drive !== 'parked' || canvas.dataset.droneLock) return;
-    if (canvas.dataset.camera !== 'monitor' && !canvas.dataset.droneRemote) return;
-    const id = nearestWell(ctx.pose.x, ctx.pose.z);
-    const well = sites[id];
-    if (Math.hypot(ctx.pose.x - well.x, ctx.pose.z - well.z) <= well.radius + 4) return id;
   }
 
   function showVats() {
@@ -246,38 +410,6 @@ export function createFieldwork(ctx: Voyage, access: Access): Module {
       }
     }
     lastVatTotals = totals;
-  }
-
-  function inspectWell() {
-    const id = target() ?? nearLaunch();
-    const log = ctx.fieldLog;
-    if (!id || !log) return;
-    const well = sites[id];
-    const view = element('div');
-    view.className = 'field-equipment';
-    const remain = harvestRemaining(log, id);
-    const detail = element('p', remain > 0
-      ? 'The stain remains. The organisms are regrowing.'
-      : target() === id ? 'The harvester can take one load from this well.'
-        : 'Launch the survey drone over the well to lower the harvester.');
-    const mark = button('mark-harvest-well', 'Mark here', () => {
-      if (access.markWaypoint({ x: well.x, z: well.z, name: well.name, wellId: id })) return;
-      detail.textContent = 'The clipboard has no space for another pin.';
-    });
-    const harvest = button('collect-harvest', 'Harvest', () => {
-      if (target() !== id || !collectHarvest(log, id)) return;
-      churnAt = scoopAt = ctx.time;
-      churned = well.kind;
-      refreshVats = true;
-      detail.textContent = well.kind === 'flower' ? 'Load transferred to the red vat.' : 'Load transferred to the black vat.';
-      harvest.hidden = true;
-      mark.focus({ preventScroll: true });
-      message(detail.textContent);
-      ctx.render();
-    });
-    harvest.hidden = remain > 0 || target() !== id;
-    view.append(detail, harvest, mark);
-    ctx.panel(well.name, view);
   }
 
   function inBunk() {
@@ -311,26 +443,19 @@ export function createFieldwork(ctx: Voyage, access: Access): Module {
     tool.hidden = !toolInReach();
     const log = ctx.fieldLog;
     const fitted = !!log?.chapter?.harvester;
-    basin.visible = scoop.visible = fitted;
-    if (fitted) {
-      const sinceHarvest = ctx.time - scoopAt;
-      scoop.rotation.z = !ctx.reduced && sinceHarvest < 2.8 ? -.62 * Math.sin(sinceHarvest * Math.PI / 2.8) : 0;
-    }
+    basin.visible = fitted;
     if (harvester && harvester.visible === fitted) harvester.visible = !fitted;
-    const panel = flight.closest<HTMLElement>('#drone-panel')!;
-    const id = fitted && !panel.hidden ? target() ?? nearLaunch() : undefined;
-    flight.hidden = !id;
-    if (id) {
-      const label = ripe(log, id) ? target() === id ? 'Harvest well' : 'Inspect well' : 'Well regrowing';
-      if (label !== lastStatus) {
-        flight.textContent = label;
-        lastStatus = label;
-      }
-    }
-    if (fitted && (ctx.time - lastTickAt > .15 || refreshVats)) {
+    if (fitted && ctx.time - lastTickAt > .15) {
       lastTickAt = ctx.time;
-      refreshVats = false;
       const totals = vatTotals(log);
+      if (previousLoads && totals.flower > previousLoads.flower) {
+        churned = 'flower';
+        churnAt = ctx.time;
+      } else if (previousLoads && totals.worm > previousLoads.worm) {
+        churned = 'worm';
+        churnAt = ctx.time;
+      }
+      previousLoads = totals;
       if (vatReadout?.flower.isConnected) updateVatReadout(totals);
       else vatReadout = undefined;
       const agitation = ctx.reduced ? 0 : Math.max(0, 1 - (ctx.time - churnAt) / 3);
@@ -355,7 +480,26 @@ export function createFieldwork(ctx: Voyage, access: Access): Module {
         }
       }
     }
-    status.hidden = ctx.time >= statusAt;
+    const blocked = access.blocked() || canvas.dataset.ready !== 'true' ||
+      !!document.querySelector('dialog[open]');
+    const inCabin = alertViews.has(canvas.dataset.camera ?? '');
+    const droneView = !!canvas.dataset.droneRemote;
+    const anomalyBlocked = blocked || !inCabin || droneView;
+    const propagationBlocked = blocked || (!inCabin && !droneView);
+    updatePropagationNotice(propagationBlocked);
+    if (!anomalyBlocked) detectAnomaly();
+    if (ctx.time >= statusAt) {
+      delete status.dataset.anomaly;
+      delete status.dataset.propagation;
+    }
+    const alert = !!status.dataset.anomaly || !!status.dataset.propagation;
+    // The worn goggles have room for the alert among their instruments.
+    // When stowed, return the same status display to the cabin overlay.
+    const goggles = alert && !droneView ? document.querySelector<HTMLElement>('#survey-goggles:not([hidden])') : null;
+    if (goggles && status.parentElement !== goggles) goggles.append(status);
+    else if (!goggles && status.parentElement !== controls) controls.prepend(status);
+    status.hidden = ctx.time >= statusAt || (anomalyBlocked && !!status.dataset.anomaly) ||
+      (propagationBlocked && !!status.dataset.propagation);
   }
 
   const vatAction = { label: 'Inspect collection vats', run: showVats };
@@ -367,6 +511,7 @@ export function createFieldwork(ctx: Voyage, access: Access): Module {
     if (toolInReach()) list.push({ label: 'Inspect harvester', run: inspectTool });
     if (canvas.dataset.camera === 'deck' && basin.visible && reach(basin)) list.push(vatAction);
     if (inBunk() && ctx.drive !== 'parking') list.push(handset);
+    for (const action of labActions) if (nearLab(action.anchor)) list.push(action);
     return list;
   }
 
@@ -378,7 +523,12 @@ export function createFieldwork(ctx: Voyage, access: Access): Module {
     if (inBunk() && ctx.drive !== 'parking' && pointsAt(mount)) return handset;
     const id = selectPaper();
     if (id && pointsAt(papers.find(paper => paper.id === id)?.anchor)) return { label: 'Read field paper', run: () => readPaper(id) };
+    for (const action of labActions) {
+      if (!nearLab(action.anchor)) continue;
+      const prop = action.hitAnchor ?? action.anchor;
+      if (pointsAt(prop)) return action;
+    }
     if (toolInReach() && pointsAt(harvester)) return { label: 'Inspect harvester', run: inspectTool };
   }
-  return { actions, hit, update };
+  return { actions, hit, update, openLabRecording };
 }

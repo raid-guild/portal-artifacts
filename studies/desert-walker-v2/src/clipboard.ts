@@ -1,9 +1,12 @@
+import { graftObservation, labPhotoInscription, labShutdownNotes } from './lab-evidence';
 import {
   availableSites, surveyGuidance, bearingTo, contactKnown, contactName, contactPoint, isWaypoint, targetFor, trackedPin, pinTarget,
   WHITE_RIDGE, MAX_FIELD_NOTES, MAX_WAYPOINT_NAME, MAX_WAYPOINT_NOTES, MAX_WAYPOINTS, type WaypointPin,
 } from './discovery';
 import { chapterFor, nearestWell, sites, type SiteId, type WellId } from './chapter';
-import { propagationStatus } from './culture';
+import { waypointReading } from './chart-labels';
+import { isPropagationEnabled, propagationPauseReason, propagationStatus } from './culture';
+import { gardenerNextStep, gardenerReady, graftNextStep, graftReady, hasGraftEvidence, intakeObservation, reportReady } from './research';
 import { vatTotals } from './harvest';
 import { dialTime, type Voyage } from './voyage';
 import { openPhotoAlbum } from './photos';
@@ -57,10 +60,8 @@ export function markWreck(
   }
   context.stroke();
   context.setLineDash([]);
-  context.font = 'bold 10px Georgia';
-  context.textAlign = 'center';
-  context.fillText(contactName(sighted), x, y - 13);
   context.restore();
+  return { x, y };
 }
 
 function fieldButton(id: string, label: string) {
@@ -224,6 +225,7 @@ export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => v
     if (!pin) return;
     pin.name = name.value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, MAX_WAYPOINT_NAME) || `Waypoint ${pin.id}`;
     select.selectedOptions[0].text = pinOptionLabel(pin);
+    redraw();
   };
   name.onchange = () => {
     const pin = trackedPin(ctx.fieldLog);
@@ -260,9 +262,7 @@ export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => v
     if (select.value !== waypoint) select.value = waypoint;
     const pin = trackedPin(state);
     if (pin) {
-      const range = Math.round(Math.hypot(pin.x - pose.x, pin.z - pose.z) * 1.5);
-      const bearing = String(bearingTo(pose, pin)).padStart(3, '0');
-      const reading = range === 0 ? 'At this waypoint' : `BRG ${bearing}°  ·  ${range} m`;
+      const reading = waypointReading(pose, pin, false, true);
       if (pinBearing.textContent !== reading) pinBearing.textContent = reading;
       const last = pin.wellId ? state.chapter?.harvests?.[pin.wellId] : undefined;
       harvest.hidden = !last;
@@ -275,14 +275,9 @@ export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => v
     }
     const ridge = waypoint === 'ridge' && state.recovered;
     const site = Object.hasOwn(sites, waypoint) ? sites[waypoint as SiteId] : undefined;
-    record.hidden = !site && !showContact;
+    record.hidden = !site && (waypoint !== 'contact' || !showContact);
     if (record.hidden) return;
-    const point = targetFor(state) ?? contactPoint(state.seen);
-    const range = Math.hypot(point.x - pose.x, point.z - pose.z) * 1.5;
-    const approximate = !site && !state.seen;
-    const meters = approximate ? Math.round(range / 10) * 10 : Math.round(range);
-    const bearing = String(bearingTo(pose, point)).padStart(3, '0');
-    const positionText = `BRG ${bearing}°  ·  ${approximate ? '~' : ''}${meters} m`;
+    const positionText = waypointReading(pose, targetFor(state)!, !site && !state.seen);
     if (position.textContent !== positionText) position.textContent = positionText;
     const phase = state.recovered ? 'recovered' : state.approachShown ? 'surveyed' : state.seen ? 'seen' : 'signal';
     const filed = site && state.chapter?.papers.includes(waypoint as SiteId);
@@ -344,12 +339,16 @@ function showContract(ctx: Voyage, back: () => void) {
   if (log?.chapter?.papers.includes('oasis')) {
     const papers = log.chapter.papers.map(id => sites[id].name);
     if (log.recovered) papers.unshift('Walker 17');
-    page.append(element('p', 'field-status', 'Sirocco intake verified · Field report ready'),
+    page.append(element('p', 'field-status', __GAME__ && log.contractFulfilled ? 'Contract fulfilled · Tyrell acknowledged' : 'Sirocco intake verified · Field report ready'),
       element('h4', 'field-heading', 'Papers enclosed'),
       element('p', 'field-report-copy', papers.join(' · ')));
     if (log.notes.trim()) page.append(element('h4', 'field-heading', 'Surveyor’s notes'),
       element('p', 'field-report-copy', log.notes));
-    page.append(element('p', 'field-report-copy', 'Survey complete. The report stays on your clipboard. Transmission and the settlement decision are outside this chapter.'));
+    page.append(element('p', 'field-report-copy', __GAME__
+      ? log.contractFulfilled ? 'Settlement window approved. Retrieval available on request. Your Walker remains assigned to you.'
+        : 'At Sirocco, use Orders on the rear monitor to transmit the report. You can continue exploring afterward.'
+      : 'Report held for transmission. Keep the Walker at your disposal and continue the survey at your discretion.'));
+    if (__GAME__) page.append(element('p', 'field-description', 'Check the Culture log for follow-up work with the basin specimens.'));
   } else {
     page.append(element('p', 'field-status', 'Filed by Survey Control · Basin division'));
   }
@@ -369,7 +368,12 @@ function showFiledPapers(ctx: Voyage, back: () => void) {
     pageButton.onclick = () => showRecoveredPage(ctx, () => showFiledPapers(ctx, back));
     page.append(pageButton);
   }
-  if (!log?.recovered && !papers.length) {
+  const labRecords = [
+    log?.labPhoto && { name: 'Lab 7 · Team photograph', notes: [labPhotoInscription] },
+    log?.labShutdown && { name: 'Lab 7 · Shutdown record', notes: labShutdownNotes },
+    log?.graftSeen && { name: 'Lab 7 · Project Graft', notes: [graftObservation] },
+  ].filter(record => !!record);
+  if (!log?.recovered && !papers.length && !labRecords.length) {
     page.append(element('p', 'field-report-copy', 'File papers you find on the crossing to read them here.'));
   }
   for (const id of papers) {
@@ -387,6 +391,12 @@ function showFiledPapers(ctx: Voyage, back: () => void) {
       track.onclick = () => { if (ctx.fieldLog && site.lead) ctx.fieldLog.waypoint = site.lead; back(); };
       report.append(track);
     }
+    page.append(report);
+  }
+  for (const record of labRecords) {
+    const report = element('article', 'field-paper-record');
+    report.append(element('h4', 'field-heading', record.name),
+      ...record.notes.map(line => element('p', 'field-report-copy', line)));
     page.append(report);
   }
   const button = fieldButton('back-from-papers', 'Back to clipboard');
@@ -415,6 +425,7 @@ function showCultureLog(ctx: Voyage, back: () => void) {
     tree.append(branch);
   }
   const result = element('section', 'culture-result');
+  result.id = 'combined-culture';
   result.dataset.growth = String(!!culture?.shoot);
   result.append(
     element('h4', 'field-heading', 'Combined culture'),
@@ -428,6 +439,10 @@ function showCultureLog(ctx: Voyage, back: () => void) {
     const vats = element('p', 'field-description', `Available loads · Red ${flower} · Black ${worm}`);
     vats.id = 'propagation-vats';
     result.append(element('h4', 'field-heading', 'Propagation'), status, vats);
+    result.append(element('p', 'field-description', propagationPauseReason(log)
+      ? 'Planting resumes when both vats have a load.'
+      : isPropagationEnabled(log) ? 'Each pair powers 480 steps on clear sand. Empty vats won’t interrupt a charge already in use.'
+        : 'Use Propagation in Resonance to start planting.'));
     const sketch = element('canvas', 'culture-sketch');
     sketch.width = 132;
     sketch.height = 94;
@@ -460,6 +475,26 @@ function showCultureLog(ctx: Voyage, back: () => void) {
     result.append(sketch);
   }
   tree.append(result);
+  if (__GAME__ && log && (reportReady(log) || culture?.shoot)) {
+    const agricultural = element('section', 'culture-result');
+    agricultural.dataset.growth = String(gardenerReady(log));
+    agricultural.id = 'gardener-research';
+    agricultural.append(
+      element('h4', 'field-heading', 'Agricultural trials · C6-41'),
+      ...(culture?.intakeCompared ? [element('p', 'field-description', intakeObservation)] : []),
+      element('p', 'field-status', gardenerNextStep(log) || 'Gardener research complete · retrofit pending'),
+    );
+    tree.append(agricultural);
+  }
+  if (__GAME__ && log && hasGraftEvidence(log)) {
+    const restricted = element('section', 'culture-result');
+    restricted.id = 'graft-research';
+    restricted.append(
+      element('h4', 'field-heading', 'Restricted trials · Project Graft'),
+      element('p', 'field-status', graftNextStep(log) || 'Graft research complete · retrofit pending'),
+    );
+    tree.append(restricted);
+  }
   const button = fieldButton('back-from-culture', 'Back to clipboard');
   button.onclick = back;
   page.append(element('h3', 'field-report-title', 'Culture log'), tree, button);

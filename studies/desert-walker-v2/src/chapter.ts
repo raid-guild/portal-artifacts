@@ -4,11 +4,17 @@ import { fieldEvidence } from './field-evidence';
 import { seededWellIds, wellLayout, type Layout, type SeededWellId } from './well-layout';
 
 type FixedWellId = 'hollow' | 'ridge' | 'flower2' | 'flower3' | 'flower4' | 'worm1' | 'worm2';
-type FixedSiteId = 'pump' | 'archive' | 'oasis' | FixedWellId;
+export const perimeterIds = ['greenhouse', 'relay', 'watchtower'] as const;
+type PerimeterId = typeof perimeterIds[number];
+type FixedSiteId = 'pump' | 'archive' | 'oasis' | 'lab' | FixedWellId | PerimeterId;
 export type WellId = FixedWellId | SeededWellId;
 export type SiteId = FixedSiteId | SeededWellId;
-export type ChapterSample = 'mineral' | 'foil' | 'water';
+export const chapterSampleSites = {
+  pump: 'mineral', archive: 'foil', oasis: 'water', greenhouse: 'root', relay: 'wheel',
+} as const;
+export type ChapterSample = typeof chapterSampleSites[keyof typeof chapterSampleSites];
 export type SampleId = 'glass' | 'flower' | 'worm' | ChapterSample;
+export const sampleIds = ['glass', 'flower', 'worm', ...Object.values(chapterSampleSites)] as const;
 export type Site = {
   x: number;
   z: number;
@@ -46,6 +52,7 @@ export const fixedSites: Record<FixedSiteId, Site> = {
   archive: {
     x: -764, z: -190, name: 'Survey archive', radius: 21,
     note: fieldEvidence.archive,
+    lead: 'greenhouse',
     sample: 'foil',
   },
   oasis: {
@@ -63,9 +70,29 @@ export const fixedSites: Record<FixedSiteId, Site> = {
   flower4: { x: -391, z: -148, name: 'Blood blossoms', radius: 14, kind: 'flower', sample: 'flower' },
   worm1: { x: -305, z: -223, name: 'Worm bed', radius: 10, kind: 'worm', sample: 'worm' },
   worm2: { x: -515, z: 99, name: 'Worm bed', radius: 10, kind: 'worm', sample: 'worm' },
+  ...((typeof __GAME__ === 'undefined' || __GAME__) ? {
+    greenhouse: {
+      x: -935, z: -262, name: 'Greenhouse', radius: 21,
+      note: fieldEvidence.greenhouse, lead: 'relay', sample: 'root',
+    },
+    relay: {
+      x: -1065, z: -105, name: 'Service relay', radius: 21,
+      note: fieldEvidence.relay, lead: 'watchtower', sample: 'wheel',
+    },
+    watchtower: {
+      x: -1230, z: -227, name: 'Watchtower', radius: 21,
+      note: fieldEvidence.watchtower, lead: 'lab',
+    },
+    lab: {
+      x: -1460, z: -375, name: 'Lab 7', radius: 26,
+      note: fieldEvidence.lab,
+    },
+  } as const : {} as Record<PerimeterId | 'lab', Site>),
 };
 
-export const landmarkIds = ['pump', 'archive'] as const;
+export const landmarkIds = [
+  'pump', 'archive', ...((typeof __GAME__ === 'undefined' || __GAME__) ? [...perimeterIds, 'lab'] as const : []),
+] as const;
 export const fixedSiteIds = Object.keys(fixedSites) as FixedSiteId[];
 export const fixedWellIds = fixedSiteIds.filter((id): id is FixedWellId => !!fixedSites[id].kind);
 export const fixedFlowerIds = ['ridge', 'flower2', 'flower3', 'flower4'] as const;
@@ -94,8 +121,8 @@ export function activateLayout(layout?: Layout) {
   wormIds.splice(fixedWormIds.length);
   if (!layout) return;
   for (const { id, x, z } of wellLayout(layout.seed)) {
-    const kind = id === 'flower5' || id === 'flower6' ? 'flower' : 'worm';
-    const flower = kind === 'flower';
+    const flower = id.startsWith('flower');
+    const kind = flower ? 'flower' : 'worm';
     sites[id] = { x, z, kind, name: flower ? 'Blood blossoms' : 'Worm bed', radius: flower ? 14 : 10, sample: kind };
     siteIds.push(id);
     wellIds.push(id);
