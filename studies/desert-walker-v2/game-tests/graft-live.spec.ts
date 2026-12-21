@@ -89,6 +89,23 @@ test('the fused Walker travels, steers, extends Witness, and recovers from Frenz
   expect(Number(await canvas.getAttribute('data-graft-speed'))).toBeGreaterThan(4.6);
   await tick(.09, 109);
   expect((await measure(page)).stage).toBe('ready');
+  if (await canvas.getAttribute('data-camera') !== 'graft-heart') await click('graft-heart');
+  const hiddenTravel = await page.evaluate(() => {
+    const graft = Reflect.get(window, 'walkerGraft');
+    graft.step(.01);
+    const basin = window.walkerModel!.parent!.getObjectByName('Basin coordinates')!;
+    const before = basin.position.toArray();
+    const meters = graft.measure().meters as number;
+    graft.step(.7);
+    return { before, hidden: basin.position.toArray(), meters: graft.measure().meters - meters };
+  });
+  expect(hiddenTravel.meters).toBeGreaterThan(.5);
+  expect(hiddenTravel.hidden).toEqual(hiddenTravel.before);
+  await click('graft-tracking');
+  await tick(.05);
+  const revealed = await page.evaluate(() =>
+    window.walkerModel!.parent!.getObjectByName('Basin coordinates')!.position.toArray());
+  expect(revealed).not.toEqual(hiddenTravel.before);
   await click('graft-rest');
   await page.keyboard.press('Escape');
   await expect(page.getByText('Journey paused', { exact: true })).toBeVisible();

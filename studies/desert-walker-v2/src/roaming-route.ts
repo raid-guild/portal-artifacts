@@ -9,7 +9,7 @@ const ramp = 4;
 export const trackLifetime = 48;
 
 type Point = { x: number; z: number };
-export type RoamingPose = Point & { yaw: number; course: number; distance: number; speed: number; stopped: boolean };
+export type RoamingPose = Point & { yaw: number; course: number; distance: number; speed: number; stopped: boolean; pass: number };
 
 function curve(p0: number, p1: number, p2: number, p3: number, t: number) {
   return p1 + .5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3
@@ -40,7 +40,8 @@ function smooth(t: number) {
 
 export function roamingPose(journeySeconds: number, seed = 0): RoamingPose {
   const offset = ((Math.imul(seed, 0x9e3779b1) >>> 0) / 0x100000000) * roamingPeriod;
-  const cycle = ((journeySeconds + offset) % roamingPeriod + roamingPeriod) % roamingPeriod;
+  const sinceDeparture = journeySeconds + offset;
+  const cycle = ((sinceDeparture % roamingPeriod) + roamingPeriod) % roamingPeriod;
   const outbound = cycle < legSeconds;
   const local = cycle % legSeconds;
   const moving = Math.max(0, local - stopSeconds);
@@ -67,6 +68,7 @@ export function roamingPose(journeySeconds: number, seed = 0): RoamingPose {
     yaw: steer + (outbound ? turn : Math.PI + turn),
     distance: (outbound ? 0 : length) + distance,
     speed, stopped: local <= stopSeconds,
+    pass: Math.floor(sinceDeparture / roamingPeriod) * 2 + (outbound ? 0 : 1),
   };
 }
 

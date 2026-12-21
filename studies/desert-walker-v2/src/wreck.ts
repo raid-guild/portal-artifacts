@@ -1,3 +1,5 @@
+import { gustAt } from './quiet-between';
+import { duskWeight, signalLights } from './world-quiet';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WRECK } from './discovery';
@@ -585,17 +587,34 @@ export function createWreck(model: THREE.Object3D) {
   fieldPage(shell);
   collapsedGround(wreck);
   const plume = createWreckSmoke(wreck);
+  const beacon = signalLights(shell, 'Walker 17 emergency beacon', [[.29, 5.68, -1.22]],
+    [1, .155, .039], .82, 2.3);
+  const plateHinge = new THREE.Group();
+  plateHinge.name = 'Loose canopy panel';
+  plateHinge.position.set(-2.82, 3.72, -1.13);
+  shell.add(plateHinge);
+  const panel = batch(plateHinge);
+  panel.box([.16, -.18, 0], [.32, .36, .023], '#956349', [.03, -.15, .12]);
+  panel.rod([-.02, .006, .022], [.33, .006, .022], .025, '#645544');
+  panel.finish('Salt-dulled panel and hinge');
   const goggles = wreck.getObjectByName('Pilot survey goggles')!;
   const glint = (goggles.getObjectByName('Pilot goggles glint') as THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>);
   return {
     wreck, plume,
-    update(time: number, storm: number, reduced: boolean) {
+    update(time: number, storm: number, reduced: boolean, hour = 15.5) {
       const uniforms = plume.material.uniforms;
       uniforms.plumeSeconds.value = time % 10_000;
       uniforms.plumeStorm.value = storm;
       uniforms.plumeMotion.value = reduced ? 0 : 1;
-      if (wreck.visible && goggles.visible) glint.material.uniforms.intensity.value =
+      if (!wreck.visible) return;
+      if (goggles.visible) glint.material.uniforms.intensity.value =
         reduced ? .34 : .28 + .21 * Math.sin(time * 3.4);
+      const phase = (time + .32) % 5.6;
+      const flash = reduced ? .47 : phase < .48
+        ? 1 - THREE.MathUtils.smoothstep(phase, .30, .48) : .045;
+      beacon(flash * (.23 + .77 * duskWeight(hour)) * (1 - storm * .88));
+      plateHinge.rotation.y = -.12 + (reduced ? 0 :
+        Math.sin(time * 8.6) * (.028 + gustAt(time) * .15 + storm * .30));
     },
   };
 }

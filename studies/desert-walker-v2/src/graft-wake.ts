@@ -50,9 +50,12 @@ function cloudTexture() {
 function addCloud(scene: Scene, low: boolean) {
   const upperCount = low ? 26 : 56;
   const lowerCount = low ? 15 : 34;
-  const count = upperCount + lowerCount;
+  const cloudCount = upperCount + lowerCount;
+  const fleckCount = low ? 11 : 23;
+  const count = cloudCount + fleckCount;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const random = generator(913);
-  const packets = Array.from({ length: count }, (_, i) => ({
+  const packets = Array.from({ length: cloudCount }, (_, i) => ({
     lane: i < upperCount ? i / upperCount : (i - upperCount) / lowerCount,
     lowDrift: i >= upperCount,
     side: random() * 2 - 1, height: random(),
@@ -103,6 +106,13 @@ function addCloud(scene: Scene, low: boolean) {
       varying float density;
       varying float tone;
       void main() {
+        if (tone > 1.) {
+          vec2 spore = puffUv * 2. - 1.;
+          float body = 1. - smoothstep(.09, .87, abs(spore.x) + abs(spore.y) * 1.42);
+          gl_FragColor = vec4(.51,.23,.49, body * density);
+          #include <colorspace_fragment>
+          return;
+        }
         vec4 cloud = texture2D(grainMap, puffUv);
         vec2 inside = smoothstep(vec2(0.), vec2(.10), min(puffUv, 1. - puffUv));
         float light = clamp(cloud.r * .72 + puffUv.y * .32 + tone * .14 - .16, 0., 1.);
@@ -122,7 +132,7 @@ function addCloud(scene: Scene, low: boolean) {
     surgeFactor.value = growth;
     const pressure = MathUtils.clamp(frame.speed / 3.35, .23, 1.35);
     const drift = time * .165 + frame.distance * .024;
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < cloudCount; i++) {
       const puff = packets[i];
       const age = (puff.lane + drift * (puff.lowDrift ? 1.29 : 1)) % 1;
       const run = MathUtils.lerp(2.2, puff.lowDrift ? 30 : 34, intensity) * (1 + .34 * growth);
@@ -141,11 +151,22 @@ function addCloud(scene: Scene, low: boolean) {
         * (.6 + .4 * pressure) * (1 + .58 * growth));
       shape.setXYZW(i, size, puff.swirl - time * .48 - age * 5, density, puff.tone);
     }
+    const speckClock = reduced.matches ? .4 : time;
+    for (let i = 0; i < fleckCount; i++) {
+      const v = (i * .618034 + speckClock * (.18 + .045 * Math.cos(i))) % 1;
+      const angle = i * 2.4 + speckClock * .48;
+      const r = .8 + 2.8 * v;
+      const index = cloudCount + i;
+      positions.setXYZ(index, 2.1 + v * (4 + frame.speed * .4) + Math.cos(angle) * r,
+        2.1 + v * 4.2 + Math.sin(i * 1.2) * 1.65, .08 + Math.sin(angle) * r);
+      const fade = Math.sin(v * Math.PI) * intensity;
+      shape.setXYZW(index, .065 + .15 * fade, angle, fade * (.58 + .37 * growth), 2);
+    }
     positions.needsUpdate = shape.needsUpdate = true;
   };
 }
 
-function addTrack(scene: Scene, low: boolean) {
+export function createGraftTreads(scene: Scene, low: boolean) {
   const capacity = low ? 60 : 125;
   const material = new ShaderMaterial({
     transparent: true, depthWrite: false,
@@ -180,25 +201,37 @@ function addTrack(scene: Scene, low: boolean) {
   trace.name = 'Shallow treads';
   trace.instanceMatrix.setUsage(DynamicDrawUsage);
   scene.add(trace);
-  const marks = Array.from({ length: capacity }, () => ({ x: 0, z: 0 }));
   const tread = new Object3D();
+  const pending = new Uint8Array(capacity);
+  let dirty = false;
   let next = 0;
   return {
-    reset() { trace.count = 0; next = 0; },
+    reset() {
+      trace.count = 0;
+      trace.instanceMatrix.clearUpdateRanges();
+      pending.fill(0);
+      dirty = false;
+      next = 0;
+    },
     contact(x: number, z: number, distance: number) {
-      marks[next].x = x - distance;
-      marks[next].z = z;
+      tread.position.set(x - distance, .016 + .00006 * next, z);
+      tread.updateMatrix();
+      trace.setMatrixAt(next, tread.matrix);
+      pending[next] = 1;
+      dirty = true;
       trace.count = Math.min(capacity, trace.count + 1);
       next = (next + 1) % capacity;
     },
     update(distance: number) {
-      for (let i = 0; i < trace.count; i++) {
-        const mark = marks[i];
-        tread.position.set(mark.x + distance, .016 + .00006 * i, mark.z);
-        tread.updateMatrix();
-        trace.setMatrixAt(i, tread.matrix);
+      trace.position.x = distance;
+      if (!dirty) return;
+      const buffer = trace.instanceMatrix;
+      for (let index = 0; index < trace.count; index++) {
+        if (pending[index]) buffer.addUpdateRange(index * 16, 16);
       }
-      trace.instanceMatrix.needsUpdate = true;
+      pending.fill(0);
+      buffer.needsUpdate = true;
+      dirty = false;
     },
   };
 }
@@ -307,7 +340,7 @@ function addSandFans(scene: Scene, low: boolean) {
 
 export function createGraftWake(scene: Scene, low: boolean) {
   const cloud = addCloud(scene, low);
-  const track = addTrack(scene, low);
+  const track = createGraftTreads(scene, low);
   const sand = addSandFans(scene, low);
   return {
     reset() { track.reset(); sand.reset(); },

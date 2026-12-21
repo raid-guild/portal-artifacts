@@ -345,6 +345,21 @@ function makeCabinet(model: THREE.Object3D) {
       fluid.opacity = 0;
       return { jar };
     }
+    const geometry = new THREE.CircleGeometry(.049, 18);
+    const edge = geometry.getAttribute('position');
+    for (let i = 1; i < edge.count; i++) {
+      const tide = .76 + .22 * Math.sin(i * 2.58) ** 2;
+      edge.setXY(i, edge.getX(i) * tide, edge.getY(i) * tide);
+    }
+    const stain = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+      color: '#70262c', roughness: 1, transparent: true, opacity: .48, depthWrite: false,
+    }));
+    stain.name = 'Blossom stain beneath the jar';
+    stain.rotation.x = -Math.PI / 2;
+    stain.position.set(x + .007, shelf + .002, -.037);
+    stain.scale.set(1.34, .91, 1);
+    stain.visible = false;
+    cabinet.add(stain);
     const stem = new THREE.MeshStandardMaterial({ color: '#5e7449', roughness: .8, emissive: '#10160c' });
     const leaf = cylinder(.005, .125, stem, .091);
     leaf.rotation.z = .16;
@@ -372,7 +387,7 @@ function makeCabinet(model: THREE.Object3D) {
       new THREE.MeshBasicMaterial({ color: '#b82635', transparent: true, opacity: .74, depthWrite: false }));
     pigment.renderOrder = 2;
     jar.add(pigment);
-    return { jar, pigment };
+    return { jar, pigment, stain };
   }
   const chapter = chapterSamples.map(makeJar);
   return { pane, glass: makeJar('glass').jar, flower: makeJar('flower'), worm: makeJar('worm'), chapter };
@@ -430,6 +445,7 @@ export function createSpecimens(ctx: Voyage, near: () => SampleSite | undefined,
   ctx.canvas.parentElement!.append(outside, feedback);
   let feedbackTimeout: number | undefined;
   let nextTap = 0;
+  let blossomOpened: number | undefined;
   const anchors = chapterSources.map(id => ctx.scene.getObjectByName('Field sample ' + id));
 
   function collected(sample: Sample) {
@@ -457,6 +473,12 @@ export function createSpecimens(ctx: Voyage, near: () => SampleSite | undefined,
     cabinet.glass.visible = collected('glass');
     cabinet.flower.jar.visible = collected('flower');
     if (cabinet.flower.jar.visible && cabinet.flower.pigment) {
+      blossomOpened ??= ctx.time;
+      const stain = cabinet.flower.stain;
+      if (stain) {
+        stain.visible = true;
+        stain.material.opacity = ctx.reduced ? .48 : .25 + .23 * THREE.MathUtils.smoothstep(ctx.time - blossomOpened, 0, 22);
+      }
       cabinet.flower.pigment.rotation.y = ctx.reduced ? 0
         : .25 * Math.sin(ctx.time * .7) + .20 * Math.sin(ctx.phase * Math.PI * 2);
     }
