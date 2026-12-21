@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { heightAt } from './terrain';
+import { duskWeight, dustyLampBeam, signalLights } from './world-quiet';
 import { bypassSide, bypassWalker, roamingPose, roamingTrackFade, trackLifetime } from './roaming-route';
+import { createPassingSignal } from './passing-signal';
 
 const tau = Math.PI * 2;
 const iron = '#332e2a';
@@ -68,6 +70,15 @@ export function createAutomaticWalker(basin: THREE.Object3D) {
   const walker = new THREE.Group();
   walker.name = 'Automatic X19';
   basin.add(walker);
+  const nightRig = new THREE.Group();
+  nightRig.name = 'Distant automatic Walker lamps';
+  basin.add(nightRig);
+  const headlamps = signalLights(nightRig, 'Automatic Walker headlamp glow',
+    [[-2.18, 1.43, -.49], [-2.18, 1.43, .49]], [1, .65, .24], .91, 3.2);
+  const beams = dustyLampBeam(nightRig, 'Automatic Walker beams through windblown grit',
+    new THREE.Vector3(-2.20, 1.43, 0), new THREE.Vector3(-25, -.8, 0), 3.25);
+  const runningLamp = signalLights(nightRig, 'Automatic Walker tail lamp',
+    [[2.146, 1.58, -.04]], [.76, .09, .04], .46);
   const hull = new THREE.Group();
   walker.add(hull);
   const shell = batch(hull, finish);
@@ -147,6 +158,10 @@ export function createAutomaticWalker(basin: THREE.Object3D) {
     shell.rod([-2.105, 1.59, z], [-2.079, 1.59, z], .052, '#302b24', 15);
     shell.rod([-2.079, 1.59, z], [-2.076, 1.59, z], .041, '#c2ae83', 14);
     shell.rod([-2.072, 1.587, z], [-2.071, 1.616, z + .019 * Math.sign(z)], .0035, '#964835', 4);
+  }
+  for (const side of [-1, 1]) {
+    shell.rod([-2.04, 1.43, side * .49], [-2.19, 1.43, side * .49], .093, steel, 10);
+    shell.rod([-2.188, 1.43, side * .49], [-2.201, 1.43, side * .49], .064, '#c4b188', 10);
   }
   shell.finish('Sand-worn hull and open cab');
 
@@ -322,9 +337,13 @@ export function createAutomaticWalker(basin: THREE.Object3D) {
   let walkerSide = 0;
   let pedestrianSide = 0;
   let lastTime = -Infinity;
+  let journeyHour = 15.5;
+  const passingSignal = createPassingSignal();
   return {
     walker,
-    update(seconds: number, seed: number, player: BasinPoint, storm: number, reduced: boolean, pedestrian?: BasinPoint) {
+    update(seconds: number, seed: number, player: BasinPoint, storm: number, reduced: boolean, pedestrian?: BasinPoint,
+      hour = journeyHour, clearScene = true) {
+      journeyHour = hour;
       if (seconds < lastTime || seed !== trailSeed) {
         walkerSide = pedestrianSide = 0;
         footprints.length = 0;
@@ -351,6 +370,23 @@ export function createAutomaticWalker(basin: THREE.Object3D) {
       walker.visible = range < 295 * (1 - .54 * storm);
       walker.position.set(pose.x, heightAt(pose.x, pose.z), pose.z);
       walker.rotation.y = yaw;
+      const darkness = duskWeight(hour);
+      const signal = darkness * (1 - THREE.MathUtils.smoothstep(range, 265, 395))
+        * (1 - THREE.MathUtils.smoothstep(storm * range, 14, 75));
+      nightRig.visible = signal > .015;
+      const heading = nightRig.visible
+        ? ((player.x - pose.x) * -Math.cos(yaw) + (player.z - pose.z) * Math.sin(yaw)) / Math.max(range, 1) : 0;
+      const acknowledge = passingSignal(seconds, seed, scheduled.pass,
+        nightRig.visible && darkness > .9 && storm < .15 && !reduced && clearScene,
+        range >= 60 && range <= 85 && heading > .58 && pose.speed > .3);
+      if (nightRig.visible) {
+        const frontal = THREE.MathUtils.smoothstep(heading, -.15, .48);
+        nightRig.position.copy(walker.position);
+        nightRig.rotation.y = yaw;
+        headlamps(signal * (.17 + .83 * frontal) * acknowledge);
+        runningLamp(signal * (1 - frontal) * .59);
+        beams(signal * .21 * (1 - THREE.MathUtils.smoothstep(range, 41, 88)) * acknowledge);
+      }
       plates.visible = range < 66;
       contactShadow.visible = range < 115;
       if (walker.visible) {

@@ -2,6 +2,14 @@
 
 [Play The Long Crossing](https://artifacts.raidguild.org/the-long-crossing/) in a standalone browser tab. Journey saves belong to the current browser and origin. Use Saved Journeys to export or import a crossing between the offline and hosted editions.
 
+### 9.3.1 · Across the dunes
+
+[Try the two encounters](docs/chapter-playtest.md#931--across-the-dunes) and compare the Gardener trail and Graft gallop with the previous build.
+
+### 9.2.5 · The Quiet Between
+
+[Start with a night crossing](docs/chapter-playtest.md#925--the-quiet-between), pin a journal photo in the cab and revisit the same bend of the trail in two different Walkers.
+
 ### 9.2.3 and 9.2.4 · Who owns the crossing?
 
 [Follow the paper trail and test both orders of play](docs/chapter-playtest.md#923-and-924--who-owns-the-crossing). To earn all three endings on one crossing, transmit your survey at Sirocco before publishing the cultivation research.

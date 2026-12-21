@@ -4,6 +4,33 @@ You’ve been hired to update the survey chart for a failed settlement. Verify s
 
 Open **Walker-Game.html** in a desktop browser with WebGL enabled. Choose **New Journey** for the full crossing. For a shorter session, choose **Saved Journeys → Import save** and load one of the JSON files below. Each is a separate journey. Export any saves you want to keep before moving the game to another browser or location. A plain save leaves photos in this browser. Use **Journey Archive → Export journey with photos** to take the album with you.
 
+## 9.3.1 · Across the dunes
+
+1. **The Passing Signal** — Load [Walker-925-Signal.json](../game-tests/fixtures/Walker-925-Signal.json), stay parked and press **P**. Zoom in once. Keep your eyes just above the crosshair for fifteen seconds. Reimport the save to try the view from your seat. The signal is rare on a regular journey and stays off with reduced motion.
+2. **Bones** — Load [Walker-93-Bones.json](../game-tests/fixtures/Walker-93-Bones.json). Scan the sand ahead, then try a low drone pass from the other side. Take a photo if you like. There is no marker, automatic stop or task to complete.
+3. **Graft** — Load [Walker-91-Graft.json](../game-tests/fixtures/Walker-91-Graft.json). Gallop, switch to Heart, then return to Tracking. Check that travel continues and the tracks line up behind the feet. Park, extend Witness and look back.
+4. **Gardener** — Load [Walker-90-Gardener.json](../game-tests/fixtures/Walker-90-Gardener.json). Use the drone’s Trail camera. Look for gaps in the forest as the view changes. Compare Low and High if your device supports both.
+
+If a view stutters, tell us the device, graphics preset, camera and save. Mention whether the pause happens only the first time you enter that view.
+
+## 9.2.5 · The Quiet Between
+
+For a short run, try these three stops with sound on. All of them work offline. If you use the playtest bundle, unzip it before opening the game.
+
+1. **Wait for headlights.** Import [Walker-925-Night.json](../game-tests/fixtures/Walker-925-Night.json) through **Saved Journeys**. Leave the engine off. Look ahead, then use the periscope. Follow the other Walker across the basin. Listen for its call as you close the distance.
+2. **Bring a picture aboard.** In **Journey Archive**, choose **Import journey with photos** and open **Walker-925-Prints.walker-archive.json** from the bundle. Return to the title and load **A photograph from home**. Open the clipboard with **J**, choose **Photos**, then **Pin in cockpit**. Close the clipboard and look around the pilot’s station. Try the other print, reload and take it down. The clip is local to this journey in this browser. The sample album uses two earlier playtest captures.
+3. **Hear the difference.** In the same forest, compare the pilot seat, the open hatch and the ground outside. Load [Walker-91-Graft.json](../game-tests/fixtures/Walker-91-Graft.json) at the same bend in the trail. Stay parked, switch to Heart, then go back to Tracking. Listen for the change at rest and at a gallop.
+
+### Detours
+
+- **Walker-8-Crosswind** and **Walker-8-Ridge** — Watch for sand crossing your path and petals lifting from the bed. Try the scope on a warm afternoon.
+- **Walker-17-Approach** and **Walker-7-Six** — Stop near the wreck and at the pump yard. Listen through the hull and then outside.
+- **Walker-7-Hollow** and **Walker-84-Greenhouse** — Compare the dry hollow with the greenhouse. Walk back to the specimen cabinet and inspect the jars.
+- **Walker-925-Tower** and **Walker-86-Lab** — Turn on a local station. Check which direction the tower light points. Approach the lab and let the station recover as you leave.
+- **Walker-89-Report** and **Walker-925-Canopy** — Wait beside the water and then in a mature planting. Try looking back through the drone.
+
+**Feedback wanted** — Which sound made you stop? Did a cue repeat often enough to distract you? If a view stutters, include the save name, view, device and graphics preset.
+
 ## 9.2.3 and 9.2.4 · Who owns the crossing?
 
 **For a blind run**, read the pilot’s page and the papers you find along the way. What happened at the pumps? Who was speaking in the lab? Compare your clipboard with the records in Journey Archive.

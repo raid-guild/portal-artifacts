@@ -28,6 +28,7 @@ import { inspection } from './inspection';
 import { installLookControls } from './look-controls';
 import { createSurveyRelay } from './survey-relay';
 import { createRoamerCall } from './roamer-call';
+import { protectedSignal } from './quiet-radio';
 import { createLandingIntro } from './landing-intro';
 import { playGardener, playGraft, playRetrieval, replayEnding } from './retrieval';
 import { createGraftCampaign } from './graft-campaign';
@@ -739,7 +740,8 @@ async function start(saved?: Journey, slotId = '',
         fieldLog.journeySeconds = (fieldLog.journeySeconds ?? 0) + extra;
       }
       if (__GAME__ && fieldLog && instruments) {
-        landmarks?.updateRoamer(dunePose, instruments.ctx.storm, fieldLog, reducedMotion.matches);
+        landmarks?.updateRoamer(dunePose, instruments.ctx.storm, fieldLog, reducedMotion.matches, instruments.ctx.hour,
+          !protectedSignal(instruments.ctx));
       }
       const blend = 1 - Math.exp(-travelSeconds / .45);
       const next = elapsed + target * travelSeconds + (cadence - target) * .45 * blend;
@@ -1217,16 +1219,20 @@ async function start(saved?: Journey, slotId = '',
 
   let mergedShadowAt = -Infinity;
   let mergedLandmarksAt = -Infinity;
-  function updateMergedTerrain(pose: typeof dunePose, eye: THREE.Camera, distance: number, frame: GraftFrame, film: boolean) {
+  let mergedExterior = true;
+  function updateMergedTerrain(pose: typeof dunePose, eye: THREE.Camera, distance: number, frame: GraftFrame, film: boolean,
+    exterior = true) {
     const now = performance.now();
+    const reveal = exterior && !mergedExterior;
     let needsShadows = film;
     if (!film) {
+      mergedExterior = exterior;
       dunePose = pose;
       duneElevation = heightAt(pose.x, pose.z);
       const nextDrive = graft!.driveState;
       const moving = nextDrive === 'walking' ||
         canvas.dataset.witness === 'unfurling' || canvas.dataset.witness === 'folding';
-      needsShadows = canvas.dataset.drive !== nextDrive || now - mergedShadowAt >= (moving ? 66 : 500);
+      needsShadows = reveal || canvas.dataset.drive !== nextDrive || now - mergedShadowAt >= (moving ? 66 : 500);
       if (canvas.dataset.drive !== nextDrive) canvas.dataset.drive = nextDrive;
       canvas.dataset.travel = (previousDistance + distance).toFixed(4);
       canvas.dataset.heading = THREE.MathUtils.radToDeg(pose.yaw).toFixed(4);
@@ -1238,11 +1244,13 @@ async function start(saved?: Journey, slotId = '',
         canvas.dataset.arrived = 'false';
       }
       instruments!.update(nextDrive, pose, reducedMotion.matches);
-      if (now - mergedLandmarksAt >= 85) {
+      if (reveal || now - mergedLandmarksAt >= 85) {
         mergedLandmarksAt = now;
-        const { time, reduced } = instruments!.ctx;
-        wreckSite!.update(time, 0, reduced);
-        landmarks?.update(pose, time, 0, fieldLog!, reduced);
+        const { time, reduced, hour } = instruments!.ctx;
+        if (exterior) {
+          wreckSite!.update(time, 0, reduced, hour);
+          landmarks?.update(pose, time, 0, fieldLog!, reduced, undefined, hour);
+        } else landmarks?.updateRoamer(pose, 0, fieldLog!, reduced, hour, false);
       }
     }
     const { hour, headlights, time } = instruments!.ctx;
@@ -1252,6 +1260,11 @@ async function start(saved?: Journey, slotId = '',
       return { id: Math.floor(distance * 1000) * 4 + index, worldX: pose.x + x * c + z * s,
         worldZ: pose.z - x * s + z * c, yaw: pose.yaw };
     });
+    if (!exterior) {
+      if (contacts.length) environment.stampPrints!(contacts);
+      if (!film) quality?.frame(now, graft!.driveState === 'walking');
+      return;
+    }
     environment.setPose(pose, travelOrigin, contacts, gameTime(now));
     environment.setAtmosphere(hour, 0, headlights, time, eye, lowForestDetail());
     if (!film) quality?.frame(now, graft!.driveState === 'walking');
@@ -1625,10 +1638,10 @@ async function start(saved?: Journey, slotId = '',
       tapFieldwork: ambience.fieldTap,
       refreshEquipment() {
         if (!instruments) return;
-        const {time,storm,reduced} = instruments.ctx;
-        wreckSite!.update(time,storm,reduced);
+        const {time,storm,reduced,hour} = instruments.ctx;
+        wreckSite!.update(time,storm,reduced,hour);
         const pedestrian = canvas.dataset.camera === 'outside' ? toBasin(camera.position.x, camera.position.z) : undefined;
-        landmarks?.update(dunePose,time,storm,fieldLog!,reduced,pedestrian);
+        landmarks?.update(dunePose,time,storm,fieldLog!,reduced,pedestrian,hour,!protectedSignal(instruments.ctx));
         const locked = storm >= .76;
         const slow = fault(fieldLog,'throttle');
         cruise?.setBlock(slow ? 'Throttle fault' : locked ? 'Sandstorm' : '');
@@ -1672,6 +1685,7 @@ async function start(saved?: Journey, slotId = '',
         }
       },
     } : undefined);
+    if (__GAME__) ambience.setJourney!(instruments.ctx);
     if (__GAME__ && instruments.bench) cultureScene = createCultureScene(canvas, instruments.bench, {
       time: gameTime,
       render,

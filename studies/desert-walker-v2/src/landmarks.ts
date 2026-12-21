@@ -8,7 +8,9 @@ import { heightAt } from './terrain';
 import { buildPerimeterSite, type PerimeterId } from './perimeter-art';
 import { buildLab } from './lab-art';
 import { createAutomaticWalker } from './automatic-walker';
+import { createBuriedFossil } from './buried-fossil';
 import { createWormBed } from './worms';
+import { duskWeight, dustyLampBeam, lampPulse, signalLights } from './world-quiet';
 
 type Point = { x: number; z: number };
 
@@ -707,7 +709,13 @@ export function createLandmarks(basin: THREE.Object3D, blossoms: ReturnType<type
   const hollowPin = new THREE.Group();
   hollow.add(hollowPin);
   sampler(hollowPin, 'hollow');
-  const flock = birds(hollow);
+  const birdFlight = new THREE.Group();
+  birdFlight.name = 'Circling desert birds';
+  basin.add(birdFlight);
+  const flock = birds(birdFlight);
+  const birdSites = ['hollow', 'ridge', 'greenhouse', 'oasis'] as const;
+  let retreat = 0, lastFlight = 0;
+  let lastBirdSite: SiteId | undefined;
   flowerIds.forEach((id, index) => book.set(id, blossoms.mesh.children[index]));
   const plotCard = new THREE.Group();
   // Flower roots are at absolute height, unlike the worm and building roots.
@@ -726,10 +734,18 @@ export function createLandmarks(basin: THREE.Object3D, blossoms: ReturnType<type
     return { id, update };
   });
 
+  const tower = book.get('watchtower')!;
+  const lightLenses = tower.getObjectByName('Pale floodlight reflectors') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  const towerGlow = signalLights(tower, 'Watchtower inward floodlight glow', [[-1.51, 7.03, -4.12], [1.51, 7.03, -4.12]], [1, .65, .22], .81);
+  const towerBeam = dustyLampBeam(tower, 'Watchtower light aimed into the yard',
+    new THREE.Vector3(.15, 7.04, -4.05), new THREE.Vector3(.15, -.77, -22), 4.2);
+
   const lab = buildLab(makeSite('lab'));
   const roamer = createAutomaticWalker(basin);
-  function updateRoamer(pose: Point, storm: number, log: FieldLog, reduced: boolean, pedestrian?: Point) {
-    roamer.update(log.journeySeconds ?? 0, log.chapter?.layout?.seed ?? 0, pose, storm, reduced, pedestrian);
+  const updateFossil = createBuriedFossil(basin);
+  function updateRoamer(pose: Point, storm: number, log: FieldLog, reduced: boolean, hour: number, clearScene: boolean) {
+    roamer.update(log.journeySeconds ?? 0, log.chapter?.layout?.seed ?? 0, pose, storm, reduced, undefined, hour,
+      clearScene && !log.grafted);
   }
 
   let colony: ReturnType<typeof createWormBed> | undefined;
@@ -748,8 +764,11 @@ export function createLandmarks(basin: THREE.Object3D, blossoms: ReturnType<type
     roamer: roamer.walker,
     updateRoamer,
     target: (id: SiteId) => book.get(id),
-    update(pose: Point, time: number, storm: number, log: FieldLog, reduced = false, pedestrian?: Point) {
-      updateRoamer(pose, storm, log, reduced, pedestrian);
+    update(pose: Point, time: number, storm: number, log: FieldLog, reduced = false, pedestrian?: Point, hour = 15.5, clearScene = true) {
+      updateFossil(pose, storm);
+      roamer.update(log.journeySeconds ?? 0, log.chapter?.layout?.seed ?? 0, pose, storm, reduced, pedestrian, hour,
+        clearScene && !log.grafted);
+      const darkness = duskWeight(hour);
       const shade = updateStructure(pose, 'pump', pumpDetail, storm, 240);
       for (const stack of stacks) {
         stack.visible = shade > .015;
@@ -764,24 +783,51 @@ export function createLandmarks(basin: THREE.Object3D, blossoms: ReturnType<type
       reflection.material.opacity = glint * sunward;
       reflectorMast.material.opacity = glint * .59;
 
-      const flockDistance = distance(pose, 'hollow');
-      hollowPin.visible = flockDistance < 66;
-      const circling = (1 - THREE.MathUtils.smoothstep(flockDistance, 95, 200)) * (1 - storm);
-      for (const [i, bird] of flock.entries()) {
-        bird.visible = circling > .05;
-        bird.material.opacity = circling * .79;
-        if (bird.visible) {
-          const azimuth = .98 * i + (reduced ? .5 : time * .26);
-          const radius = 6.7 + i * 2.3;
-          bird.position.set(Math.cos(azimuth) * radius, 12 + i * .9 + .32 * Math.cos(azimuth * 2), Math.sin(azimuth) * radius);
-          bird.rotation.set(.05, -azimuth, .18);
+      hollowPin.visible = distance(pose, 'hollow') < 66;
+      const observer = pedestrian ?? pose;
+      let nearestBirdSite: SiteId = 'hollow';
+      let flockDistance = Infinity;
+      for (const id of birdSites) {
+        const gap = distance(observer, id);
+        if (gap < flockDistance) {
+          nearestBirdSite = id;
+          flockDistance = gap;
+        }
+      }
+      const birdsAt = sites[nearestBirdSite];
+      if (nearestBirdSite !== lastBirdSite) {
+        lastBirdSite = nearestBirdSite;
+        birdFlight.position.set(birdsAt.x, heightAt(birdsAt.x, birdsAt.z), birdsAt.z);
+        retreat = 0;
+      }
+      const dt = Math.min(.2, Math.max(0, time - lastFlight));
+      lastFlight = time;
+      const startled = !reduced && flockDistance < (log.grafted ? 55 : 19);
+      retreat += ((startled ? 1 : 0) - retreat) * Math.min(1, dt * (startled ? .8 : .22));
+      const circling = (1 - THREE.MathUtils.smoothstep(flockDistance, 95, 200)) * (1 - storm)
+        * (1 - darkness * .92) * (1 - retreat * (log.grafted ? 1 : .58));
+      birdFlight.visible = circling > .05;
+      if (birdFlight.visible) {
+        const dx = birdsAt.x - observer.x, dz = birdsAt.z - observer.z;
+        const flee = retreat * 23 / Math.max(flockDistance, 1);
+        for (let i = 0; i < flock.length; i++) {
+          const bird = flock[i];
+          bird.material.opacity = circling * .79;
+          const azimuth = .98 * i + (reduced ? .5 : time * (.26 + .15 * retreat));
+          const radius = 6.7 + i * 2.3 + retreat * (9 + 4 * i);
+          bird.position.set(Math.cos(azimuth) * radius + dx * flee,
+            9 + i * .9 + .32 * Math.cos(azimuth * 2) + retreat * 8,
+            Math.sin(azimuth) * radius + dz * flee);
+          bird.rotation.set(.05, -azimuth, reduced ? .18 : Math.sin(time * (1.3 + retreat * 1.7) + i) * .30);
         }
       }
 
-      for (const { id, update } of perimeter) {
-        const gap = distance(pose, id);
-        update(gap, storm);
-      }
+      for (const { id, update } of perimeter) update(distance(pose, id), storm);
+      const towerRange = distance(pose, 'watchtower');
+      const towerLight = darkness * lampPulse(time, reduced) * (1 - storm * .75);
+      towerGlow(towerLight * (1 - THREE.MathUtils.smoothstep(towerRange, 104, 204)));
+      towerBeam(towerLight * .29 * (1 - THREE.MathUtils.smoothstep(towerRange, 35, 81)));
+      lightLenses.material.color.setRGB(.86 + .14 * towerLight, .71 + .14 * towerLight, .39 + .23 * towerLight);
 
       lab.update(distance(pose, 'lab'), pedestrian ? distance(pedestrian, 'lab') : Infinity, time, reduced);
       blossoms.update(pose.x, pose.z, log);

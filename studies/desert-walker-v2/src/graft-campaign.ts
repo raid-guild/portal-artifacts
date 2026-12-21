@@ -29,7 +29,7 @@ type Options = {
   reduced: MediaQueryList;
   log: FieldLog;
   roamer(): {x: number; z: number} | undefined;
-  updateTerrain(pose: Pose, camera: THREE.Camera, distance: number, frame: GraftFrame, film: boolean): void;
+  updateTerrain(pose: Pose, camera: THREE.Camera, distance: number, frame: GraftFrame, film: boolean, exterior?: boolean): void;
   paused(): boolean;
   sound(): boolean;
 };
@@ -426,7 +426,8 @@ export function createGraftCampaign(options: Options) {
     const witnessLabel = deployed ? 'Recall' : 'Witness';
     if (tendril.textContent !== witnessLabel) tendril.textContent = witnessLabel;
     sound.setAttribute('aria-pressed', String(soundOn));
-    sound.textContent = soundOn ? 'Sound on' : 'Sound off';
+    const soundLabel = soundOn ? 'Sound on' : 'Sound off';
+    if (sound.textContent !== soundLabel) sound.textContent = soundLabel;
     if (!pulseRow.hidden) {
       beats.setAttribute('aria-valuenow', String(rhythm.charge));
       const bar = '●'.repeat(rhythm.charge) + '○'.repeat(pulseGoal - rhythm.charge);
@@ -463,7 +464,7 @@ export function createGraftCampaign(options: Options) {
     }
     if (shot === 'witness') positionWitness();
     else if (shot === 'eyes') positionFace();
-    else {
+    else if (shot === 'tracking') {
       positionTracking(rhythm.surge);
       if (rhythm.stage === 'release' && !reduced.matches) {
         nose.copy(camera.position);
@@ -475,7 +476,7 @@ export function createGraftCampaign(options: Options) {
         camera.lookAt(gaze);
       }
     }
-    options.updateTerrain(pose, camera, meters, frameForTerrain, false);
+    options.updateTerrain(pose, camera, meters, frameForTerrain, false, shot !== 'heart');
     frameForTerrain = { ...frame, impacts: [] };
     if (shot === 'heart') {
       heart ??= createGraftHeart(low);

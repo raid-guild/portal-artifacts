@@ -9,6 +9,7 @@ import { sites } from './chapter';
 import { approachGap, oasisX, oasisZ, shorePoint } from './shore';
 import { createSpotSchedule } from './radio-spots';
 import { makeRadioMix } from './radio-mix';
+import { createReceiverGhost, localInterference, protectedSignal } from './quiet-radio';
 import { defaultLivePreset, loadLivePresets, parseLivePreset, saveLivePresets } from './live-radio';
 import { setClockHour, type Action, type Module, type Voyage } from './voyage';
 import { devControls, radioStormInterference } from './condition';
@@ -92,6 +93,9 @@ function radioAudio(ctx: Voyage, onAir: (spotPlaying: boolean) => void,
   let mix: ReturnType<typeof makeRadioMix> | undefined;
   let distanceGain = 1;
   let staticGain: GainNode | undefined;
+  let ghost: ReturnType<typeof createReceiverGhost> | undefined;
+  let local = 0;
+  let protect = false;
   let tick: AudioBuffer | undefined;
   let clack: AudioBuffer | undefined;
   let source: string | undefined;
@@ -262,6 +266,7 @@ function radioAudio(ctx: Voyage, onAir: (spotPlaying: boolean) => void,
     if (!context) {
       context = new AudioContext();
       mix = makeRadioMix(context, ctx.model, ctx.camera);
+      if (__GAME__) ghost = createReceiverGhost(context, mix.program);
       context.createMediaElementSource(spatialStation).connect(mix.program);
       context.createMediaElementSource(spot).connect(mix.program);
       spatialUpdate();
@@ -301,6 +306,7 @@ function radioAudio(ctx: Voyage, onAir: (spotPlaying: boolean) => void,
       const now = context.currentTime;
       mix.master.gain.value = audible ? (__GAME__ ? ctx.gameVolume ?? 1 : 1) : 0;
       const mistunedHiss = Math.pow(1 - signal, .85) * .30;
+      if (__GAME__) ghost?.(local, !protect && audible && signal > .64 ? volume : 0);
       const hiss = audible ? volume * (__GAME__ ? Math.min(.48, mistunedHiss + interference * .47) : mistunedHiss) : 0;
       if (hiss !== staticLevel || squelch) {
         staticLevel = hiss;
@@ -366,6 +372,9 @@ function radioAudio(ctx: Voyage, onAir: (spotPlaying: boolean) => void,
 
   return {
     adjust,
+    ...(__GAME__ ? {
+      contextSignal(amount: number, protectedAudio: boolean) { local = amount; protect = protectedAudio; },
+    } : {}),
     retry,
     update() {
       // The last frame of a quick turn may be the only render while parked.
@@ -1142,9 +1151,18 @@ export function makeCab(ctx: Voyage) {
     const bank = liveMode ? livePresets : stations;
     const selected = bank[station - 1];
     const stationId = liveMode ? liveIds[station - 1] : station;
-    const interference = __GAME__ && ctx.sound && level && !document.hidden ? radioStormInterference(ctx.storm, ctx.time) : 0;
+    let interference = 0;
+    let local = 0;
+    let protect = false;
+    if (__GAME__) {
+      protect = protectedSignal(ctx);
+      if (ctx.sound && level > 0 && !document.hidden) {
+        local = localInterference(ctx.pose, ctx.time, protect);
+        interference = Math.max(local, radioStormInterference(ctx.storm, ctx.time));
+      }
+    }
     const mixLevel = __GAME__ ? (ctx.sceneRadioLevel ?? 1) * (ctx.radioDuck ?? 1) : 1;
-    const state = `${frequency}|${level}|${ctx.sound}|${document.hidden}|${stationId}` + (__GAME__ ? '|' + interference + '|' + mixLevel : '');
+    const state = `${frequency}|${level}|${ctx.sound}|${document.hidden}|${stationId}` + (__GAME__ ? '|' + interference + '|' + mixLevel + '|' + local + '|' + protect : '');
     if (radioState === state && !gesture) return;
     radioState = state;
     const followingPlayer = !['threeQuarter', 'bow', 'leg', 'profile', 'trail'].includes(canvas.dataset.camera ?? '');
@@ -1183,6 +1201,7 @@ export function makeCab(ctx: Voyage) {
     tuningKnob.rotation.x = (2 - frequency) * dialSweep / 2;
     tuningNeedle.position.set(.013, .073, .03 - (frequency - 1) * .09).applyMatrix4(radioMount);
     tuningLight.color.set(level && ctx.sound ? '#fa9f4d' : '#793e26');
+    if (__GAME__) receiver.contextSignal!(local, protect);
     receiver.adjust(frequency, signal, selected, stationId,
       liveMode, level / 100 * mixLevel, audible, gesture, click, squelch, interference);
     renderStationName();

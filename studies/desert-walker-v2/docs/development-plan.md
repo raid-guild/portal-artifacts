@@ -2,6 +2,10 @@
 
 [Phase 8 roadmap and playtest gates](immersion-plan.md#84--the-missing-perimeter) · The missing perimeter, Lab 7, Project Graft and the Sirocco report.
 
+**9.3.1 · [Across the dunes](chapter-playtest.md#931--across-the-dunes)** folds the Passing Signal into the crossing, adds one unmarked fossil site and reduces rendering work during Graft and Gardener play. Keep the survey route, save format and all three outcomes unchanged.
+
+**9.2.5 · [The Quiet Between](chapter-playtest.md#925--the-quiet-between)** adds ambient details to the crossing, the cabin and the two transformed Walkers. The shared gust and growth signals follow the current scene without adding an objective.
+
 **9.2.3 and 9.2.4 · [Who owns the crossing?](chapter-playtest.md#923-and-924--who-owns-the-crossing)** connects the pilot’s page, pump readings and Lab 7 records. The cultivation bench asks before publication. Orders and the contract reflect the consequences across saves.
 
 **9.2 · [The Crossing Remembered](chapter-playtest.md#92--the-crossing-remembered)** brings the player’s route, album and recovered records together. Reopen a journey from the archive, revisit an earned film, download an illustrated report or take the save and photographs to another browser.

@@ -11,6 +11,7 @@ import { createBlossoms } from './blossoms';
 import { oasisX, oasisZ } from './shore';
 import { makeAtmosphere } from './atmosphere';
 import { makeLabAtmosphere } from './lab-atmosphere';
+import { createBasinDrift } from './world-quiet';
 import { labHazeAt } from './lab-conditions';
 import horizonUrl from './horizon.png?url';
 
@@ -522,11 +523,13 @@ export async function addEnvironment(scene: THREE.Scene, dunes = false, log?: Fi
   let yaw = 0;
   let oasisClarity = 0;
   let labHaze = 0;
+  let drift: ReturnType<typeof createBasinDrift> | undefined;
 
   return {
     ...(__GAME__ ? {
       blossoms,
       capturePrints: () => prints?.capture?.() ?? [],
+      stampPrints: (contacts: readonly Landing[]) => prints?.stamp(contacts),
       restoreTerrain(pose: BasinPose, landings: readonly Landing[]) {
         resetPose?.(pose);
         prints?.stamp(landings, true);
@@ -541,6 +544,8 @@ export async function addEnvironment(scene: THREE.Scene, dunes = false, log?: Fi
         cultureTrail().update(trailX, trailZ, reducedTrail?.matches, night, storm, low && !!log.grafted);
       }
       if (__GAME__ && terrain && log) {
+        drift ??= createBasinDrift(basin, heightAt);
+        drift(trailX, trailZ, yaw, hour, night ?? 0, storm, seconds, low, reducedTrail?.matches ?? false, log);
         if (log.graftTrail?.length) {
           updateGraftTrail ??= graftTrail(basin);
           updateGraftTrail(log.graftTrail, trailX, trailZ, low);

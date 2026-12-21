@@ -1,5 +1,6 @@
 import { migratedPoint } from './saves';
 import { dialTime, type Voyage } from './voyage';
+import { cockpitPrint } from './cockpit-print';
 
 export type PhotoCamera = 'survey' | 'drone' | 'scope' | 'goggles' | 'graft';
 const lenses = { survey: 'Survey drone', drone: 'Drone', scope: 'Periscope', goggles: 'Survey goggles', graft: 'Graft' } as const;
@@ -22,6 +23,7 @@ export type CreditPhoto = Pick<Photo, 'image' | 'caption'> & { lens: string; tim
 const albums = new WeakMap<Voyage, (back: () => void, mark: (location: PhotoLocation) => boolean) => void>();
 const creditAlbums = new WeakMap<Voyage, () => Promise<CreditPhoto[]>>();
 let connection: Promise<IDBDatabase> | undefined;
+const printKey = (slot: string) => 'the-long-crossing.print.' + slot;
 
 function database() {
   return connection ??= new Promise((resolve, reject) => {
@@ -68,6 +70,7 @@ export async function deleteAlbum(slot: string) {
     tx.oncomplete = () => resolve();
     tx.onabort = () => reject(tx.error);
   });
+  try { localStorage.removeItem(printKey(slot)); } catch { /* An inaccessible local preference is harmless. */ }
 }
 
 function node<K extends keyof HTMLElementTagNameMap>(tag: K, id = '', label = '') {
@@ -146,7 +149,56 @@ export function createPhotos(ctx: Voyage, slot: string, shoot: (mode: PhotoCamer
   const stored = new Set<string>();
   let storageOK = true;
   let exposing = false;
-  // No image reads at journey startup. Keep a single bounded roll on first use.
+  let print: ReturnType<typeof cockpitPrint> | undefined;
+  let pinned: string | undefined;
+  let pinRevision = 0;
+  let pinBusy = false;
+  let refreshPrintLabel: (() => void) | undefined;
+
+  async function updatePrint(photo: Photo, remember: boolean) {
+    const revision = ++pinRevision;
+    const image = await createImageBitmap(photo.image);
+    try {
+      if (revision !== pinRevision || !ctx.canvas.isConnected) return false;
+      if (remember) localStorage.setItem(printKey(slot), photo.id);
+      print ??= cockpitPrint(ctx.model);
+      print.show(image);
+      pinned = photo.id;
+      refreshPrintLabel?.();
+      ctx.render();
+      return true;
+    } finally {
+      image.close();
+    }
+  }
+
+  function removePrint(remember: boolean) {
+    if (remember) localStorage.removeItem(printKey(slot));
+    pinRevision++;
+    pinned = undefined;
+    print?.clear();
+    ctx.render();
+  }
+
+  if (__GAME__ && slot && !ctx.fieldLog?.grafted) {
+    let id: string | null = null;
+    try { id = localStorage.getItem(printKey(slot)); } catch { /* Photo storage is optional. */ }
+    if (id) {
+      // Keep the selected ID available so a delete can invalidate a late decode.
+      pinned = id;
+      const revision = pinRevision;
+      void transaction<Photo | undefined>('readonly', store => store.get([slot, id]))
+        .then(photo => {
+          if (revision !== pinRevision) return;
+          if (photo?.image instanceof Blob && photo.image.size) return updatePrint(photo, false);
+          removePrint(true);
+          refreshPrintLabel?.();
+          return;
+        })
+        .catch(() => {});
+    }
+  }
+  // Read the full roll only when requested.
   let loading: Promise<void> | undefined;
   const load = () => loading ??= readAlbum(slot)
     .then(records => {
@@ -252,14 +304,45 @@ export function createPhotos(ctx: Voyage, slot: string, shoot: (mode: PhotoCamer
     const exportPhoto = button('photo-download', 'Download');
     const pin = button('photo-mark', 'Mark on chart');
     const remove = button('photo-delete', 'Delete');
-    commands.append(exportPhoto, pin, remove);
+    const cockpitPin = __GAME__ && !ctx.fieldLog?.grafted ? button('photo-pin-cockpit', 'Pin in cockpit') : undefined;
+    commands.append(exportPhoto, pin);
+    if (cockpitPin) commands.append(cockpitPin);
+    commands.append(remove);
     details.append(label, caption, commands);
-    const local = node('p', 'photo-storage-note', 'Photos stay in this browser. Download them separately when moving a journey to another device.');
+    const local = node('p', 'photo-storage-note', 'Your cockpit print stays on this device. Use Journey Archive to transfer the photo roll.');
     page.append(actions, figure, details, feedback, local);
     let index = -1;
     let selected: Photo | undefined;
     let confirming = false;
     let deleting = false;
+
+    function syncPrintButton() {
+      if (!cockpitPin) return;
+      const isPinned = !!selected && selected.id === pinned;
+      cockpitPin.disabled = pinBusy || deleting || !selected || !stored.has(selected.id);
+      if (isPinned) cockpitPin.setAttribute('aria-pressed', 'true');
+      else cockpitPin.removeAttribute('aria-pressed');
+      cockpitPin.textContent = isPinned ? 'Remove cockpit print' : 'Pin in cockpit';
+    }
+
+    refreshPrintLabel = syncPrintButton;
+    if (cockpitPin) cockpitPin.onclick = async () => {
+      if (!selected || pinBusy || deleting || !stored.has(selected.id)) return;
+      const photo = selected;
+      pinBusy = true;
+      syncPrintButton();
+      try {
+        const removing = photo.id === pinned;
+        if (removing) removePrint(true);
+        else if (!await updatePrint(photo, true)) return;
+        feedback.textContent = removing ? 'Print removed from cockpit.' : 'Photo clipped in the cockpit.';
+      } catch {
+        feedback.textContent = 'Could not change the cockpit print. Your photo is still in the journal.';
+      } finally {
+        pinBusy = false;
+        syncPrintButton();
+      }
+    };
 
     function selectPhoto(nextIndex: number) {
       index = nextIndex;
@@ -272,6 +355,7 @@ export function createPhotos(ctx: Voyage, slot: string, shoot: (mode: PhotoCamer
       confirming = false;
       remove.textContent = 'Delete';
       feedback.textContent = storageOK ? selected ? '' : 'No photos yet. Use Photo on the drone or periscope.' : storageMessage;
+      syncPrintButton();
       if (!selected) return;
       const image = node('img');
       image.alt = selected.caption || 'Walker or desert seen through the ' + lenses[selected.source].toLowerCase();
@@ -305,7 +389,7 @@ export function createPhotos(ctx: Voyage, slot: string, shoot: (mode: PhotoCamer
       feedback.textContent = pin.disabled ? 'Photo location marked on the chart.' : 'The chart has no open waypoint slots.';
     };
     remove.onclick = async () => {
-      if (!selected || deleting) return;
+      if (!selected || deleting || pinBusy) return;
       if (!confirming) {
         confirming = true;
         remove.textContent = 'Confirm delete';
@@ -313,16 +397,22 @@ export function createPhotos(ctx: Voyage, slot: string, shoot: (mode: PhotoCamer
         return;
       }
       deleting = true;
+      syncPrintButton();
       const photo = selected;
       try {
         if (stored.has(photo.id)) await transaction('readwrite', store => store.delete([slot, photo.id]));
         stored.delete(photo.id);
+        if (photo.id === pinned) {
+          try { localStorage.removeItem(printKey(slot)); } catch { /* Missing prints are cleared on load. */ }
+          removePrint(false);
+        }
         photos.splice(photos.indexOf(photo), 1);
         selectPhoto(Math.min(index, photos.length - 1));
       } catch {
         feedback.textContent = 'Photo could not be removed. Try again.';
       } finally {
         deleting = false;
+        syncPrintButton();
       }
     };
 

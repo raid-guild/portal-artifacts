@@ -8,6 +8,8 @@ export function createGraftAudio() {
   let enabled = false;
   let released = false;
   let lastPhase: number | undefined;
+  let nextRestingPulse = Infinity;
+  let resting = false;
 
   function setEnabled(on: boolean) {
     if (released) return;
@@ -21,6 +23,7 @@ export function createGraftAudio() {
     }
     if (on) {
       lastPhase = undefined;
+      resting = false;
       void graph?.context.resume().catch(() => {});
     } else {
       graph?.level(0);
@@ -37,7 +40,17 @@ export function createGraftAudio() {
     }
     const effort = clamp(frame.speed / 3.7, 0, 1);
     graph.motor(effort, frame.phase, inside, surge);
-    if (!inside && surge < .08 && lastPhase !== undefined && frame.phase < lastPhase - .5) graph.heartbeat(effort);
+    if (__GAME__) {
+      const wasResting = resting;
+      resting = !inside && surge < .08 && frame.speed < .035;
+      const now = graph.context.currentTime;
+      if (resting && !wasResting) nextRestingPulse = now + .9;
+      if (resting && now >= nextRestingPulse) {
+        graph.heartbeat(.34);
+        nextRestingPulse = now + 1.9 + .14 * Math.sin(now);
+      }
+    }
+    if (!inside && surge < .08 && (!__GAME__ || !resting) && lastPhase !== undefined && frame.phase < lastPhase - .5) graph.heartbeat(effort);
     lastPhase = frame.phase;
     for (const [index, impact] of frame.impacts.entries()) {
       graph.landing(impact, effort, index * .014, inside, surge);
@@ -220,12 +233,13 @@ function buildAudio(context: AudioContext) {
     motor(effort: number, phase: number, inside: boolean, surge: number) {
       const t = context.currentTime;
       const pulse = Math.sin(phase * Math.PI * 4);
+      const breath = __GAME__ && effort < .06 ? .014 * (.5 + .5 * Math.sin(t * 1.88)) : 0;
       bass.frequency.setTargetAtTime(31 + effort * (14 + 2 * pulse) + surge * 11, t, .08);
       torque.frequency.setTargetAtTime(44 + effort * (19 - 3 * pulse) + surge * 17, t, .08);
       cabinet.frequency.setTargetAtTime(inside ? 119 : 153 + effort * 61 + 35 * surge, t, .14);
       load.gain.setTargetAtTime(inside ? .023 : .046 + effort * (.047 + pulse * .014) + surge * .04, t, .09);
       gust.frequency.setTargetAtTime(inside ? 205 : 260 + effort * (252 + 40 * pulse) + 220 * surge, t, .25);
-      air.gain.setTargetAtTime(inside ? .028 : .105 + effort * .12 + surge * .09, t, .22);
+      air.gain.setTargetAtTime(inside ? .028 : .105 + effort * .12 + surge * .09 + breath, t, .22);
     },
     landing,
     heartbeat,

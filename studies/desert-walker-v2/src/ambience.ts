@@ -4,6 +4,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 
 import type { GaitState } from './gait';
 import { createLabAudio } from './lab-audio';
+import { createQuietAudio } from './quiet-audio';
+import type { Voyage } from './voyage';
 import truckUrl from './truck.wav?url';
 
 type Switch = 'stable' | 'lights' | 'headlights' | 'drive';
@@ -428,6 +430,8 @@ function buildAudio(canvas: HTMLCanvasElement) {
   let truckLevel: GainNode;
   let truckStartedAt = Infinity;
   let nextCreak = 3.5;
+  let localGust = 0;
+  let hush = 0;
   function groan(strength: number, pitch: number) {
     const t = context.currentTime;
     const duration = .63 + random() * .48;
@@ -467,7 +471,11 @@ function buildAudio(canvas: HTMLCanvasElement) {
 
   return {
     context,
-    ...(__GAME__ ? { labLevel: createLabAudio(context, master) } : {}),
+    ...(__GAME__ ? {
+      labLevel: createLabAudio(context, master),
+      quiet: () => createQuietAudio(context, master, air),
+      localWeather(gust: number, quiet: number) { localGust = gust; hush = quiet; },
+    } : {}),
     async startEngine(cold: boolean, shouldStart: () => boolean) {
       if (truck) return;
       truckBuffer ??= fetch(truckUrl).then(async (response) => {
@@ -511,12 +519,14 @@ function buildAudio(canvas: HTMLCanvasElement) {
     },
     footfall(contact: GaitState['contacts'][number], inside: boolean) {
       const gain = inside ? .94 : 1.2;
-      playLegSound(impactBuffer, contact, inside, inside ? 1360 : 4600, __GAME__ ? gain * mechanicalLevel(inside) : gain, 1);
+      playLegSound(impactBuffer, contact, inside, inside ? 1360 : 4600, __GAME__ ? gain * mechanicalLevel(inside) : gain,
+        __GAME__ ? .96 + (contact.id % 5) * .019 : 1);
     },
     servo(swing: NonNullable<GaitState['swing']>, inside: boolean) {
       const gain = inside ? .61 : .77;
       playLegSound(servoBuffer, swing, inside, inside ? 1050 : 2600,
-        __GAME__ ? gain * mechanicalLevel(inside) : gain, swing.recovery ? 1.22 : 1, Math.min(swing.age, .43));
+        __GAME__ ? gain * mechanicalLevel(inside) : gain,
+        (swing.recovery ? 1.22 : 1) * (__GAME__ ? .96 + (swing.id % 4) * .027 : 1), Math.min(swing.age, .43));
     },
     lock(on: boolean, inside: boolean) {
       groan(on ? .20 : .14, on ? 365 : 470);
@@ -549,7 +559,7 @@ function buildAudio(canvas: HTMLCanvasElement) {
     },
     mix(exposure: number, range: number, dust: number, stable: boolean, inside: boolean, load = 0, storm = 0, governed = false) {
       const t = context.currentTime;
-      const gust = .78 + .15 * Math.sin(t * .63) + .07 * Math.sin(t * 1.31 + .9);
+      const gust = .78 + .15 * Math.sin(t * .63) + .07 * Math.sin(t * 1.31 + .9) + (__GAME__ ? localGust * .48 : 0);
       const starting = t - truckStartedAt < truckLoopStart / engineRate;
       // Keep the starter clear and let the bass build as the legs take the load.
       rumble.gain.setTargetAtTime(starting ? 0 : .6 + 7.5 * load, t, .19);
@@ -560,11 +570,13 @@ function buildAudio(canvas: HTMLCanvasElement) {
       const cutoff = starting ? lerp(1650, 4800, exposure) : lerp(720, 2800, exposure) + load * 240;
       engineTone.frequency.setTargetAtTime(cutoff, t, .15);
       if (!starting && truck) truck.playbackRate.setTargetAtTime(engineRate * (1 + load * .064 + hunt * .054), t, .30);
-      wind.gain.setTargetAtTime((lerp(.032, .20, exposure) + dust * .15 + storm * .34) * gust, t, .22);
+      wind.gain.setTargetAtTime((lerp(.032, .20, exposure) + dust * .15 + storm * .34) * gust
+        * (__GAME__ ? 1 - hush * .57 : 1), t, .22);
       windTone.frequency.setTargetAtTime(lerp(170 + storm * 210, 550 + dust * 430, exposure), t, .21);
       // Fine grit rattles the glazing in short bursts inside each gust.
       const crackle = smoothstep(Math.sin(t * 13.8) * Math.sin(t * 2.6 + .3), .14, .62);
-      glassGrit.gain.setTargetAtTime(storm ** 2 * (inside ? .052 : .15) * (.15 + crackle * .85), t, .023);
+      const grit = storm ** 2 + (__GAME__ ? (inside ? .45 : .21) * localGust : 0);
+      glassGrit.gain.setTargetAtTime(grit * (inside ? .052 : .15) * (.15 + crackle * .85), t, .023);
       // Hydraulic pressure rises with engine load and bleeds off after each plant.
       hydraulic.gain.setTargetAtTime(mixLevel * load * (inside ? .034 : .068), t, .08);
       valveTone.frequency.setTargetAtTime(170 + 290 * load, t, .12);
@@ -882,6 +894,11 @@ export function createAmbience(
   const ray = new THREE.Raycaster();
   const cursor = new THREE.Vector2();
   const lab = __GAME__ ? scene.getObjectByName('Lab 7') : undefined;
+  const basin = __GAME__ ? scene.getObjectByName('Basin coordinates') : undefined;
+  const measureQuiet = __GAME__ && new URLSearchParams(location.search).has('measure');
+  let journey: Voyage | undefined;
+  let cabinet: THREE.Object3D | undefined;
+  let quietAudio: ReturnType<typeof createQuietAudio> | undefined;
   const labPoint = __GAME__ ? new THREE.Vector3() : undefined;
   const born = performance.now();
   let stable = false;
@@ -1008,7 +1025,7 @@ export function createAmbience(
       observedFaults = faults;
     }
     if (__GAME__) priorCruise = cruise;
-    if (audio && sound && audio.context.state === 'running' && !document.hidden) {
+    if (audio && sound && audio.context.state === 'running' && !document.hidden && (!__GAME__ || !paused)) {
       if (hatchState !== hatch && (hatchState === 'opening' || hatchState === 'closing')) {
         audio.groan(.55, 560);
       }
@@ -1019,8 +1036,18 @@ export function createAmbience(
           ? clamp(.6 + .24 * Math.cos(8 * Math.PI * gait.phase)
             + (gait.throttle - .29) * .45 + Math.max(0, gait.grade) * .95, 0, 1.25)
           : 0;
-        audio.mix(inside || stairs || outside ? exposure : .86,
-          outside ? Math.hypot(x - 2.2, z) : 0, dust, stable, inside, load, weather, __GAME__ && faults.includes('throttle'));
+        const outsideMix = inside || stairs || outside ? exposure : .86;
+        if (__GAME__ && journey && basin) {
+          const situational = (quietAudio ??= audio.quiet!()).update(journey, basin, cabinet, outsideMix, inside);
+          audio.localWeather!(situational.gust, situational.hush);
+          if (measureQuiet) {
+            canvas.dataset.quietAudio = situational.name ?? 'desert';
+            canvas.dataset.quietLevel = situational.amount.toFixed(2);
+            canvas.dataset.quietPan = situational.pan.toFixed(2);
+          }
+        }
+        audio.mix(outsideMix, outside ? Math.hypot(x - 2.2, z) : 0, dust,
+          stable, inside, load, weather, __GAME__ && faults.includes('throttle'));
         lastMix = now;
       }
     }
@@ -1064,6 +1091,10 @@ export function createAmbience(
     update,
     ...(__GAME__ ? {
       audioContext() { return audio?.context; },
+      setJourney(ctx: Voyage) {
+        journey = ctx;
+        cabinet = model.getObjectByName('Field specimen cabinet');
+      },
       fieldTap() {
         if (!paused && sound && !document.hidden && audio?.context.state === 'running') {
           audio.fieldTap?.(isCabin(canvas.dataset.camera));

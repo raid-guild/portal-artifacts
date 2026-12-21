@@ -1,3 +1,4 @@
+import { fossilSite, fossilSolids } from './fossil-layout';
 import { labWalkable } from './lab-layout';
 import type { Condition } from './condition';
 import { fixedSite, landmarkIds, siteIds, sites, type Chapter, type SampleId, type SiteId, type WellId } from './chapter';
@@ -181,6 +182,12 @@ export const greenhouseDoor = { halfWidth: 1.2, inner: 6.18, outer: 6.8 };
 
 // Include a little shoulder room at solid walls on foot.
 export function canWalkPastLandmarks(x: number, z: number, fromX = x, fromZ = z, labHeight?: number) {
+  if ((typeof __GAME__ === 'undefined' || __GAME__) && (x - fossilSite.x) ** 2 + (z - fossilSite.z) ** 2 < 35 ** 2 &&
+      fossilSolids.some(solid => {
+        const separation = (x - solid.x) ** 2 + (z - solid.z) ** 2;
+        return separation < (solid.radius + .24) ** 2 &&
+          separation <= (fromX - solid.x) ** 2 + (fromZ - solid.z) ** 2;
+      })) return false;
   return landmarkIds.every(id => {
     const dx = x - sites[id].x;
     const dz = z - sites[id].z;
@@ -196,6 +203,11 @@ export function canWalkPastLandmarks(x: number, z: number, fromX = x, fromZ = z,
 }
 
 export function avoidLandmarks<T extends Point>(start: Point, next: T): T {
+  if ((typeof __GAME__ === 'undefined' || __GAME__) &&
+      Math.min(start.x, next.x) < fossilSite.x + 35 && Math.max(start.x, next.x) > fossilSite.x - 35 &&
+      Math.min(start.z, next.z) < fossilSite.z + 35 && Math.max(start.z, next.z) > fossilSite.z - 35) {
+    for (const solid of fossilSolids) slideAround(start, next, solid, solid.radius + 3.6);
+  }
   for (const id of landmarkIds) {
     if (id === 'lab') slidePastLab(start, next);
     else slideAround(start, next, sites[id], landmarkClearance(id));
