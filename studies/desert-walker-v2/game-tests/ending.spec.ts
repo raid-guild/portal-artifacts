@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { load } from './field-trial';
+import { contractState } from '../src/research';
 import { parseSave } from '../src/saves';
 
 const record = (name:string) => parseSave(readFileSync('game-tests/fixtures/Walker-'+name+'.json','utf8'));
@@ -17,6 +18,22 @@ test('an intake log alone can support a completed contract, without granting it 
   const outside=record('88-Sirocco');
   outside.journey.fieldLog!.contractFulfilled=true;
   expect(()=>parseSave(JSON.stringify(outside))).toThrow();
+});
+
+test('Tyrell orders follow the published retrofit and the Graft regardless of earlier authorization', () => {
+  const direct = record('89-Report').journey.fieldLog!;
+  expect(contractState(direct)).toBe('active');
+  const beforeBroadcast = record('90-Second');
+  const approved = beforeBroadcast.journey.fieldLog!;
+  expect(contractState(approved)).toBe('authorized');
+  approved.chapter!.culture!.gardenerFrom = 0;
+  const afterBroadcast = parseSave(JSON.stringify(beforeBroadcast));
+  expect(contractState(afterBroadcast.journey.fieldLog!)).toBe('suspended');
+  expect(afterBroadcast.journey.fieldLog?.contractFulfilled).toBe(true);
+  const independent = record('90-Gardener').journey.fieldLog!;
+  expect(contractState(independent)).toBe('suspended');
+  expect(independent.contractFulfilled).toBeFalsy();
+  expect(contractState(record('91-Graft').journey.fieldLog!)).toBe('quarantine');
 });
 
 async function orders(page:Page, flight:Awaited<ReturnType<typeof load>>, touch=false) {
@@ -147,7 +164,8 @@ test('photographed crossing · watch the film and roll then continue the same jo
   expect(slot.id).toBe(original.id);
   expect(slot.journey.fieldLog?.contractFulfilled).toBe(true);
   expect(slot.journey.fieldLog?.samples).toEqual(original.journey.fieldLog?.samples);
-  await expect(page.locator('#rear-transmit-report')).toHaveText('Replay retrieval');
+  await expect(page.locator('#rear-objectives')).toHaveAccessibleDescription(/Retrieval authorized.*Awaiting your request/);
+  await expect(page.locator('#rear-transmit-report')).toHaveText('Review retrieval authorization');
   await click('rear-transmit-report');
   await click('confirm-retrieval');
   await expect(canvas).toHaveAttribute('data-retrieval','film');

@@ -1,5 +1,7 @@
 import { loadCreditPhotos, type CreditPhoto } from './photos';
 import type { Voyage } from './voyage';
+import { endingStyles, renderReport } from './expedition-report';
+import type { Slot } from './saves';
 import './ending-credits.css';
 
 const creditCards = [
@@ -9,7 +11,7 @@ const creditCards = [
 ] as const;
 const sceneTime = 4800;
 const albumTimeout = 2400;
-export type Ending = 'contract' | 'gardener';
+export type Ending = 'contract' | 'gardener' | 'graft';
 type EndingStats = { distance: number; discoveries: number; specimens: number };
 
 function element<Tag extends keyof HTMLElementTagNameMap>(tag: Tag, text = '', id = '') {
@@ -26,23 +28,19 @@ function button(text: string, id: string, action: () => void) {
   return control;
 }
 
-function stat(value: string, label: string) {
-  const pair = element('div');
-  pair.append(element('dt', label), element('dd', value));
-  return pair;
-}
-
-const count = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
-
 export function playEndingCredits(
   ctx: Voyage, stats: EndingStats, onContinue: () => void, onTitle: () => void, ending: Ending,
+  snapshot?: Slot, replay = false,
 ): void {
-  const gardener = ending === 'gardener';
-  const discovered = Number(!!ctx.fieldLog?.contractFulfilled) +
-    Number(ctx.fieldLog?.chapter?.culture?.gardenerFrom !== undefined);
+  const reportSlot = snapshot ?? {
+    name: 'Field survey',
+    journey: { pose: ctx.pose, route: [], distance: stats.distance / 1.5, fieldLog: ctx.fieldLog },
+  };
+  const album = loadCreditPhotos(ctx);
   const dialog = element('dialog', '', 'ending-credits');
   dialog.dataset.stage = 'credits';
   dialog.dataset.ending = ending;
+  dialog.style.setProperty('--expedition-art', 'url("' + endingStyles[ending].image + '")');
   dialog.dataset.album = 'loading';
   dialog.setAttribute('aria-labelledby', 'ending-credits-title');
   const roll = element('section', '', 'ending-credit-roll');
@@ -72,32 +70,23 @@ export function playEndingCredits(
     ember.style.setProperty('--delay', (index % 8) * .21 + 's');
     particles.append(ember);
   }
-  const card = element('div', '', 'ending-completion-card');
-  const seal = element('div', '', 'ending-completion-seal');
-  seal.setAttribute('aria-hidden', 'true');
-  const ordinal = element('p', 'Chapter One  ·  AdaCol2', 'ending-completion-ordinal');
-  const title = element('h2', gardener ? 'The Gardener' : 'Contract Fulfilled', 'ending-completion-title');
-  const stamp = element('p', discovered + ' of 3 endings discovered', 'ending-completion-progress');
-  const report = element('p', gardener ? 'The Walker is fitted. Arm Propagation to keep planting.'
-    : 'Survey received. Retrieval available on request.', 'ending-completion-report');
-  const readings = element('dl', '', 'ending-completion-stats');
-  const route = stats.distance >= 1000 ? (stats.distance / 1000).toFixed(2) + ' km' : count.format(stats.distance) + ' m';
-  readings.append(stat(route, 'Distance'), stat(count.format(stats.discoveries), 'Discoveries'), stat(count.format(stats.specimens), 'Specimens'));
+  const reportHost = element('div', '', 'ending-report-host');
   const actions = element('div', '', 'ending-completion-actions');
-  const explore = button('Continue exploring', 'ending-continue', () => leave(onContinue));
-  actions.append(explore, button('Return to title', 'ending-return-title', () => leave(onTitle)));
-  card.append(seal, ordinal, title, stamp, report, readings, actions);
-  completion.append(particles, card);
+  const explore = button(replay ? 'Return to Journey Archive' : 'Continue exploring',
+    'ending-continue', () => leave(onContinue));
+  actions.append(explore);
+  if (!replay) actions.append(button('Return to title', 'ending-return-title', () => leave(onTitle)));
+  completion.append(particles, reportHost, actions);
   dialog.append(roll, completion);
 
   const events = new AbortController();
   let photos: CreditPhoto[] = [];
-  let pending = true;
   let elapsed = 0;
   let previous = performance.now();
   let frame = 0;
   let index = -1;
   let imageUrl = '';
+  let disposeReport: (() => void) | undefined;
 
   function releasePhoto() {
     imageSlot.replaceChildren();
@@ -139,19 +128,22 @@ export function playEndingCredits(
   }
 
   function useAlbum(album: CreditPhoto[]) {
-    if (!pending || dialog.dataset.stage !== 'credits') return;
-    pending = false;
+    if (dialog.dataset.stage !== 'credits') return;
     photos = album;
     dialog.dataset.album = photos.length ? 'photos' : 'scenery';
-    elapsed = 0;
-    index = -1;
-    showSlide(0);
+    if (photos.length) {
+      elapsed = 0;
+      index = -1;
+      showSlide(0);
+    }
   }
 
   function advance(now: number) {
     elapsed += Math.max(0, now - previous);
     previous = now;
-    if (pending && elapsed >= albumTimeout) useAlbum([]);
+    // Show the scenic fallback while a slow read is still pending. The real
+    // album can take over until the roll finishes or the player skips it.
+    if (dialog.dataset.album === 'loading' && elapsed >= albumTimeout) dialog.dataset.album = 'scenery';
     const slide = Math.floor(elapsed / sceneTime);
     if (slide >= Math.max(creditCards.length, photos.length)) {
       showCompletion();
@@ -169,13 +161,15 @@ export function playEndingCredits(
     roll.hidden = true;
     completion.hidden = false;
     dialog.dataset.stage = 'complete';
-    dialog.setAttribute('aria-labelledby', title.id);
-    if (!pending) readings.append(stat(count.format(photos.length), 'Photographs'));
+    disposeReport = renderReport(reportHost, reportSlot, ending, album, { stats, downloadHost: actions });
+    dialog.setAttribute('aria-labelledby', 'ending-completion-title');
     photos = [];
-    explore.focus();
+    dialog.scrollTop = 0;
+    explore.focus({ preventScroll: true });
   }
 
   function leave(action: () => void) {
+    disposeReport?.();
     dialog.close();
     dialog.remove();
     action();
@@ -190,5 +184,5 @@ export function playEndingCredits(
   dialog.showModal();
   showSlide(0);
   frame = requestAnimationFrame(advance);
-  void loadCreditPhotos(ctx).then(useAlbum, () => useAlbum([]));
+  void album.then(useAlbum, () => useAlbum([]));
 }

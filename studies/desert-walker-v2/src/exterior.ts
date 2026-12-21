@@ -553,6 +553,7 @@ export function addExterior(model: THREE.Object3D, dunes = false, movingObstacle
   }
 
   return {
+    studyLegs: legs,
     setLegPose(progress: number) {
       if (!dunes || !hasDriven) frontPort.setPose(progress);
     },

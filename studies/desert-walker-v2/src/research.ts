@@ -8,6 +8,12 @@ export function reportReady(log: ResearchRecord) {
   return !!log.chapter?.papers.includes('oasis');
 }
 
+export function contractState(log: Pick<FieldLog, 'chapter' | 'contractFulfilled' | 'grafted'>) {
+  if (log.grafted) return 'quarantine';
+  if (log.chapter?.culture?.gardenerFrom !== undefined) return 'suspended';
+  return log.contractFulfilled ? 'authorized' : 'active';
+}
+
 export function intakeComparisonAvailable(log: ResearchRecord) {
   return reportReady(log) && !!log.samples?.includes('water') && !!log.chapter?.culture?.shoot;
 }
@@ -44,6 +50,10 @@ export function graftReady(log: ResearchRecord) {
   return gardenerReady(log) && !!log.chapter?.papers.includes('lab') && !!log.labShutdown && !!log.graftSeen;
 }
 
+export function canInstallGraft(log: ResearchRecord & Pick<FieldLog, 'grafted'>) {
+  return !log.grafted && log.chapter?.culture?.gardenerFrom !== undefined && graftReady(log);
+}
+
 export function gardenerNextStep(log: ResearchRecord) {
   const { chapter } = log;
   if (!reportReady(log)) return 'File the Sirocco intake log.';
@@ -60,5 +70,6 @@ export function graftNextStep(log: ResearchRecord) {
   if (!log.labShutdown) return 'File the shutdown record from the lab.';
   if (!log.graftSeen) return 'Inspect the walker in the Lab 7 hangar.';
   if (!gardenerReady(log)) return 'Finish the agricultural research.';
+  if (log.chapter?.culture?.gardenerFrom === undefined) return 'Install the cultivation array at the culture bench.';
   return '';
 }

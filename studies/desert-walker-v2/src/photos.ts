@@ -1,9 +1,9 @@
 import { migratedPoint } from './saves';
 import { dialTime, type Voyage } from './voyage';
 
-type PhotoCamera = 'survey' | 'drone' | 'scope' | 'goggles';
-const lenses = { survey: 'Survey drone', drone: 'Drone', scope: 'Periscope', goggles: 'Survey goggles' } as const;
-type Photo = {
+export type PhotoCamera = 'survey' | 'drone' | 'scope' | 'goggles' | 'graft';
+const lenses = { survey: 'Survey drone', drone: 'Drone', scope: 'Periscope', goggles: 'Survey goggles', graft: 'Graft' } as const;
+export type Photo = {
   basinVersion?: 2;
   slot: string;
   id: string;
@@ -102,7 +102,7 @@ function attachImage(image: HTMLImageElement, blob: Blob) {
   image.src = url;
 }
 
-function download(photo: Photo) {
+export function downloadPhoto(photo: Pick<Photo, 'image' | 'source' | 'takenAt'>) {
   const link = node('a');
   const url = URL.createObjectURL(photo.image);
   link.href = url;
@@ -113,7 +113,32 @@ function download(photo: Photo) {
   setTimeout(() => URL.revokeObjectURL(url), 15_000);
 }
 
-const albumLimit = 36;
+export const albumLimit = 36;
+
+export async function readAlbum(slot: string) {
+  const records = await transaction<Photo[]>('readonly', store => store.index('slot').getAll(slot, albumLimit));
+  return records.filter(photo => photo.slot === slot && photo.image instanceof Blob && photo.image.size > 0)
+    .map(photo => photo.basinVersion === 2 ? photo : { ...migratedPoint(photo), basinVersion: 2 as const })
+    .sort((a, b) => a.takenAt - b.takenAt || a.id.localeCompare(b.id));
+}
+
+export function asCreditPhoto({ image, caption, source, hour }: Photo): CreditPhoto {
+  return { image, caption, lens: lenses[source] ?? 'Field photograph', time: dialTime(hour) };
+}
+
+export async function saveAlbum(slot: string, photos: readonly Omit<Photo, 'id' | 'slot'>[]) {
+  if (photos.length > albumLimit) throw new Error('Too many photographs.');
+  if (!photos.length) return;
+  const db = await database();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('photos', 'readwrite');
+    const store = tx.objectStore('photos');
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error ?? new Error('Photo storage interrupted'));
+    photos.forEach((photo, index) => store.add({ ...photo, slot, id: String(index).padStart(2, '0') }));
+  });
+}
+
 const storageMessage = 'Photo storage is unavailable. Download pictures you want to keep.';
 
 export function createPhotos(ctx: Voyage, slot: string, shoot: (mode: PhotoCamera) => HTMLCanvasElement | undefined) {
@@ -123,9 +148,9 @@ export function createPhotos(ctx: Voyage, slot: string, shoot: (mode: PhotoCamer
   let exposing = false;
   // No image reads at journey startup. Keep a single bounded roll on first use.
   let loading: Promise<void> | undefined;
-  const load = () => loading ??= transaction<Photo[]>('readonly', store => store.index('slot').getAll(slot, albumLimit))
+  const load = () => loading ??= readAlbum(slot)
     .then(records => {
-      photos.push(...records.map(p => p.basinVersion === 2 ? p : { ...migratedPoint(p), basinVersion: 2 as const }).sort((a, b) => a.takenAt - b.takenAt));
+      photos.push(...records);
       for (const photo of records) stored.add(photo.id);
     })
     .catch(() => { storageOK = false; });
@@ -134,8 +159,7 @@ export function createPhotos(ctx: Voyage, slot: string, shoot: (mode: PhotoCamer
     await load();
     return photos.filter(photo => photo.slot === slot && photo.image instanceof Blob && photo.image.size > 0)
       .sort((a, b) => a.takenAt - b.takenAt || a.id.localeCompare(b.id))
-      .map(({ image, caption, source, hour }) => ({ image, caption,
-        lens: lenses[source] ?? 'Field photograph', time: dialTime(hour) }));
+      .map(asCreditPhoto);
   });
 
   function save(photo: Photo) {
@@ -174,12 +198,14 @@ export function createPhotos(ctx: Voyage, slot: string, shoot: (mode: PhotoCamer
         }
         const frame = shoot(mode);
         if (!frame) {
-          report(mode === 'drone' ? 'Launch the drone to take a photo.' :
+          report(mode === 'graft' ? 'Choose an exterior view to take a photo.' :
+            mode === 'drone' ? 'Launch the drone to take a photo.' :
             mode === 'scope' ? 'Lower the scope to take a photo.' : 'Wear the goggles on foot to take a photo.');
           return;
         }
         const { x, z } = (mode === 'goggles' ? ctx.waypointPosition?.() : undefined) ?? ctx.pose;
-        const reading = mode === 'survey' ? frame.dataset.bearing : mode === 'drone' ? ctx.canvas.dataset.droneHeading :
+        const reading = mode === 'survey' ? frame.dataset.bearing : mode === 'graft' ? ctx.canvas.dataset.graftBearing :
+          mode === 'drone' ? ctx.canvas.dataset.droneHeading :
           mode === 'scope' ? ctx.canvas.dataset.scopeBearing : ctx.canvas.dataset.gogglesBearing;
         const bearing = Number(reading) || 0;
         const takenAt = Date.now();
@@ -270,7 +296,7 @@ export function createPhotos(ctx: Voyage, slot: string, shoot: (mode: PhotoCamer
         if (!storageOK) feedback.textContent = storageMessage;
       });
     };
-    exportPhoto.onclick = () => { if (selected) download(selected); };
+    exportPhoto.onclick = () => { if (selected) downloadPhoto(selected); };
     pin.onclick = () => {
       if (!selected) return;
       const location = { x: selected.x, z: selected.z, name: 'Photo ' + dialTime(selected.hour), notes: selected.caption };
@@ -305,6 +331,7 @@ export function createPhotos(ctx: Voyage, slot: string, shoot: (mode: PhotoCamer
     ctx.panel('Photos', page);
     void load().then(() => selectPhoto(photos.length - 1));
   });
+  return (target: HTMLElement) => shutter('graft', target);
 }
 
 export function openPhotoAlbum(ctx: Voyage, back: () => void, mark: (location: PhotoLocation) => boolean) {

@@ -6,7 +6,7 @@ import { tickCondition, devControls, fault, faultIds, type Fault } from './condi
 import { createSpecimens, type SampleSite } from './specimens';
 import { createFieldwork } from './fieldwork';
 import { createCultureBench, type BenchPart } from './culture-bench';
-import { canFitGardener, fitGardener, intakeComparisonAvailable, recordIntakeComparison } from './research';
+import { canFitGardener, canInstallGraft, fitGardener, intakeComparisonAvailable, recordIntakeComparison } from './research';
 import { observe, canCalibrate, completeCulture, canPropagate, armPropagation, isPropagationEnabled,
   propagationStatus, stopPropagation, type Culture } from './culture';
 import { createResonance } from './resonance';
@@ -30,6 +30,9 @@ type FieldSystems = {
   cultureBlocked(): boolean;
   revealCulture(): boolean;
   playGardener(): boolean;
+  exportBeforePublication(): boolean;
+  beforeGraft(): boolean;
+  playGraft(): boolean;
   persistCulture(): boolean;
 };
 export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:PointerEvent)=>Action | undefined, field?: FieldSystems) {
@@ -191,34 +194,132 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
 
   function gardenerAction(): Action | undefined {
     const log = ctx.fieldLog;
-    if (!log) return;
+    if (!log || !field || !resonance) return;
     const fitted = cultureState().gardenerFrom !== undefined;
     if (!fitted && !canFitGardener(log)) return;
+    const ready = () => focusedAtBench() && !field.cultureBlocked() &&
+      ctx.drive === 'parked' && canFitGardener(log);
     return {
-      label: fitted ? 'Replay Gardener ending' : 'Fit Gardener',
+      label: fitted ? 'Review transmission' : 'Install cultivation array',
       run() {
-        if (!focusedAtBench() || !field || field.cultureBlocked()) return;
+        if (!focusedAtBench() || field.cultureBlocked()) return;
         if (fitted) {
           field.playGardener();
           return;
         }
-        if (ctx.drive === 'parking' || !canFitGardener(log)) return;
-        field.tapFieldwork?.();
-        resonance?.openBench('gardener', () => {
-          const culture = log.chapter?.culture;
-          if (!culture || !fitGardener(log)) return;
-          if (!field.persistCulture()) {
-            delete culture.gardenerFrom;
-            warning = 'Could not save the retrofit. Free browser storage and try Fit Gardener again.';
+        if (ctx.drive !== 'parked') {
+          benchMessage('Park before connecting the cultivation array.');
+          base.render();
+          return;
+        }
+        if (!ready()) return;
+        const template = document.querySelector<HTMLTemplateElement>('#publication-template')!;
+        const consent = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+        consent.querySelector('.bench-interlock-detail')!.textContent = log.contractFulfilled
+          ? 'Survey filed. Export a copy to revisit this choice.'
+          : 'To file first, disconnect and open Orders at Sirocco.';
+        const disconnect = consent.querySelector<HTMLButtonElement>('#gardener-disconnect')!;
+        disconnect.onclick = close;
+        consent.querySelector<HTMLButtonElement>('#gardener-export')!.onclick = () => {
+          if (!ready()) return;
+          consent.querySelector('output')!.value = field.exportBeforePublication()
+            ? 'Download requested. Restore via Saved Journeys.'
+            : 'Could not export a copy. Use Export save from Menu.';
+        };
+        consent.querySelector<HTMLButtonElement>('#gardener-confirm')!.onclick = () => {
+          if (!ready()) return;
+          close();
+          field.tapFieldwork?.();
+          resonance.openBench('gardener', () => {
+            const culture = log.chapter?.culture;
+            if (!ready() || !culture || !fitGardener(log)) return;
+            if (!field.persistCulture()) {
+              delete culture.gardenerFrom;
+              warning = 'Could not save the retrofit. Free browser storage and reconnect the array.';
+              base.render();
+              return;
+            }
+            warning = '';
+            benchMessage(isPropagationEnabled(log)
+              ? 'Cultivation system online · Plant on clear sand.' : 'Cultivation system online · Arm Propagation to plant.');
             base.render();
+            field.playGardener();
+          });
+        };
+        ctx.panel('Cultivation array', consent);
+        disconnect.focus({ preventScroll: true });
+      },
+    };
+  }
+
+  function graftAction(): Action | undefined {
+    const log = ctx.fieldLog;
+    if (!log || !canInstallGraft(log)) return;
+    return {
+      label: 'Begin Project Graft',
+      run() {
+        if (!focusedAtBench() || !field || field.cultureBlocked() || !resonance || !canInstallGraft(log)) return;
+        if (ctx.drive !== 'parked') {
+          benchMessage('Park before opening the Graft circuit.');
+          base.render();
+          return;
+        }
+        const consent = document.createElement('section');
+        consent.id = 'graft-warning';
+        consent.className = 'bench-interlock';
+        const signal = document.createElement('p');
+        signal.className = 'bench-interlock-signal';
+        signal.textContent = 'BENCH INTERLOCK · MANUAL RELEASE';
+        const explanation = document.createElement('p');
+        explanation.textContent = 'Further experimentation may have irreversible consequences. Pilot and Walker will fuse permanently when the circuit completes.';
+        const backup = document.createElement('p');
+        backup.className = 'bench-interlock-detail';
+        backup.textContent = 'The bench will make a Before Graft recovery save before opening the circuit.';
+        const controls = document.createElement('div');
+        controls.className = 'game-dialog-actions';
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.textContent = 'Back to bench';
+        cancel.id = 'graft-cancel';
+        cancel.onclick = close;
+        const confirm = document.createElement('button');
+        confirm.type = 'button';
+        confirm.textContent = 'Open Graft circuit';
+        confirm.id = 'graft-confirm';
+        const problem = document.createElement('p');
+        problem.setAttribute('role', 'alert');
+        problem.hidden = true;
+        confirm.onclick = () => {
+          if (!focusedAtBench() || field.cultureBlocked() || ctx.drive !== 'parked' || !canInstallGraft(log)) return;
+          if (!field.beforeGraft()) {
+            problem.textContent = 'Could not save Before Graft. Export your journey, then free a save slot and try again.';
+            problem.hidden = false;
             return;
           }
-          warning = '';
-          benchMessage(isPropagationEnabled(log)
-            ? 'Gardener fitted · Plant on clear sand.' : 'Gardener fitted · Arm Propagation to plant.');
-          base.render();
-          field.playGardener();
-        });
+          benchMessage('Before Graft saved · Recovery copy ready');
+          close();
+          field.tapFieldwork?.();
+          resonance.openBench('graft', () => {
+            const culture = log.chapter?.culture;
+            if (!culture || !canInstallGraft(log)) return;
+            const armed = culture.armed;
+            log.grafted = true;
+            stopPropagation(log);
+            if (!field.persistCulture()) {
+              delete log.grafted;
+              if (armed !== undefined) culture.armed = armed;
+              warning = 'Could not save the merge. Your Before Graft save is available from the menu.';
+              base.render();
+              return;
+            }
+            warning = '';
+            field.playGraft();
+          });
+        };
+        controls.append(cancel, confirm);
+        consent.append(signal, explanation, backup, problem, controls);
+        ctx.panel('Project Graft', consent);
+        cancel.focus({ preventScroll: true });
       },
     };
   }
@@ -229,6 +330,7 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     if (part === 'flower' || part === 'worm') return dishAction(part);
     if (__GAME__ && part === 'water') return intakeAction();
     if (__GAME__ && part === 'gardener') return gardenerAction();
+    if (__GAME__ && part === 'graft') return graftAction();
     if (part === 'calibrate' || part === 'trial') return switchAction();
   }
 
@@ -238,7 +340,7 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     const culture = cultureState();
     const note = focusedAtBench() && reveal === undefined
       ? warning || (culture.shoot && log && ctx.drive !== 'parking'
-        ? benchNote || (canFitGardener(log) ? 'Agricultural trial complete · Fit Gardener.' : propagationStatus(log))
+        ? benchNote || (canFitGardener(log) ? 'Agricultural trial complete · Cultivation array ready.' : propagationStatus(log))
         : benchNote)
       : '';
     bench.setNote(note);
@@ -247,7 +349,7 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     if (progress !== undefined && progress >= 1) observation = undefined;
     bench.setState(culture, reveal,
       observation && { kind: observation.kind, progress: Math.max(0, progress!) }, log?.samples?.includes('water'),
-      !!log && canFitGardener(log));
+      !!log && canFitGardener(log), !!log && canInstallGraft(log));
     if (observation && ctx.drive === 'parked' && observationFrame === undefined && !document.hidden) {
       observationFrame = requestAnimationFrame(() => {
         observationFrame = undefined;
@@ -335,6 +437,8 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
       if (ctx.fieldLog?.samples?.includes('water')) actions.unshift(intakeAction());
       const gardener = gardenerAction();
       if (gardener) actions.unshift(gardener);
+      const graft = graftAction();
+      if (graft) actions.unshift(graft);
     }
     if (__GAME__ && !seated && specimens) actions.push(...specimens.actions());
     if (__GAME__ && goggles) actions.push(...goggles.actions());
@@ -506,6 +610,16 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     ctx.sound=canvas.dataset.sound==='on';ctx.reduced=reduced;
     if (__GAME__ && field) {
       if (!devControls()) ctx.flow = true;
+      if (ctx.fieldLog?.grafted) {
+        if (canvas.dataset.faults !== undefined || canvas.dataset.stormStage !== 'clear' || ctx.storm) {
+          tickCondition(ctx, true);
+          canvas.dataset.storm = '0';
+          advise?.();
+        }
+        if (ctx.flow) ctx.hour = (ctx.hour + dt / 300) % 24;
+        cab.recordRoute();
+        return false;
+      }
       const worms = field.onWorms();
       if (canvas.dataset.onWorms !== String(worms)) canvas.dataset.onWorms = String(worms);
       tickCondition(ctx, canvas.dataset.stable === 'true', worms);

@@ -274,7 +274,7 @@ export function createFieldwork(ctx: Voyage, access: Access): Module & { openLab
     page.id = 'lab-team-photo';
     const image = element('img');
     image.src = photoSource;
-    image.alt = 'Six researchers raise a dish with a green shoot. A clean X19 stands behind them.';
+    image.alt = 'A researcher with goggles and a white streak in her hair raises a dish with a green shoot. Five colleagues and an X19 stand behind her.';
     const back = element('p', labPhotoInscription);
     back.className = 'lab-photo-inscription';
     back.hidden = true;

@@ -10,7 +10,7 @@ const warning: Record<Fault,string> = {
 const perimeterOrders: Record<string, readonly [string, string]> = {
   warning: ['Survey perimeter exceeded.', 'Turn back toward charted ground.'],
   turning: ['Automatic turnaround underway.', 'The Walker will turn, then park.'],
-  parked: ['Return course set.', 'Press Walk to leave the storm.'],
+  parked: ['Return course set.', 'Press Walk to return to charted ground.'],
   returning: ['Returning to charted ground.', 'Hold the return course.'],
 };
 
@@ -52,6 +52,11 @@ export function createAdvisory(ctx: Voyage, open: () => void) {
   canvas.parentElement!.append(edge,button);
   return (part?: Action) => {
     nearby = part;
+    if (ctx.fieldLog?.grafted) {
+      button.hidden = edge.hidden = true;
+      button.textContent = '';
+      return;
+    }
     const state = condition(ctx.fieldLog!);
     const {camera, stormStage, wear, healthExposure, onWorms, periscope, wreckScene} = canvas.dataset;
     const injured = state.faults.includes('health');

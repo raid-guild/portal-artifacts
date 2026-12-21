@@ -2,6 +2,7 @@ import {
   BufferGeometry, DirectionalLight, InstancedMesh, Light, Material, MathUtils, Mesh, PerspectiveCamera,
   Points, Scene, ShaderMaterial, SkinnedMesh, Texture, Vector3, type WebGLRenderer,
 } from 'three';
+import { colonyThanksStart } from './gardener-broadcast';
 import { makeLandingBird } from './gardener-film-bird';
 import { createForest } from './gardener-forest';
 import { createLife } from './gardener-life';
@@ -10,7 +11,7 @@ import { createWorld } from './gardener-world';
 export const gardenerDuration = 29;
 
 const plantStart = 4.9;
-const birdStart = 10.7;
+const birdStart = colonyThanksStart + 1.5;
 const ridgeStart = 17.3;
 const holdStart = 24;
 const smooth = (seconds: number, start: number, end: number) => MathUtils.smoothstep(seconds, start, end);
@@ -97,6 +98,17 @@ export function createGardenerFilm(renderer: WebGLRenderer, low: boolean) {
   let bird: ReturnType<typeof makeLandingBird> | undefined;
   let fill: Light | undefined;
   let disposed = false;
+  let shadowTime = -Infinity;
+
+  function render(seconds: number) {
+    // Campaign rendering updates shadows on demand. Refresh the separate
+    // film sun as it follows the Walker, including the film's first frame.
+    if (!low && (seconds < shadowTime || seconds - shadowTime >= .1)) {
+      renderer.shadowMap.needsUpdate = true;
+      shadowTime = seconds;
+    }
+    renderer.render(scene, camera);
+  }
 
   const ready = createWorld(scene, renderer, low).then(asset => {
     if (disposed) {
@@ -155,7 +167,7 @@ export function createGardenerFilm(renderer: WebGLRenderer, low: boolean) {
     camera.position.copy(eye.applyMatrix4(world.walker.matrixWorld));
     camera.lookAt(look.applyMatrix4(world.walker.matrixWorld));
     camera.updateProjectionMatrix();
-    renderer.render(scene, camera);
+    render(seconds);
   }
 
   function frame(seconds: number, aspect: number, reduced: boolean) {
@@ -186,9 +198,11 @@ export function createGardenerFilm(renderer: WebGLRenderer, low: boolean) {
       const drift = smooth(time, plantStart, birdStart);
       head = world.update(8 + 12 * drift, !reduced);
       grow = 6 + 35 * drift;
-      eye.set(head + 10 - drift * 1.4, 2.0 + 1.9 * drift + portrait * 1.4, -8.8 - portrait * 3);
-      look.set(head + 2.60 + drift * 1.6, 1.95 - drift * .65, -.95);
-      camera.fov = 49 + portrait * 8;
+      // Keep the whole silhouette and cultivation rig in view until the
+      // colony finishes its reply. A tall viewport needs room on both sides.
+      eye.set(head + 8.7 - drift * .5, 2.65 + 1.65 * drift + portrait * 1.4, -10.7 - portrait * 5.6);
+      look.set(head + .84, 2.33 - drift * .18, 0);
+      camera.fov = 49 + portrait * 18;
     } else if (time < ridgeStart) {
       const drift = smooth(time, birdStart, ridgeStart);
       head = world.update(46 + 15 * drift, false);
@@ -233,7 +247,7 @@ export function createGardenerFilm(renderer: WebGLRenderer, low: boolean) {
     ];
     const active = habitats.filter(anchor => anchor.x > plantingLine + 8);
     life.updateCampaign(active, time, eye, lightDirection, 1, 1, floorLevel);
-    renderer.render(scene, camera);
+    render(time);
   }
 
   return {
@@ -245,6 +259,7 @@ export function createGardenerFilm(renderer: WebGLRenderer, low: boolean) {
       disposed = true;
       disposeScene(scene);
       world = forest = life = bird = undefined;
+      renderer.shadowMap.needsUpdate = true;
     },
   };
 }

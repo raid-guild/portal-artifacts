@@ -2,11 +2,52 @@
 
 You’ve been hired to update the survey chart for a failed settlement. Verify surface water at Sirocco and keep a copy of anything you find along the way.
 
-Open **Walker-Game.html** in a desktop browser with WebGL enabled. Choose **New Journey** for the full crossing. For a shorter session, choose **Saved Journeys → Import save** and load one of the JSON files below. Each is a separate journey. Export any saves you want to keep before moving the game to another browser or location. Photos stay in this browser. Download favorites from the clipboard.
+Open **Walker-Game.html** in a desktop browser with WebGL enabled. Choose **New Journey** for the full crossing. For a shorter session, choose **Saved Journeys → Import save** and load one of the JSON files below. Each is a separate journey. Export any saves you want to keep before moving the game to another browser or location. A plain save leaves photos in this browser. Use **Journey Archive → Export journey with photos** to take the album with you.
+
+## 9.2.3 and 9.2.4 · Who owns the crossing?
+
+**For a blind run**, read the pilot’s page and the papers you find along the way. What happened at the pumps? Who was speaking in the lab? Compare your clipboard with the records in Journey Archive.
+
+**For a short test**, use **Saved Journeys → Import save**. These are separate crossings.
+
+1. [Walker-90-Fit.json](../game-tests/fixtures/Walker-90-Fit.json) has an unsent report. Stand up, walk toward the bunk and open the culture bench. Choose **Install cultivation array**. Export a recovery copy and choose **Disconnect**. Check that you still have your original Walker. Try sending the report at Sirocco from **Orders** on the rear monitor.
+2. [Walker-90-Second.json](../game-tests/fixtures/Walker-90-Second.json) has already earned Contract Fulfilled. Return to the same bench, choose **Install and publish** and finish Resonance. Listen through the colony reply. Continue exploring and compare the rear monitor with the contract on the clipboard. Save and reload. Check that both films remain in Journey Archive.
+3. For the other branch, import the unsent version again and publish first. Tyrell suspends retrieval. You can keep exploring and pursue Graft. The archive should show only the endings you earned.
+
+**Feedback wanted** — Before you connected the array, what did you expect Tyrell to do? Which detail changed your mind about the colony?
+
+## 9.2 · The Crossing Remembered
+
+**Spoilers for all three endings.** For a blind run, start a new journey. For a quick look at the archive, open **Journey Archive** from the title and import **Walker-92-Field-Roll.json** from the playtest bundle. It contains a completed crossing with four captioned game captures assembled for testing. It imports as a separate journey.
+
+1. **Read the field record.** Compare the trace on the map with the filed papers and the specimens. Browse the photos from Lab 7 through the first forest.
+2. **Keep a report.** Open an earned ending and download its expedition report as a PNG. Compare the three editions. The route and evidence reflect the selected journey as it stands today. A report may include photographs and captions. Check it before sharing.
+3. **Revisit the crossing.** Replay a film or recovered transmission. Skip a film, watch the photo credits, then leave the archive. Verify that the selected journey still has the same Walker, position and evidence.
+4. **Move to another browser.** Export the journey archive, then import it in a different browser profile. Compare the captions, paper records and photographs. The portable archive has a 24 MiB limit. Large photos may be compressed in the transfer copy. Originals stay in the source browser. Plain saves remain available in Saved Journeys and omit photographs. Keep your full archive private if it contains notes you would rather not share.
+5. **Earn a report in play.** Use Saved Journeys to import [the Sirocco report](../game-tests/fixtures/Walker-89-Report.json), [the Gardener retrofit](../game-tests/fixtures/Walker-90-Second.json) or [the final bench choice](../game-tests/fixtures/Walker-91-Choice.json). Finish the sequence and look for your report at the end of the credits. Try Continue exploring, then return to the title and check the landscape.
+
+**After the credits.** Contract Fulfilled leaves the weather cycle running. The Gardener and Project Graft clear storms for that journey. Replay The Gardener and check the Walker during the colony reply. In Graft, gallop toward the lake and let go of the steering. The Walker should turn back onto dry ground without a cockpit repair warning.
+
+**Feedback wanted** — Did the route remind you of a particular stop? Was it clear which download you could share and which one carries your entire save?
+
+## 9.1 · Project Graft
+
+**See the tendril first.** Import [Walker-91-Graft.json](../game-tests/fixtures/Walker-91-Graft.json). Choose **Witness** and let the stalk uncoil. Drag to look around, or use the arrow keys. Look down and back at the hull. Recall it and try the same thing at a gallop.
+
+**Play the ending.** Import [Walker-91-Choice.json](../game-tests/fixtures/Walker-91-Choice.json). Stand up and walk aft to the culture bench. Look for **Begin Project Graft**. Try backing out once. To go through with it, confirm and complete the Resonance circuit. Watch the dish and listen to the transmission. After the credits, choose **Continue exploring**. To get your human pilot back, load **Before Graft** in Saved Journeys.
+
+On a regular crossing, fit the Gardener, file the Lab 7 transfer and shutdown records, and inspect the fused machine in the hangar. These findings can come before the retrofit. The retrieval ending is optional.
+
+- **W** walks, **G** gallops, **S** parks. Steer with **A** and **D**, or use the controls on screen.
+- **Eyes** gives you a close-up of the face. **Tracking** follows the body. The pilot and Walker now share one body, so there is no cabin walk or separate drone.
+- In **Heart**, tap **Pulse** or press **Space** on the first thump of each pair. Five hits trigger Frenzy. Try it on a clear stretch.
+- Cross your old forest, then look back. Save and reload to check the trail. Only the most recent 512 trail points are retained.
+
+**Feedback wanted** — Could you see where the Witness came from? Was it easy to steer while looking behind you? Could you find the heartbeat by ear?
 
 ## 9.0 · The Gardener
 
-**Start here for the second ending.** Import [Gardener · Second stamp](../game-tests/fixtures/Walker-90-Second.json). This surveyor has already filed the report at Sirocco. Stand up, walk toward the bunk and focus on the culture bench. Press the brass Gardener switch at the upper right of the bench and complete the Resonance circuit.
+**Start here for the second ending.** Import [Gardener · Second stamp](../game-tests/fixtures/Walker-90-Second.json). This surveyor has already filed the report at Sirocco. Stand up, walk toward the bunk and focus on the culture bench. Choose **Install cultivation array**, confirm **Install and publish** and complete the Resonance circuit.
 
 **Watch the full transmission.** Track the public release on the Open Colonial Network, listen to Tyrell’s reply, then look for the independent colony’s message before the first bird lands. Try the scene with sound on and check that you can also follow it from the captions. Let your journey photos roll. The completion screen should show two of three endings.
 
@@ -14,7 +55,7 @@ Open **Walker-Game.html** in a desktop browser with WebGL enabled. Choose **New 
 
 **Replay the cinematic** from the fitted Gardener switch. Skip during the transmission and check that the radio goes quiet, the credits open, and your ending count stays the same.
 
-**Try the other order.** Import [Gardener · Fit at the bench](../game-tests/fixtures/Walker-90-Fit.json) in a fresh browser profile. The Greenhouse paper, first shoot, water comparison and a paid planting are complete. Fit the Gardener before sending the report. After the credits, use Orders at the rear monitor to transmit from Sirocco and earn the other stamp.
+**Try the other order.** Import [Gardener · Fit at the bench](../game-tests/fixtures/Walker-90-Fit.json) in a fresh browser profile. The Greenhouse paper, first shoot, water comparison and a paid planting are complete. Fit the Gardener before sending the report. After the credits, check Orders at the rear monitor. Tyrell has suspended retrieval. Import the recovery copy to take the other route.
 
 **See the grown forest** — Import [Gardener · Established forest](../game-tests/fixtures/Walker-90-Gardener.json). Open **Drone → Controls → Bow** in the goggles, then look past the Walker along the turn. Switch to **Three-quarter** to see the trees behind the Walker. Save, reload and fly over the same curve. Try **Settings → Graphics → Low** on an older machine.
 

@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { PNG } from 'pngjs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { walker17Log } from '../src/field-evidence';
 import type { Slot } from '../src/saves';
 const url = pathToFileURL(resolve('dist-game/Walker-Game.html')).href + '?export';
 const storage = 'the-long-crossing.journeys.v1';
@@ -171,6 +172,7 @@ test('the discovery needs an on-foot visit and persists across reload',async({pa
   await expect(canvas).toHaveAttribute('data-discovery','recovered');
   await expect(canvas).toHaveAttribute('data-goggles','missing');
   await expect(page.locator('#recovered-page')).toBeVisible();
+  await expect(page.locator('#recovered-page .field-report-entry p')).toHaveText([...walker17Log]);
   await capture('page');
   await page.keyboard.press('Escape');
   // Keep pushing toward the cab beyond the point where the hull should stop us.

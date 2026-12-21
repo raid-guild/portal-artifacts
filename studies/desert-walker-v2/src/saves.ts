@@ -1,8 +1,8 @@
-import { condition, faultIds, fullThrottleSeconds, stormDamageSeconds, type Condition, type Fault } from './condition';
+import { condition, faultIds, fullThrottleSeconds, stormDamageSeconds, stormSheltered, type Condition, type Fault } from './condition';
 import { fixedFlowerIds, fixedSite, fixedSiteIds, fixedWellIds, sampleIds, seededSiteIds, seededWellCatalogue,
   type Chapter, type SampleId, type SiteId, type WellId } from './chapter';
 import { cultureBatchSteps, cultureTrailSteps, legacyCultureContacts, maxCultureContacts, type Culture } from './culture';
-import { gardenerReady, intakeComparisonAvailable } from './research';
+import { gardenerReady, graftReady, intakeComparisonAvailable } from './research';
 import { maxArchivedGroves, type GroveAnchor } from './gardener-history';
 import { harvestedTotals } from './harvest';
 import type { Layout } from './well-layout';
@@ -33,6 +33,7 @@ export type Slot = {
   name: string;
   savedAt: number;
   checkpointFor?: string;
+  checkpointKind?: 'graft';
   journey: Journey;
 };
 
@@ -293,6 +294,15 @@ function readFieldLog(value: unknown): FieldLog {
   if (log.contractFulfilled !== undefined && (log.contractFulfilled !== true || !chapter?.papers.includes('oasis'))) {
     throw new Error('The contract completion record requires the Sirocco intake log.');
   }
+  const grafted = log.grafted === true;
+  if (log.grafted !== undefined && (!grafted || chapter?.culture?.gardenerFrom === undefined ||
+      chapter.culture.armed || !graftReady({
+        chapter, samples, labShutdown: log.labShutdown === true, graftSeen: log.graftSeen === true,
+      }))) {
+    throw new Error('The Graft record requires the Gardener and the Lab 7 evidence.');
+  }
+  if (!grafted && log.graftTrail !== undefined) throw new Error('The Graft trail requires a merged Walker.');
+  const graftTrail = log.graftTrail === undefined ? undefined : array(log.graftTrail, 512).map(point);
   const siteIds: readonly SiteId[] = chapter?.layout ? seededSiteIds : fixedSiteIds;
   const wellIds: readonly WellId[] = chapter?.layout ? seededWellCatalogue : fixedWellIds;
   const ids = new Set<number>();
@@ -330,6 +340,8 @@ function readFieldLog(value: unknown): FieldLog {
     ...(log.labPhoto === undefined ? {} : { labPhoto: flag(log.labPhoto) }),
     ...(log.labShutdown === undefined ? {} : { labShutdown: flag(log.labShutdown) }),
     ...(log.graftSeen === undefined ? {} : { graftSeen: flag(log.graftSeen) }),
+    ...(grafted ? { grafted: true as const } : {}),
+    ...(graftTrail === undefined ? {} : { graftTrail }),
     ...(log.contractFulfilled === true ? { contractFulfilled: true as const } : {}),
     ...(pins === undefined ? {} : { pins }),
     ...(waypoint === undefined ? {} : { waypoint }),
@@ -432,18 +444,24 @@ function readSlot(value: unknown): Slot {
       !/^[A-Za-z0-9_-]{1,80}$/.test(parent) || parent === slot.id)) {
     throw new Error('The parent journey ID is invalid.');
   }
+  if (slot.checkpointKind !== undefined && (slot.checkpointKind !== 'graft' || parent === undefined)) {
+    throw new Error('The checkpoint type is invalid.');
+  }
   const journey = object(slot.journey);
   const pose = object(journey.pose);
   const radio = object(journey.radio);
   if (journey.basinVersion !== undefined && journey.basinVersion !== 2) {
     throw new Error('This survey chart is unsupported.');
   }
+  const fieldLog = journey.fieldLog === undefined ? undefined : readFieldLog(journey.fieldLog);
+  const storm = number(journey.storm, 0, 1);
   return {
     version: 1,
     id: slot.id,
     name: slot.name.trim(),
     savedAt: number(slot.savedAt, 0, 8.64e15),
     ...(typeof parent === 'string' ? { checkpointFor: parent } : {}),
+    ...(slot.checkpointKind === 'graft' ? { checkpointKind: 'graft' as const } : {}),
     journey: migrateBasin({
       ...(journey.basinVersion === 2 ? { basinVersion: 2 } : {}),
       pose: { ...point(pose), yaw: heading(pose.yaw) },
@@ -454,7 +472,7 @@ function readSlot(value: unknown): Slot {
       cabinLights: flag(journey.cabinLights),
       hour: number(journey.hour, 0, 24),
       flow: flag(journey.flow),
-      storm: number(journey.storm, 0, 1),
+      storm: stormSheltered(fieldLog) ? 0 : storm,
       headlights: number(journey.headlights, 0, 1),
       battery: number(journey.battery, 0, 1),
       radio: {
@@ -463,7 +481,7 @@ function readSlot(value: unknown): Slot {
         volume: number(radio.volume, 0, 100),
       },
       route: array(journey.route, 1200).map(point),
-      ...(journey.fieldLog === undefined ? {} : { fieldLog: readFieldLog(journey.fieldLog) }),
+      ...(fieldLog ? { fieldLog } : {}),
       prints: array(journey.prints, maxPrints).map(value => {
         const p = object(value);
         const id = number(p.id, 0, Number.MAX_SAFE_INTEGER);

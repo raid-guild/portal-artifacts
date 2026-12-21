@@ -154,7 +154,11 @@ export async function createWorld(scene: THREE.Scene, renderer: THREE.WebGLRende
   const drive = addExterior(walker, false);
   const seedSpray = addCultivationRig(walker, low);
   walker.position.sub(origin);
-  scene.add(walker);
+  // The gait owns the Walker's local chassis pose. Keep travel on its parent
+  // so a previous frame's world translation cannot affect the next sample.
+  const track = new THREE.Group();
+  track.add(walker);
+  scene.add(track);
   const light = addBasin(scene, panorama, low);
   drive.beginDrive();
   let lastTime = 0;
@@ -170,11 +174,9 @@ export async function createWorld(scene: THREE.Scene, renderer: THREE.WebGLRende
       // Sample the existing foot solver in gait time. The run ends with its
       // regular braking and recovery so the feet finish planted.
       const gait = drive.setGait(elapsed * 2.8, 328);
-      const x = gait.pose.x;
-      walker.position.x += x;
-      walker.position.z += gait.pose.z;
-      // Pose offsets are reapplied by the solver every frame from its captured
-      // centered position. The world translation never feeds back into it.
+      const { x, z } = gait.pose;
+      track.position.set(x, 0, z);
+      track.updateMatrixWorld();
       seedSpray(elapsed, renderer.getPixelRatio(), spray ?? gait.moving);
       light(x);
       return x;

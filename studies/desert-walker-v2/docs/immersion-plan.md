@@ -145,7 +145,7 @@ Send the signed survey at the rear monitor. The direct report can truthfully con
 
 > Survey received. Settlement window approved. Prepare for retrieval.
 
-The balloon descends. Show the empty Walker by the lake from above, then the ascent from AdaCol2 and the first ships arriving. Roll the credits over captioned photos from the current journey, with scenic art for an empty album. Close on a stamped completion card with journey statistics and two choices. On Continue exploring, return to the shore just before boarding. Retain the completed contract stamp and acknowledge it on Orders with “Retrieval available on request.” Keep the original album and any discoveries. Never demand a second crossing.
+The balloon descends. Show the empty Walker by the lake from above, then the ascent from AdaCol2 and the first ships arriving. Roll the credits over captioned photos from the current journey, with scenic art for an empty album. Close on a stamped completion card with journey statistics and two choices. On Continue exploring, return to the shore just before boarding. Retain the completed contract stamp and acknowledge it on Orders with “Retrieval available on request.” Once the pilot publishes the cultivation research, suspend retrieval and keep the film in Journey Archive. Keep the original album and any discoveries. Never demand a second crossing.
 
 Build the reusable completion sequence with this first ending. Save before the commitment, persist the earned milestone once, and make skipping the film, skipping credits, leaving for the title and resuming safe. Preserve the active save when a backup cannot be written and warn before irreversible changes.
 
@@ -161,11 +161,17 @@ Reconstruct persistent growth from a compact trail and elapsed journey time. Ren
 
 After the Gardener, bring the weapons transfer, the shutdown record and the fused X19 observation together. Use a separate bench action and an explicit warning before the final Resonance sequence. Offer a way out and a named pre-transformation save. No timer or accidental exposure should decide for the player.
 
-The rhythm becomes a heartbeat. A shoot splits the floor, black threads cross the wiring grate and the seat grows around the pilot. The new gait is a fast, heavy gallop. Match the Gardener’s closing shot. This time a purple cloud rolls over the tracks. Let the player continue in the fused machine and revisit the forest they made. Test reliable steering, safe stops, accessible controls and the interaction of the two trails.
+The film opens inside the beating heart. The eyes open, the Witness unfurls from the former drone mount and Tyrell compares the vital signs. The final gallop leaves a violet wake. The album and third stamp lead back to the fused Walker on the same save. The pilot can steer, park, photograph the basin and survey it through the Witness. Five timed beats in Heart view release Frenzy. Keep the wake local to the route and preserve the original forest in the Before Graft save.
 
 ## 9.2 · The crossing remembered
 
-Extend the photo credits, completion card and title stamp introduced in 8.9 to the other two films. Give each a distinct score and illustrated card, a restrained burst of light or drifting particles, the ending name and a count such as “1 of 3 endings discovered”. Stamp earned endings on the title screen. Keep undiscovered names hidden. Show distance, discoveries, specimens and photographs from this journey.
+### 9.2.1 · Journey Archive
+
+Keep each crossing separate. Expose its recorded route, photographs, specimens, papers and recovered transmissions through the title screen. An earned film plays against a temporary copy. Returning from replay must leave the original save, checkpoints, timestamps and album intact. Keep ordinary saves portable and offer a separate transfer that includes photographs. Reject broken transfers without overwriting a journey.
+
+### 9.2.2 · Expedition reports
+
+After each credit roll, trace the route across the report. Draw from the selected journey’s current record when reopening the report later. The approved survey shows the departing ship at Sirocco. The public domain release follows a corridor of green. The quarantined transmission ends in a violet wake. Give the PNG the same illustration and field data as the report. Keep Continue exploring and Return to title reachable even if an image fails. Show the latest save’s landscape on returning to the title, with time and weather still visible.
 
 - Interleave real player photographs with the credit roll. Read the active journey’s local album in chronological order, preserving framing and captions. A single picture gets time to breathe. Use environmental views if the album is empty, inaccessible or missing after import. Never substitute another journey’s photographs.
 - Keep photos local. Decode only the next few images, release resources and handle failed loads. Test portrait and landscape shots, muted audio, reduced motion, keyboard, touch and skipping at every transition.
@@ -176,3 +182,11 @@ Extend the photo credits, completion card and title stamp introduced in 8.9 to t
 For each pass, ship a short approach save alongside a fresh crossing. Check touch, muted audio, reduced motion, old saves, offline HTML and hosted play. Compare draw calls, texture memory, frame times and bundle size against the previous build. Check a phone and an older laptop separately from automated browser runs.
 
 After the blind playtest, ask what the player thinks the settlement was doing and what they would tell the employer. Check whether the three milestones leave room to keep exploring.
+
+### 9.2.3 · The paper trail
+
+Let the player connect the timestamps at Walker 17, Six, Lab 7 and the intake. Show the operator behind the handwriting and the researcher behind the last recording. Keep the unexplained reading at Six. Let the player decide how much Tyrell knew. A direct crossing still works without any of these discoveries.
+
+### 9.2.4 · The publication decision
+
+The culture bench names the recipients and the cost of publication before Resonance starts. Disconnect leaves the survey intact. Only a successful installation commits the release. An authorized retrieval remains part of the historical record after Tyrell suspends the contract. Graft takes precedence over both. The archive retains earned endings even when the pilot can no longer request retrieval. Replaying a film changes no orders. Storms remain active after the survey alone.

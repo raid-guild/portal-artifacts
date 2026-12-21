@@ -89,24 +89,31 @@ function enforceOutputBudgets(game: boolean): Plugin {
   // Gardener retrofit, procedural forest, light shafts and wildlife add 32 KB to the campaign.
   // The cultivation rig, five cinematic shots, score and independent ending stamp add 35 KB.
   // The study retains its original 760 KB limit.
-  const limits = { ...outputBudgets, javascript: outputBudgets.javascript + (game ? 36_000 + 30_000 + 16_000 + 56_000 + 30_000 + 48_000 + 16_000 + 3_000 + 4_000 + 24_000 + 5_000 + 24_000 + 8_000 + 5_000 + 8_000 + 64_000 + 12_000 + 12_000 + 8_000 + 28_000 + 32_000 + 35_000 : 0) };
+  // The fused Walker, cinematic, live controls, heart and Witness share a game-only allowance.
+  // Reports, journey archive, portable photos and read-only replays are campaign-only.
+  const archiveBudget = 30_000;
+  const limits = { ...outputBudgets, javascript: outputBudgets.javascript + (game ? 36_000 + 30_000 + 16_000 + 56_000 + 30_000 + 48_000 + 16_000 + 3_000 + 4_000 + 24_000 + 5_000 + 24_000 + 8_000 + 5_000 + 8_000 + 64_000 + 12_000 + 12_000 + 8_000 + 28_000 + 32_000 + 35_000 + 84_000 + archiveBudget : 0) };
   return {
     name: 'walker-build-budgets',
     apply: 'build',
     generateBundle(_options, bundle) {
       const observed = { javascript: 0, shaders: 0, radio: 0, horizon: 0, baseGlb: 0 };
+      let illustrations = 0;
       for (const output of Object.values(bundle)) {
         if (output.type === 'chunk') {
           observed.javascript += Buffer.byteLength(output.code);
         } else {
           const bytes = typeof output.source === 'string' ? Buffer.byteLength(output.source) : output.source.byteLength;
-          if (/^assets\/lab-call-[^/]+\.mp3$/.test(output.fileName)) {
+          if (/^assets\/ending-(contract|gardener|graft)-[^/]+\.webp$/.test(output.fileName)) {
+            illustrations += bytes;
+            if (!game || illustrations > 900_000) this.error('Ending illustrations exceed the 900 KB campaign allowance.');
+          } else if (/^assets\/lab-call-[^/]+\.mp3$/.test(output.fileName)) {
             if (!game || bytes > 320_000) this.error(`Lab recording has ${bytes} bytes. Game allowance is 320,000 bytes.`);
           } else if (/^assets\/gardener-call-[^/]+\.mp3$/.test(output.fileName)) {
             if (!game || bytes > 400_000) this.error(`Gardener transmission has ${bytes} bytes. Game allowance is 400,000 bytes.`);
           } else if (/^assets\/lab-(?:team|signal)-[^/]+\.webp$/.test(output.fileName)) {
             if (!game || bytes > 480_000) this.error(`Lab image exceeds the game-only 480 KB allowance.`);
-          } else if (/^assets\/(?:landing|roamer|perimeter|retrieval)-call-[^/]+\.mp3$/.test(output.fileName)) {
+          } else if (/^assets\/(?:landing|roamer|perimeter|retrieval|graft)-call-[^/]+\.mp3$/.test(output.fileName)) {
             if (!game || bytes > 96_000) this.error(`Dispatch recording has ${bytes} bytes. Game allowance is 96,000 bytes.`);
           } else if (output.fileName.endsWith('.mp3')) observed.radio += bytes;
           if (output.fileName.endsWith('.json')) observed.shaders += bytes;
@@ -133,9 +140,10 @@ function voyageEntry(game: boolean): Plugin {
         .map(file => readFileSync(new URL('./src/assets/' + file, import.meta.url), 'utf8'))
         .join('\n\n');
       const notes = readFileSync(new URL('./src/playtest-notes.html', import.meta.url), 'utf8');
+      const publication = readFileSync(new URL('./src/publication.html', import.meta.url), 'utf8');
       return html.replace('The Long Crossing · Walker study', 'The Long Crossing')
         .replace('</head>', '<!--\n' + licenses + '\n-->\n</head>')
-        .replace('<body>', '<body class="game">' + notes + '<style>body.game:not(:has(#game-title)):not(.voyage) main{visibility:hidden}</style>');
+        .replace('<body>', '<body class="game">' + notes + publication + '<style>body.game:not(:has(#game-title)):not(.voyage) main{visibility:hidden}</style>');
     },
     transform(code, id) {
       if (game && id.endsWith('/src/game-menu.ts')) return "import './game-type.css'; import './periscope.css'; import './photos.css'; import './specimens.css'; import './resonance.css'; import './cruise.css'; import './goggles.css'; import './advisory.css';\n" + code;
@@ -148,7 +156,8 @@ function voyageEntry(game: boolean): Plugin {
       if (!game && id.endsWith('/src/landing-intro.ts')) return 'export function createLandingIntro() {}';
       if (!game && id.endsWith('/src/survey-relay.ts')) return 'export function createSurveyRelay() {}';
       if (!game && id.endsWith('/src/survey-boundary.ts')) return 'export function boundaryAt() { return { distance: 0, storm: 0, bearing: 0 }; } export function createSurveyBoundary() {} export const perimeterWarning = 0;';
-      if (!game && id.endsWith('/src/retrieval.ts')) return 'export function playRetrieval() {} export function playGardener() {}';
+      if (!game && id.endsWith('/src/retrieval.ts')) return 'export function playRetrieval() {} export function playGardener() {} export function playGraft() {} export function replayEnding() {}';
+      if (!game && id.endsWith('/src/graft-campaign.ts')) return 'export function createGraftCampaign() {}';
       if (!game && id.endsWith('/src/roamer-call.ts')) return 'export function createRoamerCall() {}';
       if (!game && id.endsWith('/src/look-controls.ts')) return 'export function installLookControls() {}';
       if (!game && id.endsWith('/src/fieldwork.ts')) return 'export function createFieldwork() {}';

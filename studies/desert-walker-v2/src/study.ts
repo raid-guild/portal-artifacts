@@ -29,10 +29,12 @@ import { installLookControls } from './look-controls';
 import { createSurveyRelay } from './survey-relay';
 import { createRoamerCall } from './roamer-call';
 import { createLandingIntro } from './landing-intro';
-import { playGardener, playRetrieval } from './retrieval';
+import { playGardener, playGraft, playRetrieval, replayEnding } from './retrieval';
+import { createGraftCampaign } from './graft-campaign';
+import type { GraftFrame } from './graft-drive';
 import { addCultivationRig } from './gardener-rig';
 import { bootGame, type Session } from './game-menu';
-import type { Journey } from './saves';
+import type { Journey, Slot } from './saves';
 import { MAX_WAYPOINTS, WRECK, canWalkPastLandmarks, canWalkPastWreck, landmarkClearance, copyFieldLog, roamingVehicleClearance, wreckVehicleClearance, type FieldLog } from './discovery';
 import { createWreck } from './wreck';
 import { onWormBed } from './worms';
@@ -42,7 +44,7 @@ import { labHazeAt } from './lab-conditions';
 import { createSurveyBoundary, perimeterWarning } from './survey-boundary';
 import { growth } from './harvest';
 import { nextSurvey, surveyKind, visit, withinSite } from './expedition';
-import { devControls, fault } from './condition';
+import { devControls, fault, stormSheltered } from './condition';
 import { nearestBlossoms } from './blossoms';
 import { createArrivalScene, type SurveySite } from './arrival';
 import { createCultureScene } from './culture-scene';
@@ -111,8 +113,10 @@ type View = keyof typeof exteriorViews | 'cockpit';
 
 async function start(saved?: Journey, slotId = '',
   beforeLandfall?: (pose: Journey['pose']) => 'saved' | 'full' | 'unavailable',
-  persist?: () => boolean): Promise<Session | undefined> {
+  persist?: () => boolean, beforeGraft?: () => boolean,
+  reportSlot?: () => Slot | undefined, exportBeforePublication?: () => boolean): Promise<Session | undefined> {
   const params = new URLSearchParams(window.location.search);
+  const exporting = params.has('export');
   const shorePreview = !__GAME__ && params.has('shore');
   const dunes = __GAME__ || params.has('dunes') || shorePreview;
   if (!dunes) {
@@ -220,9 +224,16 @@ async function start(saved?: Journey, slotId = '',
   const lowForestDetail = () => canvas.dataset.qualityPreset === 'low' ||
     (canvas.dataset.qualityPreset === 'auto' && renderer.getPixelRatio() < .85);
   let cultivationRig: ReturnType<typeof addCultivationRig> | undefined;
+  let graft: ReturnType<typeof createGraftCampaign> | undefined;
+  let attachGraftShutter: ReturnType<typeof createPhotos> | undefined;
   let seededAt = -Infinity;
 
   function updateCultivationRig(now: number) {
+    if (fieldLog?.grafted) {
+      const formerRig = model.getObjectByName('Gardener cultivation rig');
+      if (formerRig) formerRig.visible = false;
+      return;
+    }
     const culture = fieldLog?.chapter?.culture;
     if (culture?.gardenerFrom === undefined) return;
     if (!cultivationRig) {
@@ -253,7 +264,7 @@ async function start(saved?: Journey, slotId = '',
 
   function refreshRear(feed?: Parameters<typeof rearCamera.refresh>[0]) {
     rearCamera.refresh(feed);
-    if (params.has('measure') || params.has('export')) canvas.dataset.monitorFeed = feed ? 'drone' : 'rear';
+    if (params.has('measure') || exporting) canvas.dataset.monitorFeed = feed ? 'drone' : 'rear';
   }
 
   const size = bounds.getSize(new THREE.Vector3());
@@ -308,7 +319,7 @@ async function start(saved?: Journey, slotId = '',
     quality?.frame(now, true);
     const startMs = measure ? performance.now() : 0;
     renderer.render(scene, shot);
-    if (measure) measure(performance.now() - startMs);
+    measure?.(performance.now() - startMs);
   }
 
   let labFrame: number | undefined;
@@ -329,6 +340,10 @@ async function start(saved?: Journey, slotId = '',
 
   function render() {
     if (__GAME__ && pausedAt !== null) return;
+    if (__GAME__ && graft) {
+      graft.render();
+      return;
+    }
     const now = performance.now();
     if (__GAME__) {
       updateCultivationRig(now);
@@ -382,7 +397,7 @@ async function start(saved?: Journey, slotId = '',
           volume: relayVolume, paused: pausedAt !== null || document.hidden || !!arrivalScene?.active || !!cultureShot });
         rearConsole?.update(time, reducedMotion.matches);
       }
-      const localStorm = view === 'outside'
+      const localStorm = view === 'outside' && (!__GAME__ || !stormSheltered(fieldLog))
         ? Number(canvas.dataset.dust) * .92 * (__GAME__ ? 1 - labHaze : 1) : 0;
       effectiveStorm = Math.max(storm, localStorm);
       environment.setAtmosphere(hour, effectiveStorm, headlights, time, camera, __GAME__ && lowForestDetail());
@@ -398,7 +413,7 @@ async function start(saved?: Journey, slotId = '',
       const droneState = drone?.snapshot;
       const useDrone = view === 'monitor' && !!dronePanel?.active && droneState?.phase !== 'docked';
       if (__GAME__ && rearConsole?.active) {
-        if (measure || params.has('export')) canvas.dataset.monitorFeed = canvas.dataset.rearPage;
+        if (measure || exporting) canvas.dataset.monitorFeed = canvas.dataset.rearPage;
         // Force a fresh frame when the console switches back to either camera.
         lastRearSky = '';
         droneFeed = false;
@@ -439,7 +454,7 @@ async function start(saved?: Journey, slotId = '',
       if (__GAME__ && scope) scope.update(now, camera.aspect, dunePose.yaw);
       renderer.render(scene, __GAME__ && scope?.viewing ? scope.camera : camera);
     }
-    if (measure) measure(performance.now() - startMs + feedCpuMs, feedCalls, feedTriangles);
+    measure?.(performance.now() - startMs + feedCpuMs, feedCalls, feedTriangles);
   }
 
   function droneNeedsFrame(state: DroneController['snapshot']) {
@@ -945,9 +960,9 @@ async function start(saved?: Journey, slotId = '',
       if (__GAME__) stopWheelDrag();
     }
     if (pilot) {
-      hint.textContent = arrived ? (__GAME__ ? 'W leave the berth · S park' : 'Drag or use arrows to look around') : drive === 'walking'
-        ? (dunes ? (__GAME__ ? 'Drag the wheel or use A / D to steer · S park' : 'A / D steer · Q / E throttle · S park') : 'A / D steer · S park · Drag or use arrows to look')
-        : (dunes ? 'W walk · Drag the gear lever for throttle' : 'W start walking · Drag or use arrows to look');
+      hint.textContent = arrived ? (__GAME__ ? 'W leave berth · S park' : 'Drag or arrows') : drive === 'walking'
+        ? (dunes ? (__GAME__ ? 'Drag wheel or A/D to steer · S park' : 'A/D steer · Q/E throttle · S park') : 'A/D steer · S park · Drag or arrows to look')
+        : (dunes ? 'W walk · Drag gear lever for throttle' : 'W walk · Drag or arrows to look');
     }
     const driveLabel = drive === 'parked' ? 'Walk' : drive === 'walking' ? 'Park' : 'Parking…';
     if (walkToggle.textContent !== driveLabel) walkToggle.textContent = driveLabel;
@@ -1195,8 +1210,116 @@ async function start(saved?: Journey, slotId = '',
       cabinLook.copy(cabinBearing);
       updateCabinCamera();
     } else {
-      hint.textContent = 'Drag to orbit · Scroll or pinch to zoom';
+      hint.textContent = 'Drag to orbit · Scroll/pinch to zoom';
       frameExterior(view);
+    }
+  }
+
+  let mergedShadowAt = -Infinity;
+  let mergedLandmarksAt = -Infinity;
+  function updateMergedTerrain(pose: typeof dunePose, eye: THREE.Camera, distance: number, frame: GraftFrame, film: boolean) {
+    const now = performance.now();
+    let needsShadows = film;
+    if (!film) {
+      dunePose = pose;
+      duneElevation = heightAt(pose.x, pose.z);
+      const nextDrive = graft!.driveState;
+      const moving = nextDrive === 'walking' ||
+        canvas.dataset.witness === 'unfurling' || canvas.dataset.witness === 'folding';
+      needsShadows = canvas.dataset.drive !== nextDrive || now - mergedShadowAt >= (moving ? 66 : 500);
+      if (canvas.dataset.drive !== nextDrive) canvas.dataset.drive = nextDrive;
+      canvas.dataset.travel = (previousDistance + distance).toFixed(4);
+      canvas.dataset.heading = THREE.MathUtils.radToDeg(pose.yaw).toFixed(4);
+      canvas.dataset.worldX = (pose.x * 1.5).toFixed(4);
+      canvas.dataset.worldZ = (pose.z * 1.5).toFixed(4);
+      canvas.dataset.speed = canvas.dataset.graftSpeed ?? '0';
+      if (arrived && approachGap(pose.x, pose.z) > departureClearance) {
+        arrived = false;
+        canvas.dataset.arrived = 'false';
+      }
+      instruments!.update(nextDrive, pose, reducedMotion.matches);
+      if (now - mergedLandmarksAt >= 85) {
+        mergedLandmarksAt = now;
+        const { time, reduced } = instruments!.ctx;
+        wreckSite!.update(time, 0, reduced);
+        landmarks?.update(pose, time, 0, fieldLog!, reduced);
+      }
+    }
+    const { hour, headlights, time } = instruments!.ctx;
+    const c = Math.cos(pose.yaw), s = Math.sin(pose.yaw);
+    const contacts = film ? [] : frame.impacts.map((impact, index) => {
+      const x = impact.x - travelOrigin.x, z = impact.z - travelOrigin.z;
+      return { id: Math.floor(distance * 1000) * 4 + index, worldX: pose.x + x * c + z * s,
+        worldZ: pose.z - x * s + z * c, yaw: pose.yaw };
+    });
+    environment.setPose(pose, travelOrigin, contacts, gameTime(now));
+    environment.setAtmosphere(hour, 0, headlights, time, eye, lowForestDetail());
+    if (!film) quality?.frame(now, graft!.driveState === 'walking');
+    if (needsShadows) {
+      mergedShadowAt = now;
+      renderer.shadowMap.needsUpdate = true;
+    }
+  }
+
+
+  function activateGraft() {
+    if (!fieldLog?.grafted) return;
+    if (graft) return graft;
+    const sounding = canvas.dataset.sound === 'on';
+    if (driveFrame !== null) cancelAnimationFrame(driveFrame);
+    driveFrame = lastTick = null;
+    previousDistance = Number(canvas.dataset.travel) || previousDistance;
+    drive = 'parked';
+    clearSteering();
+    stopDialDrag();
+    deck.stopInput();
+    deck.reset(false);
+    dronePanel?.close();
+    drone?.setExpanded(false);
+    scope?.stow();
+    stopDroneRefresh();
+    controls.enabled = false;
+    relay?.pause();
+    roamerCall?.pause(true);
+    ambience.setEngine(false);
+    ambience.pause!(true);
+    ambience.setSound(false);
+    instruments!.setSound(false);
+    canvas.dataset.sound = sounding ? 'on' : 'off';
+    stabilized = false;
+    canvas.dataset.stable = 'false';
+    const formerRig = model.getObjectByName('Gardener cultivation rig');
+    if (formerRig) formerRig.visible = false;
+    model.position.copy(travelOrigin);
+    model.quaternion.identity();
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
+    hatch.setProgress(0);
+    canvas.dataset.hatch = 'closed';
+    activeGraftInputs();
+    graft = createGraftCampaign({
+      renderer, scene, walker: model, legs: exterior.studyLegs, canvas, pose: dunePose,
+      log: fieldLog, low: lowForestDetail(), reduced: reducedMotion,
+      updateTerrain: updateMergedTerrain,
+      roamer: () => roamer?.position,
+      paused: () => pausedAt !== null,
+      sound: () => canvas.dataset.sound === 'on',
+    });
+    const gear = document.getElementById('graft-photos');
+    if (gear) attachGraftShutter?.(gear);
+    if (exporting) Reflect.set(window, 'walkerGraft', graft.qa);
+    graft.render();
+    return graft;
+  }
+
+  function activeGraftInputs() {
+    // Do not pass the original deck click, orbit, or contextual menu to the
+    // fused Walker. The new camera controls install their own handlers.
+    for (const type of ['click', 'dblclick', 'contextmenu', 'wheel'] as const) {
+      canvas.addEventListener(type, event => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }, { capture: true });
     }
   }
 
@@ -1207,6 +1330,10 @@ async function start(saved?: Journey, slotId = '',
     if (__GAME__) quality?.reset();
     camera.aspect = clientWidth / Math.max(1, clientHeight);
     camera.updateProjectionMatrix();
+    if (__GAME__ && graft) {
+      graft.render();
+      return;
+    }
     if (deck.isActive()) deck.resize();
     else if (selectedView === 'cockpit') updateCabinCamera();
     else if (selectedView === 'profile' && hatchFraming && !freelyOrbiting) frameHatch();
@@ -1386,7 +1513,7 @@ async function start(saved?: Journey, slotId = '',
         () => playRetrieval({
           ctx: instruments!.ctx, renderer, scene, model, reduced: reducedMotion, render,
           initialVolume: canvas.dataset.sound === 'on' ? relayVolume : 0,
-          pause: value => session?.pause(value), persist: () => persist?.() ?? false,
+          pause: value => session?.pause(value), persist: () => persist?.() ?? false, reportSlot,
         }));
       scope = createPeriscope({
         model, canvas, groundHeight, render,
@@ -1474,7 +1601,19 @@ async function start(saved?: Journey, slotId = '',
         return playGardener({
           ctx: instruments!.ctx, renderer, scene, model, reduced: reducedMotion, render,
           initialVolume: canvas.dataset.sound === 'on' ? relayVolume : 0,
-          pause: value => session?.pause(value), persist: () => persist?.() ?? false,
+          pause: value => session?.pause(value), persist: () => persist?.() ?? false, reportSlot,
+        });
+      },
+      exportBeforePublication: () => exportBeforePublication?.() ?? false,
+      beforeGraft: () => beforeGraft?.() ?? false,
+      playGraft() {
+        const merged = activateGraft();
+        if (!merged) return false;
+        return playGraft({
+          ctx: instruments!.ctx, renderer, scene, model, reduced: reducedMotion, render,
+          initialVolume: canvas.dataset.sound === 'on' ? relayVolume : 0,
+          pause: value => session?.pause(value), persist: () => persist?.() ?? false, reportSlot,
+          drawGraft: merged.drawFilm,
         });
       },
       monitorHit: event => rearConsole?.hit(event),
@@ -1548,8 +1687,9 @@ async function start(saved?: Journey, slotId = '',
     });
     if (__GAME__) installLookControls(canvas, { look: lookAround, actions: instruments.contextActions,
       hit: event => instruments?.hit(event), empty: event => !overThrottle(event) && !overWheel(event), render });
-    if (__GAME__) createPhotos(instruments.ctx, slotId, mode => {
+    if (__GAME__) attachGraftShutter = createPhotos(instruments.ctx, slotId, mode => {
       if (pausedAt !== null || (mode === 'survey') !== !!arrivalScene?.active) return;
+      if (mode === 'graft') return graft?.photo();
       const aerial = mode === 'drone';
       const eye = mode === 'survey' ? arrivalScene?.shot(camera.aspect) : mode === 'goggles' ?
         (fieldLog?.condition?.goggles === 'worn' && !dronePanel?.remote &&
@@ -1625,7 +1765,7 @@ async function start(saved?: Journey, slotId = '',
     deck.startAtMonitor!();
     rearConsole?.openBrief();
   }
-  refreshRear();
+  if (!__GAME__ || !fieldLog?.grafted) refreshRear();
   new ResizeObserver(resize).observe(canvas);
   controls.addEventListener('change', render);
   controls.addEventListener('start', () => {
@@ -1995,7 +2135,10 @@ async function start(saved?: Journey, slotId = '',
       : sounding ? 'Mute the Walker' : 'Listen to the Walker';
   }
   soundSwitch.addEventListener('click', () => {
-    ambience.setSound(canvas.dataset.sound !== 'on');
+    if (__GAME__ && graft) {
+      canvas.dataset.sound = canvas.dataset.sound === 'on' ? 'off' : 'on';
+      resumeSound = canvas.dataset.sound === 'on';
+    } else ambience.setSound(canvas.dataset.sound !== 'on');
     if (__GAME__) roamerCall?.setVolume(canvas.dataset.sound === 'on' ? relayVolume : 0);
     updateSoundSwitch();
     // A parked Walker can have no animation frame pending.
@@ -2053,7 +2196,7 @@ async function start(saved?: Journey, slotId = '',
     renderer.shadowMap.needsUpdate = true;
     render();
   });
-  if (params.has('export')) {
+  if (exporting) {
     window.walkerModel = model;
     window.walkerHatch = hatch;
     window.walkerDrone = drone;
@@ -2085,14 +2228,17 @@ async function start(saved?: Journey, slotId = '',
     function setSound(on: boolean) {
       resumeSound = on;
       if (pausedAt !== null) return;
-      ambience.setSound(on);
-      instruments!.setSound(on);
-      roamerCall?.setVolume(on ? relayVolume : 0);
+      if (graft) canvas.dataset.sound = on ? 'on' : 'off';
+      else {
+        ambience.setSound(on);
+        instruments!.setSound(on);
+        roamerCall?.setVolume(on ? relayVolume : 0);
+      }
       updateSoundSwitch();
       render();
     }
     session = {
-      intro() { landing?.begin(ambience.audioContext!(), resumeSound ? relayVolume : 0); },
+      intro() { if (!graft) landing?.begin(ambience.audioContext!(), resumeSound ? relayVolume : 0); },
       capture() {
         const { hour, flow, storm, headlights, manualStorm } = instruments!.ctx;
         return {
@@ -2100,7 +2246,8 @@ async function start(saved?: Journey, slotId = '',
           pose: { ...dunePose, yaw: THREE.MathUtils.euclideanModulo(dunePose.yaw + Math.PI, Math.PI * 2) - Math.PI },
           distance: Number(canvas.dataset.travel) || 0,
           throttle, arrived, stable: stabilized, cabinLights,
-          hour, flow, storm: devControls() ? manualStorm ?? storm : storm, headlights, battery: drone!.snapshot.battery,
+          hour, flow, storm: stormSheltered(fieldLog) ? 0 : devControls() ? manualStorm ?? storm : storm,
+          headlights, battery: drone!.snapshot.battery,
           ...instruments!.captureInstruments(),
           prints: environment.capturePrints!(),
           ...(fieldLog ? { fieldLog: copyFieldLog(fieldLog) } : {}),
@@ -2150,10 +2297,19 @@ async function start(saved?: Journey, slotId = '',
           driveFrame = requestAnimationFrame(animateDrive);
         }
       },
+      replay(ending, snapshot, onExit) {
+        return replayEnding({
+          ctx: instruments!.ctx, renderer, scene, model, reduced: reducedMotion, render,
+          initialVolume: canvas.dataset.sound === 'on' ? relayVolume : 0,
+          pause: value => session?.pause(value), persist: () => false,
+          drawGraft: ending === 'graft' ? graft?.drawFilm : undefined,
+        }, ending, snapshot, onExit);
+      },
       sound: setSound,
       graphics(settings) {
         quality?.apply(settings);
-        render();
+        if (fieldLog?.grafted && !graft) activateGraft();
+        else render();
       },
       volume(value) {
         relayVolume = value;
@@ -2168,7 +2324,7 @@ async function start(saved?: Journey, slotId = '',
 
 if (__GAME__) bootGame(start);
 else start().catch((error: unknown) => {
-  status.textContent = 'The survey walker could not be displayed.';
+  status.textContent = 'Could not display the Walker.';
   status.setAttribute('role', 'alert');
   console.error(error);
 });

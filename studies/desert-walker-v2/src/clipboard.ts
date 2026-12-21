@@ -1,4 +1,5 @@
 import { graftObservation, labPhotoInscription, labShutdownNotes } from './lab-evidence';
+import { walker17Log, walker17Reverse } from './field-evidence';
 import {
   availableSites, surveyGuidance, bearingTo, contactKnown, contactName, contactPoint, isWaypoint, targetFor, trackedPin, pinTarget,
   WHITE_RIDGE, MAX_FIELD_NOTES, MAX_WAYPOINT_NAME, MAX_WAYPOINT_NOTES, MAX_WAYPOINTS, type WaypointPin,
@@ -6,7 +7,7 @@ import {
 import { chapterFor, nearestWell, sites, type SiteId, type WellId } from './chapter';
 import { waypointReading } from './chart-labels';
 import { isPropagationEnabled, propagationPauseReason, propagationStatus } from './culture';
-import { gardenerNextStep, gardenerReady, graftNextStep, graftReady, hasGraftEvidence, intakeObservation, reportReady } from './research';
+import { contractState, gardenerNextStep, gardenerReady, graftNextStep, hasGraftEvidence, intakeObservation, reportReady } from './research';
 import { vatTotals } from './harvest';
 import { dialTime, type Voyage } from './voyage';
 import { openPhotoAlbum } from './photos';
@@ -337,18 +338,32 @@ function showContract(ctx: Voyage, back: () => void) {
       '“Survey Control. Please disregard the smoke plume at bearing zero two five from the landing zone. Straying off course may result in early retrieval and termination.”'));
   }
   if (log?.chapter?.papers.includes('oasis')) {
+    const contract = __GAME__ ? contractState(log) : 'active';
     const papers = log.chapter.papers.map(id => sites[id].name);
     if (log.recovered) papers.unshift('Walker 17');
-    page.append(element('p', 'field-status', __GAME__ && log.contractFulfilled ? 'Contract fulfilled · Tyrell acknowledged' : 'Sirocco intake verified · Field report ready'),
+    const status = contract === 'quarantine' ? 'Tyrell · Quarantine ordered'
+      : contract === 'suspended' ? 'Contract suspended · Enforcement dispatched'
+      : contract === 'authorized' ? 'Contract fulfilled · Retrieval authorized'
+      : 'Sirocco intake verified · Field report ready';
+    page.append(element('p', 'field-status', status),
       element('h4', 'field-heading', 'Papers enclosed'),
       element('p', 'field-report-copy', papers.join(' · ')));
     if (log.notes.trim()) page.append(element('h4', 'field-heading', 'Surveyor’s notes'),
       element('p', 'field-report-copy', log.notes));
-    page.append(element('p', 'field-report-copy', __GAME__
-      ? log.contractFulfilled ? 'Settlement window approved. Retrieval available on request. Your Walker remains assigned to you.'
-        : 'At Sirocco, use Orders on the rear monitor to transmit the report. You can continue exploring afterward.'
-      : 'Report held for transmission. Keep the Walker at your disposal and continue the survey at your discretion.'));
-    if (__GAME__) page.append(element('p', 'field-description', 'Check the Culture log for follow-up work with the basin specimens.'));
+    if (__GAME__) {
+      if (contract === 'active') {
+        page.append(element('p', 'field-report-copy', 'At Sirocco, use Orders on the rear monitor to transmit the report. You can continue exploring afterward.'));
+      } else if (contract === 'authorized') {
+        page.append(element('p', 'field-report-copy', 'Settlement window approved. Retrieval available on request. Your Walker remains assigned to you.'));
+      } else if (log.contractFulfilled) {
+        page.append(element('p', 'field-report-copy', 'Previous retrieval authorization withdrawn.'));
+      }
+      if (contract !== 'quarantine') {
+        page.append(element('p', 'field-description', 'Check the Culture log for follow-up work with the basin specimens.'));
+      }
+    } else {
+      page.append(element('p', 'field-report-copy', 'Report held for transmission. Keep the Walker at your disposal and continue the survey at your discretion.'));
+    }
   } else {
     page.append(element('p', 'field-status', 'Filed by Survey Control · Basin division'));
   }
@@ -482,10 +497,10 @@ function showCultureLog(ctx: Voyage, back: () => void) {
     agricultural.append(
       element('h4', 'field-heading', 'Agricultural trials · C6-41'),
       ...(culture?.intakeCompared ? [element('p', 'field-description', intakeObservation)] : []),
-      element('p', 'field-status', culture?.gardenerFrom !== undefined ? 'The Gardener · Stamp earned'
-        : gardenerNextStep(log) || 'Fit Gardener at the culture bench.'),
+      element('p', 'field-status', culture?.gardenerFrom !== undefined ? 'Cultivation system online'
+        : gardenerNextStep(log) || 'Install the cultivation array at the culture bench.'),
       ...(culture?.gardenerFrom !== undefined
-        ? [element('p', 'field-description', 'Use Propagation to plant. Replay the crossing at the culture bench.')]
+        ? [element('p', 'field-description', 'Use Propagation to plant. Review the transmission at the culture bench.')]
         : []),
     );
     tree.append(agricultural);
@@ -495,7 +510,8 @@ function showCultureLog(ctx: Voyage, back: () => void) {
     restricted.id = 'graft-research';
     restricted.append(
       element('h4', 'field-heading', 'Restricted trials · Project Graft'),
-      element('p', 'field-status', graftNextStep(log) || 'Graft research complete · retrofit pending'),
+      element('p', 'field-status', log.grafted ? 'Neural coupling complete'
+        : graftNextStep(log) || 'Neural coupling sequence recovered · Available at the culture bench'),
     );
     tree.append(restricted);
   }
@@ -565,11 +581,10 @@ export function showRecoveredPage(ctx: Voyage, back?: () => void) {
     element('h3', 'field-report-title', 'Survey Walker 17'),
   );
   const entry = element('div', 'field-report-entry');
+  const [time, ...entries] = walker17Log;
   entry.append(
-    element('p', 'field-report-time', '04:17 · Wind east'),
-    element('p', 'field-report-copy', 'Woke before the wind. The port leg is still set hard and the glass won’t lift. Shut the fuel off. The ticking went on for a while.'),
-    element('p', 'field-report-copy', 'There were blood-red flowers in the lee of the white ridge. The chart calls this ground barren. I drew three before the sand covered the rest.'),
-    element('p', 'field-report-copy', 'If anyone finds this, look in the lee.'),
+    element('p', 'field-report-time', time),
+    ...entries.map(line => element('p', 'field-report-copy', line)),
   );
   const body = element('div', 'field-report-body');
   body.append(entry, specimen());
@@ -611,7 +626,7 @@ function showPilotReverse(ctx: Voyage, back?: () => void) {
   page.append(
     element('p', 'field-status', 'Reverse of the pilot’s page'),
     element('h3', 'field-report-title', pump.name),
-    element('p', 'field-report-copy', 'Two stacks, one set behind the other. Look for the second when you turn off the crossing bearing. I left a pressure strip under the yard gauge.'),
+    element('p', 'field-report-copy', walker17Reverse),
     element('p', 'field-position', `BRG ${bearing}° · ${Math.round(Math.hypot(ctx.pose.x - pump.x, ctx.pose.z - pump.z) * 1.5)} m`),
   );
   const track = fieldButton('track-pump-house', 'Track Pump House Six');

@@ -23,8 +23,8 @@
     <meta name="twitter:description" content="Pilot a four-legged survey Walker across a sea of sand. Follow the gyro, launch a drone, and mark what you find on the way to Sirocco Oasis.">
     <meta name="twitter:image" content="https://artifacts.raidguild.org/the-long-crossing/artifact-social-v2.jpg">
     <meta name="twitter:image:alt" content="The Long Crossing title screen with a lone rust-orange Walker leaving tracks across a sunlit desert.">
-    <script type="module" crossorigin src="./assets/index-CmCLw-sV.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Harcgty5.css">
+    <script type="module" crossorigin src="./assets/index-CZi0QAEw.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-C6TGjHGB.css">
   <!--
 Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
 Copyright 2026 RaidGuild (Venture Beyond modifications)
@@ -226,16 +226,32 @@ DEALINGS IN THE FONT SOFTWARE.
 </head>
   <body class="game"><!-- Keep the newest entry first. Its version also appears on the title menu. -->
 <template id="playtest-notes">
-  <article data-version="9.0">
-    <p class="log-version">9.0 · Latest</p>
-    <h3>The Gardener</h3>
-    <p>Read the Greenhouse paper, grow the first shoot and compare it with water from Sirocco. Plant at least one step with Propagation. The culture bench then offers Fit Gardener in Resonance.</p>
+  <article data-version="9.2">
+    <p class="log-version">9.2 · Latest</p>
+    <h3>The Crossing Remembered</h3>
+    <p>9.2.3–9.2.4 · Revisit the pilot’s page. Compare pump readings and look for a familiar name in Lab 7.</p>
+    <p>Publishing at the culture bench suspends Tyrell retrieval. To earn all three endings in one journey, send the survey report first.</p>
+    <p>Storms continue after Contract Fulfilled. The Gardener and Project Graft clear the skies. The fused Walker turns away from the lake.</p>
+    <p>Download your illustrated report after the credits. Open Journey Archive to revisit papers, specimens, photos and films. Export the archive to take your photos with you.</p>
+    <p class="log-question">Which moment would you want to remember from this crossing?</p>
+  </article>
+  <details>
+    <summary>9.1 · Project Graft</summary>
+    <p>After fitting the Gardener, bring three findings from Lab 7 to the culture bench. File the transfer order and the shutdown record, then inspect the machine in the hangar.</p>
+    <p>The final choice changes this journey permanently. You can back out before finishing Resonance. Load Before Graft to return to the human pilot.</p>
+    <p>Continue exploring after the credits. Try Witness, turn to look back along the trail, then recall it. In Heart view, tap Pulse or press Space on the first thump of five heartbeats. Listen for the pace to change.</p>
+    <p>For the short playtest, import Walker-91-Choice.json. To start after the ending, import Walker-91-Graft.json.</p>
+    <p class="log-question">When you look back at your forest, can you tell where you crossed your own trail?</p>
+  </details>
+  <details>
+    <summary>9.0 · The Gardener</summary>
+    <p>Read the Greenhouse paper, grow the first shoot and compare it with water from Sirocco. Plant at least one step with Propagation. The culture bench then offers Install cultivation array. Confirm the public release to open Resonance.</p>
     <p>Finish Resonance to fit the brass vessels and broadcast the research on the Open Colonial Network. Listen for a reply from Tyrell, then watch for a message from an independent colony.</p>
     <p>The credits use photos from this journey. Continue exploring to return to the bench. You can replay the cinematic from the fitted switch.</p>
     <p>Enable Propagation and walk across open sand. New growth adds flowers, ferns and trees over time. Use the drone’s Bow view, and return to see how the forest has grown.</p>
     <p>For a quick look, import the Established forest playtest save. Open the goggles’ Drone and select Bow under Controls.</p>
     <p class="log-question">How does the view change when you return to your own trail?</p>
-  </article>
+  </details>
   <details>
     <summary>8.9 · Contract fulfilled</summary>
     <p>File the intake log at Sirocco. At the rear monitor, open Orders and send your report to Tyrell. Even a surveyor who went straight to the lake can finish the contract.</p>
@@ -286,6 +302,20 @@ DEALINGS IN THE FONT SOFTWARE.
     <summary>8.0 · Landing orders</summary>
     <p>New journeys open with an incoming transmission. Read Orders on the rear monitor, then walk up the aisle and take the pilot’s seat.</p>
   </details>
+</template>
+<template id="publication-template">
+<section id="gardener-interlock" class="bench-interlock">
+  <p class="bench-interlock-signal">C6-41 · AGRICULTURAL RESTORATION</p>
+  <p>Publish the cultivation sequence and model weights to all colonies on the Open Colonial Network?</p>
+  <p>Publication breaches your Tyrell NDA and suspends retrieval.</p>
+  <p class="bench-interlock-detail"></p>
+  <div class="game-dialog-actions">
+    <button type="button" id="gardener-disconnect">Disconnect</button>
+    <button type="button" id="gardener-export">Export recovery copy</button>
+    <button type="button" id="gardener-confirm">Install and publish</button>
+  </div>
+  <output aria-live="polite"></output>
+</section>
 </template>
 <style>body.game:not(:has(#game-title)):not(.voyage) main{visibility:hidden}</style>
     <main>

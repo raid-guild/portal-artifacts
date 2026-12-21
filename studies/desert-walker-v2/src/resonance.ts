@@ -10,14 +10,14 @@ import type { PointToMark } from './clipboard';
 import { bedInReach, collectHarvest, harvestTarget, nearbyBed, ripe } from './harvest';
 import { condition, fault, repair, type Fault } from './condition';
 import { armPropagation, canCalibrate, canPropagate, isPropagationEnabled, propagationPauseReason, propagationStatus } from './culture';
-import { canFitGardener } from './research';
+import { canFitGardener, canInstallGraft } from './research';
 import { createResonanceArt, type ResonanceCue } from './resonance-art.js';
 import { createResonanceAudio } from './resonance-audio.js';
 
 const maximumCharge = 6;
 const initialPeriod = 1.45;
 type Task = 'cruise' | 'harvest' | 'propagation' | Fault;
-type BenchCircuit = 'culture' | 'propagation' | 'gardener';
+type BenchCircuit = 'culture' | 'propagation' | 'gardener' | 'graft';
 type Circuit = Task | BenchCircuit;
 const repairTargets = {
   throttle: { name: 'Throttle', success: 'Throttle restored' },
@@ -143,6 +143,7 @@ export function createResonance(ctx: Voyage, earn: () => void, field: {
   function canUse(task: Circuit) {
     if (task === 'culture') return canCalibrate(ctx.fieldLog!);
     if (task === 'gardener') return canFitGardener(ctx.fieldLog!);
+    if (task === 'graft') return ctx.drive === 'parked' && canInstallGraft(ctx.fieldLog!);
     if (task === 'propagation') return canPropagate(ctx.fieldLog!);
     if (task === 'harvest') return !!canHarvest();
     return task === 'cruise' ? !cruiseBlock() : fault(ctx.fieldLog!, task);
@@ -256,7 +257,7 @@ export function createResonance(ctx: Voyage, earn: () => void, field: {
     function taskLabel() {
       root.dataset.target = task;
       meterLabel.textContent = task === 'culture' ? 'Calibration charge' : task === 'propagation' ? 'Propagation charge'
-        : task === 'gardener' ? 'Gardener charge' : task === 'cruise' ? 'Cruise charge'
+        : task === 'graft' ? 'Graft charge' : task === 'gardener' ? 'Gardener charge' : task === 'cruise' ? 'Cruise charge'
         : task === 'harvest' ? 'Harvester charge' : 'Repair charge';
       trigger.disabled = !canUse(task);
       const block = cruiseBlock();
@@ -352,7 +353,7 @@ export function createResonance(ctx: Voyage, earn: () => void, field: {
         completeAt = time + (ctx.reduced ? .4 : .85);
         verdict.dataset.kind = 'discharge';
         verdict.textContent = task === 'culture' ? 'Culture calibrated' : task === 'propagation' ? 'Propagation calibrated'
-          : task === 'gardener' ? 'Gardener calibrated'
+          : task === 'graft' ? 'Pulse synchronized' : task === 'gardener' ? 'Gardener calibrated'
           : task === 'cruise' ? (canUse(task) ? '4× cruise charged' : 'Cruise unavailable')
             : task === 'harvest' ? 'Harvester charged' : repairTargets[task].success;
         trigger.disabled = true;
@@ -439,7 +440,7 @@ export function createResonance(ctx: Voyage, earn: () => void, field: {
           } else report('Harvest unavailable');
         } else if (canUse(task)) {
           if (task === 'cruise') earn();
-          else if (task !== 'culture' && task !== 'gardener') {
+          else if (task !== 'culture' && task !== 'gardener' && task !== 'graft') {
             repair(log, task);
             report(repairTargets[task].success);
           }
@@ -518,7 +519,7 @@ export function createResonance(ctx: Voyage, earn: () => void, field: {
       audio.dispose();
     };
     if (bench) {
-      const name = bench.task === 'culture' ? 'Culture bench' : bench.task === 'gardener' ? 'Gardener retrofit' : 'Propagation';
+      const name = bench.task === 'culture' ? 'Culture bench' : bench.task === 'gardener' ? 'Gardener retrofit' : bench.task === 'graft' ? 'Project Graft' : 'Propagation';
       selector.append(new Option(name, bench.task));
       selector.disabled = true;
     } else syncOptions();

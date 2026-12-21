@@ -209,7 +209,7 @@ export function setupDeck(
   function updateCamera(draw = true) {
     const portraitHatch = __GAME__ && mode === 'hatch' && camera.aspect < 1;
     if (mode === 'monitor') {
-      camera.fov = Math.min(__GAME__ ? 103 : 83, Math.max(43, MathUtils.radToDeg(2 * Math.atan((__GAME__ ? .47 : .42) / camera.aspect))));
+      camera.fov = Math.min(__GAME__ ? 103 : 83, Math.max(43, MathUtils.radToDeg(2 * Math.atan((__GAME__ ? .483 : .42) / camera.aspect))));
     } else if (__GAME__ && mode === 'hatch') {
       // Keep both wall controls and the full opening in a portrait frame.
       camera.fov = portraitHatch ? MathUtils.clamp(MathUtils.radToDeg(2 * Math.atan(.57 / camera.aspect)), 63, 115) : 63;

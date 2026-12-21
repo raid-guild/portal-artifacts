@@ -10,7 +10,10 @@
     "build:game": "tsc --noEmit && vite build --mode game && node scripts/package-game.mjs",
     "verify:game": "playwright test -c playwright.game.config.ts",
     "verify": "playwright test",
-    "baseline:update": "playwright test --update-snapshots=all"
+    "baseline:update": "playwright test --update-snapshots=all",
+    "build:graft": "tsc --noEmit && vite build --config vite.graft.config.ts --configLoader runner && node scripts/package-graft.mjs",
+    "verify:graft": "node scripts/verify-graft.mjs",
+    "verify:graft:release": "npm run verify:graft && node scripts/verify-graft-pulse-browser.mjs"
   },
   "dependencies": {
     "three": "0.185.0"

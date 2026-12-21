@@ -1,0 +1,166 @@
+.expedition-report {
+  --report-ink: #944829;
+  position: relative;
+  width: min(100%, 68rem);
+  min-width: 0;
+  margin-inline: auto;
+  color: #3d3024;
+  color-scheme: light;
+  border: 1px solid #ac8459;
+  background:
+    repeating-linear-gradient(173deg, transparent 0 9px, #8b6c470b 10px, transparent 11px 18px),
+    radial-gradient(ellipse at 54% 32%, #f8eed7 25%, #e6c693);
+  box-shadow: 0 1rem 3rem #150c0a80, 0 0 0 4px #c29b6b25 inset;
+  font-family: var(--game-heading, system-ui);
+  overflow: hidden;
+  text-align: start;
+}
+.expedition-hero {
+  position: relative;
+  display: grid;
+  align-content: end;
+  min-height: clamp(11.5rem, 24vw, 17rem);
+  padding: clamp(.95rem, 3.4vw, 2.6rem);
+  color: #fff1d3;
+  background:
+    linear-gradient(90deg, #251810ed, #2a1c11a2 37%, #21180c10 74%),
+    linear-gradient(0deg, #2b170c99, transparent 55%),
+    var(--expedition-art) center 63% / cover no-repeat #463b30;
+  border-bottom: 3px double #b18d60;
+}
+.expedition-hero p, .expedition-heading h2 { margin: 0; }
+.expedition-kicker, .expedition-edition, .expedition-progress {
+  font: 700 clamp(.69rem, 1.45vw, .83rem)/1.45 var(--game-mono, monospace);
+  text-transform: uppercase;
+  letter-spacing: .095em;
+}
+.expedition-hero .expedition-kicker { color: #f6d29c; }
+.expedition-heading h2 {
+  font: 760 clamp(2.25rem, 5.8vw, 4.45rem)/.98 var(--game-heading, system-ui);
+  letter-spacing: -.04em;
+  margin: .38rem 0 .55rem;
+  max-width: 12ch;
+  text-wrap: balance;
+}
+.expedition-content { padding: clamp(.85rem, 2.85vw, 2.2rem); }
+.expedition-masthead {
+  display: flex;
+  gap: .9rem 1.3rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+.expedition-record { min-width: 0; overflow-wrap: anywhere; }
+.expedition-name { margin: 0; font: 700 clamp(1.06rem, 2.5vw, 1.4rem)/1.15 Georgia, serif; }
+.expedition-summary { margin: .32rem 0; font-size: .93rem; line-height: 1.4; }
+.expedition-progress { margin: .28rem 0 0; color: var(--report-ink); }
+.expedition-stamp {
+  display: inline-block;
+  flex: none;
+  margin: .16rem .2rem;
+  padding: .4rem .55rem;
+  color: var(--report-ink);
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+  border: 1px solid currentColor;
+  transform: rotate(-3deg);
+  font: 700 clamp(.7rem, 2vw, 1.09rem)/1.15 var(--game-mono, monospace);
+  letter-spacing: .09em;
+  text-align: center;
+  white-space: nowrap;
+}
+.expedition-readings {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0 0 .95rem;
+  border-block: 1px solid #a07d4c73;
+  background: #c4966117;
+}
+.expedition-readings > div { min-width: 0; padding: .63rem clamp(.4rem, 2vw, 1.05rem); }
+.expedition-readings > div + div { border-inline-start: 1px solid #9e7e5840; }
+.expedition-readings dt { color: #644c38; font: .73rem/1.2 var(--game-mono, monospace); }
+.expedition-readings dd { margin: .18rem 0 0; font: 700 clamp(1.05rem, 2.4vw, 1.45rem)/1.2 Georgia, serif; }
+.expedition-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.2rem; }
+.expedition-report:is(.has-photos, .has-evidence) .expedition-columns { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+.expedition-columns section { min-width: 0; }
+.expedition-columns h3 { margin: 0 0 .55rem; font: 700 1.05rem/1.2 Georgia, serif; }
+.expedition-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid #a27e5099;
+  color: #3e3024;
+}
+.expedition-trace {
+  stroke-dasharray: 1;
+  animation: expedition-ink 1.7s cubic-bezier(.18,.58,.28,.95) both;
+}
+@keyframes expedition-ink { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.expedition-notes .expedition-kicker { margin: .7rem 0 .2rem; color: #644d39; }
+.expedition-notes:has(+ .expedition-contact-sheet:not([hidden])) { margin-bottom: .95rem; }
+.expedition-ledger { margin: 0; font-size: .83rem; line-height: 1.45; }
+.expedition-photos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .53rem; }
+.expedition-photos figure {
+  margin: 0;
+  padding: .35rem;
+  background: #f9efd9c9;
+  border: 1px solid #ab936b9c;
+  box-shadow: 0 .17rem .33rem #5a3a2024;
+}
+.expedition-photos figure:first-child { grid-column: 1 / -1; }
+.expedition-photos img { display: block; width: 100%; height: 6rem; object-fit: contain; background: #352d25; }
+.expedition-photos figure:first-child img { height: 9rem; }
+.expedition-photos figcaption {
+  padding: .35rem .15rem .1rem;
+  overflow-wrap: anywhere;
+  color: #513f2e;
+  font: italic .82rem/1.25 Georgia, serif;
+}
+.expedition-download-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem .65rem;
+}
+.expedition-report > .expedition-download-row { padding: 0 clamp(.85rem, 2.85vw, 2.2rem) 1.15rem; }
+.expedition-export-status { margin: 0; font: .78rem/1.3 var(--game-mono, monospace); }
+.expedition-export-status:empty { display: none; }
+
+@media (max-width: 38rem) {
+  .expedition-report:is(.has-photos, .has-evidence) .expedition-columns { grid-template-columns: minmax(0, 1fr); }
+  .expedition-hero { background-position: 69% 62%; }
+  .expedition-stamp { margin-inline: 0; }
+  .expedition-heading h2 { max-width: 11ch; }
+}
+@media (max-width: 25rem) {
+  .expedition-readings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .expedition-readings > div:nth-child(3) { border-inline-start: 0; }
+  .expedition-readings > div:nth-child(n+3) { border-top: 1px solid #9e7e5840; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .expedition-trace { animation: none; }
+}
+
+/* The saved hour and storm overlay still control the title presentation. */
+#game-title[data-expedition] .game-title-art {
+  background-image: var(--expedition-art);
+  background-position: 75% center;
+}
+#game-title[data-expedition][data-light="night"] .game-title-art {
+  background-image: linear-gradient(140deg, #14263ac7, #182b426f 60%, #1b2b4280), var(--expedition-art);
+}
+#game-title[data-expedition="graft"]:not([data-light="night"]) {
+  --title-ink: #341c31;
+  --title-secondary: #46283a;
+  --title-rule: #57304782;
+  background: #dfaa9a;
+}
+#game-title[data-expedition="gardener"]:not([data-light="night"]) {
+  --title-ink: #263622;
+  --title-secondary: #32442d;
+  --title-rule: #384e3682;
+}
+@media (orientation: portrait) {
+  #game-title[data-expedition] .game-title-art,
+  #game-title[data-expedition][data-light="night"] .game-title-art { background-position: 88% bottom; }
+}

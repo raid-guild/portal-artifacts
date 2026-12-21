@@ -74,6 +74,10 @@ export function stormAt(journeySeconds: number) {
   return progression(stormWindow(journeySeconds).age);
 }
 
+export function stormSheltered(log: FieldLog | undefined): boolean {
+  return !!log?.grafted || log?.chapter?.culture?.gardenerFrom !== undefined;
+}
+
 export function radioStormInterference(storm: number, time: number) {
   if (storm <= .06) return 0;
   // Drift between bursts at a slower rate than the render and receiver loops.
@@ -86,11 +90,19 @@ export function radioStormInterference(storm: number, time: number) {
 export function tickCondition(ctx: Voyage, stable: boolean, onWorms = false) {
   const { fieldLog: log, canvas } = ctx;
   if (!log) return;
-  const status = condition(log);
+  if (log.grafted) {
+    ctx.storm = ctx.manualStorm = 0;
+    canvas.dataset.stormStage = 'clear';
+    for (const name of ['faults', 'wear', 'healthExposure', 'onWorms']) delete canvas.dataset[name];
+    return;
+  }
+  const sheltered = stormSheltered(log);
   const { age, event } = stormWindow(log.journeySeconds ?? 0);
-  const openStorm = manualEnvironment ? ctx.manualStorm ??= ctx.storm : progression(age);
+  const openStorm = sheltered ? (ctx.manualStorm = 0)
+    : manualEnvironment ? ctx.manualStorm ??= ctx.storm : progression(age);
+  const status = condition(log);
   const localStorm = openStorm * (1 - labHazeAt(ctx.pose));
-  const edgeStorm = (typeof __GAME__ === 'undefined' || __GAME__) && ctx.pose
+  const edgeStorm = !sheltered && (typeof __GAME__ === 'undefined' || __GAME__) && ctx.pose
     ? boundaryAt(ctx.pose).storm : 0;
   const recovering = canvas.dataset.perimeter === 'parked' || canvas.dataset.perimeter === 'returning';
   const perimeterStorm = recovering ? Math.min(.60, edgeStorm) : edgeStorm;

@@ -199,6 +199,40 @@ export function createCampaignForest(parent: Object3D, log: FieldLog, terrain: T
   const anchors: GroveLifeAnchor[] = [];
   const object = new Object3D();
   const color = new Color();
+  const blight = new Color('#281536');
+  const blightCells = new Map<string, { x: number; z: number }[]>();
+  let blightFrom: { x: number; z: number } | undefined;
+  let blightTo: { x: number; z: number } | undefined;
+
+  function blightPending() {
+    const trail = log.graftTrail;
+    return trail?.[0] !== blightFrom || trail?.at(-1) !== blightTo;
+  }
+
+  function syncBlight() {
+    if (!blightPending()) return;
+    const trail = log.graftTrail;
+    blightFrom = trail?.[0];
+    blightTo = trail?.at(-1);
+    blightCells.clear();
+    for (const point of trail ?? []) {
+      const key = Math.floor(point.x / 7) + '/' + Math.floor(point.z / 7);
+      if (!blightCells.has(key)) blightCells.set(key, []);
+      blightCells.get(key)!.push(point);
+    }
+  }
+
+  function blightAt(x: number, z: number) {
+    let distance = 36;
+    if (!blightCells.size) return 0;
+    const ix = Math.floor(x / 7), iz = Math.floor(z / 7);
+    for (let bx = ix - 1; bx <= ix + 1; bx++) for (let bz = iz - 1; bz <= iz + 1; bz++) {
+      const cell = blightCells.get(bx + '/' + bz);
+      if (!cell) continue;
+      for (const point of cell) distance = Math.min(distance, (x - point.x) ** 2 + (z - point.z) ** 2);
+    }
+    return 1 - MathUtils.smoothstep(distance, 4, 36);
+  }
   const viewer = new Vector3();
   const lastViewer = new Vector3(Infinity, Infinity, Infinity);
   const sample = (x: number, z: number) => terrain.sample(x, z);
@@ -210,16 +244,17 @@ export function createCampaignForest(parent: Object3D, log: FieldLog, terrain: T
   let previousArchive: readonly GroveAnchor[] | undefined;
   let lastTime = -Infinity;
   let previousLow = false;
+  let previousCompact = false;
   let organismMotion = true;
 
-  function populate(entry: VisibleGrove, now: number, low: boolean) {
+  function populate(entry: VisibleGrove, now: number, low: boolean, compact: boolean) {
     const { grove, distance } = entry;
     const age = now - grove.at;
     if (age < 1) return;
     let random = randomSequence(grove.seed * 12553 + 27631);
     const c = Math.cos(grove.yaw), s = Math.sin(grove.yaw);
     const detail = !low && distance < 21;
-    const nearby = distance < (low ? 21 : 34);
+    const nearby = distance < (compact ? 16 : low ? 21 : 34);
     const scale = smooth(1, 18, age);
     if (age >= 2) soil.add(grove, .40 + .60 * smooth(2, 31, age), sample);
     function clearTreads(x: number, z: number) {
@@ -250,6 +285,7 @@ export function createCampaignForest(parent: Object3D, log: FieldLog, terrain: T
       object.position.set(x, sample(x, z) - .028, z);
       object.scale.set(width, height, width);
       object.updateMatrix();
+      color.lerp(blight, blightAt(x, z) * .93);
       to.append(detail, object, color);
     }
     const treeGrowth = smooth(13, 64, age);
@@ -266,33 +302,33 @@ export function createCampaignForest(parent: Object3D, log: FieldLog, terrain: T
     // Independent sequences keep mature plants fixed when another layer first appears.
     random = randomSequence(grove.seed * 7177 + 821);
     const fernGrowth = smooth(5, 33, age);
-    if (fernGrowth > .015) for (let i = 0; i < 8; i++) {
+    if (fernGrowth > .015) for (let i = 0; i < (compact ? 4 : 8); i++) {
       const kind = i % 2;
       const width = (.74 + random() * .58) * fernGrowth;
       plant(ferns[kind], (random() - .5) * 5.5, (random() - .5) * 14.4, width, width);
     }
     random = randomSequence(grove.seed * 24151 + 853);
-    if (fernGrowth > .015) for (let i = 0; i < 6; i++) {
+    if (fernGrowth > .015) for (let i = 0; i < (compact ? 3 : 6); i++) {
       const width = (.71 + random() * .64) * fernGrowth;
       plant(shrubs[i % 2], (random() - .5) * 5.35, (random() - .5) * 15.7, width, width);
     }
     random = randomSequence(grove.seed * 3457 + 12497);
     const sprout = smooth(4, 25, age);
-    if (sprout > .02) for (let i = 0; i < 3; i++) {
+    if (sprout > .02) for (let i = 0; i < (compact ? 1 : 3); i++) {
       const width = (.75 + random() * .42) * sprout;
       plant(shoots, (random() - .5) * 4.9, (random() - .5) * 15.2, width, width);
     }
     random = randomSequence(grove.seed * 72689 + 25673);
     const flowerGrowth = smooth(4, 24, age);
     const cluster = random() * 11.3 - 5.7;
-    if (flowerGrowth > .02) for (let i = 0; i < (detail ? 30 : 20); i++) {
+    if (flowerGrowth > .02) for (let i = 0; i < (compact ? 10 : detail ? 30 : 20); i++) {
       const kind = i % 6 < 3 ? 0 : i % 6 - 2;
       const width = (.78 + random() * .54) * flowerGrowth;
       plant(blooms[kind], (random() - .5) * 5.7, cluster + (random() - .5) * 5.4, width, width);
     }
     // Full detail adds instances without moving the first plants in each group.
     random = randomSequence(grove.seed * 61169 + 4357);
-    for (let i = 0; i < (detail ? 128 : 72); i++) {
+    for (let i = 0; i < (compact ? 40 : detail ? 128 : 72); i++) {
       const width = (.88 + 1.17 * random()) * scale;
       plant(grasses[i % 2], (random() - .5) * 6.8, (random() - .5) * 15.5, width, width);
     }
@@ -326,25 +362,33 @@ export function createCampaignForest(parent: Object3D, log: FieldLog, terrain: T
       group.visible = groves.length > 0;
       if (!group.visible) return;
       const age = log.journeySeconds ?? 0;
+      const compact = low && !!log.grafted;
       if (camera) parent.worldToLocal(viewer.copy(camera.position));
       else viewer.set(walkerX, sample(walkerX, walkerZ) + 4, walkerZ);
       // Include the Walker's vicinity for the rear feed while letting an elevated drone look farther.
       const distance = (grove: Grove) => Math.min(
         Math.hypot(grove.worldX - viewer.x, grove.worldZ - viewer.z),
         Math.hypot(grove.worldX - walkerX, grove.worldZ - walkerZ));
-      const moving = lastViewer.distanceToSquared(viewer) >= 4;
-      const terrainChanged = terrainRevision !== terrain.revision();
-      const rebuild = changed || terrainChanged || moving || previousLow !== low ||
-        age < lastTime || (age - lastTime >= .3 && age - groves[groves.length - 1].at < 65);
+      const moving = lastViewer.distanceToSquared(viewer) >= (compact ? 5.5 ** 2 : 4);
+      const revision = terrain.revision();
+      const elapsed = age - lastTime;
+      // Fold nearby wake changes into a terrain, movement or growth update when possible.
+      // The time bound also paints the last wake after parking short of the movement threshold.
+      const blightDue = (!compact || elapsed >= .5) && blightPending();
+      const rebuild = changed || blightDue || terrainRevision !== revision || moving ||
+        previousLow !== low || previousCompact !== compact || elapsed < 0 ||
+        (elapsed >= .3 && age - groves[groves.length - 1].at < 65);
       const daylight = (1 - night * .94) * (1 - storm * .95);
       clock.value = reducedMotion ? 0 : time;
       breeze.value = .43 + storm * .34;
       soil.light(.20 + .80 * daylight);
       if (rebuild) {
+        syncBlight();
         lastViewer.copy(viewer);
         lastTime = age;
         previousLow = low;
-        terrainRevision = terrain.revision();
+        previousCompact = compact;
+        terrainRevision = revision;
         const range = low ? 87 : 134;
         const visible: VisibleGrove[] = [];
         for (const grove of groves) {
@@ -358,7 +402,7 @@ export function createCampaignForest(parent: Object3D, log: FieldLog, terrain: T
         anchors.length = 0;
         for (let i = 0; i < limit; i++) {
           const entry = visible[i];
-          populate(entry, age, low);
+          populate(entry, age, low, compact);
           const { grove } = entry;
           if (anchors.length >= (low ? 3 : 6) || entry.distance > 92 || age - grove.at < 22) continue;
           const lateral = grove.seed % 2 ? 4.5 : -4.5;

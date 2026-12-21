@@ -213,7 +213,7 @@ export function addRearCamera(model: THREE.Object3D, scene: THREE.Scene, rendere
       context.font = 'bold 14px monospace';
       context.fillStyle = '#efbe78';
       context.fillText('04 / SURVEY ORDERS', 12, 20);
-      if (!reportAction) context.fillText('CONTROL  /  RELAY', 12, 107);
+      if (!reportAction && objectiveRows[3]) context.fillText('CONTROL  /  RELAY', 12, 107);
       context.font = '15px monospace';
       context.fillStyle = '#dbebc6';
       const positions = [43, 62, 81, 130, 149];

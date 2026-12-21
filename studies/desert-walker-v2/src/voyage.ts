@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import type { FieldLog } from './discovery';
-import { devControls } from './condition';
+import { devControls, stormSheltered } from './condition';
 export type Action = {
   label: string;
   run(): void;
@@ -88,7 +88,8 @@ export function clockPanel(ctx: Voyage) {
     svg.onpointermove=e=>{if(svg.hasPointerCapture(e.pointerId))turn(e)};
     hours.oninput=()=>setHour(hours.valueAsNumber/60);
     for (const b of box.querySelectorAll<HTMLButtonElement>('[data-time]')) b.onclick=()=>setHour(Number(b.dataset.time));
-    wind.oninput=()=>{ctx.storm=wind.valueAsNumber/100;if (__GAME__) ctx.manualStorm=ctx.storm;ctx.render();refresh()};
+    if (__GAME__ && stormSheltered(ctx.fieldLog)) wind.disabled = true;
+    else wind.oninput=()=>{ctx.storm=wind.valueAsNumber/100;if (__GAME__) ctx.manualStorm=ctx.storm;ctx.render();refresh()};
     flow.onclick=()=>{ctx.flow=!ctx.flow;refresh();ctx.render()};
   } else {
     svg.style.cursor = 'default';

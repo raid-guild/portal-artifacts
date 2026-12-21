@@ -2,7 +2,13 @@
 
 [Phase 8 roadmap and playtest gates](immersion-plan.md#84--the-missing-perimeter) · The missing perimeter, Lab 7, Project Graft and the Sirocco report.
 
-**9.0 · [The Gardener](chapter-playtest.md#90--the-gardener)** connects the Resonance retrofit to the exterior rig, a forest film and a second independent stamp. The pilot may file the Sirocco report before or after fitting the rig.
+**9.2.3 and 9.2.4 · [Who owns the crossing?](chapter-playtest.md#923-and-924--who-owns-the-crossing)** connects the pilot’s page, pump readings and Lab 7 records. The cultivation bench asks before publication. Orders and the contract reflect the consequences across saves.
+
+**9.2 · [The Crossing Remembered](chapter-playtest.md#92--the-crossing-remembered)** brings the player’s route, album and recovered records together. Reopen a journey from the archive, revisit an earned film, download an illustrated report or take the save and photographs to another browser.
+
+**9.1 · [Project Graft](chapter-playtest.md#91--project-graft)** adds the Lab 7 choice, a separate Before Graft save, the quarantine transmission, the third stamp and continued play in the fused X19.
+
+**9.0 · [The Gardener](chapter-playtest.md#90--the-gardener)** connects the Resonance retrofit to the exterior rig, a forest film and a second independent stamp. File the Sirocco report before fitting the rig to keep both milestones on one crossing.
 
 For film checks, sample the tank close-up, seed spray, landing, ridge crossing and forest hold. Keep the high preset below 900,000 triangles and 320 draw calls per sampled frame, and Low below 320,000 triangles. The wide shots include both the full Walker and the canopy. The measured high peak of 859,492 triangles is comparable to the playable Bow view at 866,693. Keep the separate Trail limits of 795,000 on High and 575,000 on Low. Verify that finishing and skipping during load both release the film geometry and textures.
 

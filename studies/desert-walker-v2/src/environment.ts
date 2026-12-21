@@ -490,8 +490,9 @@ export async function addEnvironment(scene: THREE.Scene, dunes = false, log?: Fi
   let trailX = 0, trailZ = 0;
   const cultureTrail = () => trail ??= createCultureTrail(basin, log!, terrain);
   const prints = dunes ? basinFootprints(__GAME__ && log ? contact => {
-    if (isPropagationEnabled(log)) cultureTrail().stamp(contact);
+    if (!log.grafted && isPropagationEnabled(log)) cultureTrail().stamp(contact);
   } : undefined) : undefined;
+  let updateGraftTrail: ReturnType<typeof graftTrail> | undefined;
   const reducedTrail = __GAME__ ? matchMedia('(prefers-reduced-motion: reduce)') : undefined;
   const oasis = terrain ? await createOasis() : undefined;
   const blossoms = __GAME__ && terrain ? createBlossoms() : undefined;
@@ -537,9 +538,13 @@ export async function addEnvironment(scene: THREE.Scene, dunes = false, log?: Fi
       if (__GAME__ && night !== undefined) updateLabAtmosphere?.(labHaze, night);
       if (night !== undefined) oasis?.setLight(night, storm, seconds);
       if (__GAME__ && dunes && log?.chapter?.culture?.trail?.length) {
-        cultureTrail().update(trailX, trailZ, reducedTrail?.matches, night, storm);
+        cultureTrail().update(trailX, trailZ, reducedTrail?.matches, night, storm, low && !!log.grafted);
       }
       if (__GAME__ && terrain && log) {
+        if (log.graftTrail?.length) {
+          updateGraftTrail ??= graftTrail(basin);
+          updateGraftTrail(log.graftTrail, trailX, trailZ, low);
+        }
         if (!forest && log.chapter?.culture?.gardenerFrom !== undefined) {
           forest = createCampaignForest(basin, log, terrain);
         }
@@ -592,5 +597,73 @@ export async function addEnvironment(scene: THREE.Scene, dunes = false, log?: Fi
       bounce.position.copy(bounceBearing).applyAxisAngle(up, -yaw);
       return prints?.stamp(contacts) ?? 0;
     },
+  };
+}
+
+function graftTrail(basin: THREE.Object3D) {
+  const segments = 4;
+  const patch = new THREE.PlaneGeometry(1, 1, segments, segments).rotateX(-Math.PI / 2);
+  const positions = patch.getAttribute('position');
+  const slots = 160;
+  const vertices = slots * patch.index!.count;
+  const xyz = new THREE.BufferAttribute(new Float32Array(vertices * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  const uv = new THREE.BufferAttribute(new Float32Array(vertices * 2), 2);
+  for (let slot = 0; slot < slots; slot++) for (let i = 0; i < patch.index!.count; i++) {
+    const vertex = patch.index!.getX(i);
+    uv.setXY(slot * patch.index!.count + i, positions.getX(vertex) + .5, positions.getZ(vertex) + .5);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', xyz);
+  geometry.setAttribute('uv', uv);
+  const material = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `
+      varying vec2 grit;
+      void main() {
+        grit = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }`,
+    fragmentShader: `
+      varying vec2 grit;
+      void main() {
+        vec2 delta = grit * 2. - 1.;
+        float fiber = sin(grit.x * 24. + sin(grit.y * 18.) * 2.3) * sin(grit.y * 49. + grit.x * 31.);
+        float teeth = .11 * sin(grit.x * 62. + grit.y * 49.) + .23 * fiber;
+        float density = 1. - smoothstep(.15, .94, length(delta) + teeth);
+        gl_FragColor = vec4(mix(vec3(.07, .022, .084), vec3(.25, .083, .24), .47 + .41 * fiber), density * .88);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'Graft contamination';
+  mesh.renderOrder = 2;
+  mesh.frustumCulled = false;
+  basin.add(mesh);
+  let last: {x:number; z:number} | undefined;
+  let lastX = Infinity, lastZ = Infinity;
+  let lastLow = false;
+  return (points: {x:number; z:number}[], x: number, z: number, low: boolean) => {
+    if (points.at(-1) === last && (x - lastX) ** 2 + (z - lastZ) ** 2 < 20 ** 2 && low === lastLow) return;
+    last = points.at(-1);
+    lastX = x;
+    lastZ = z;
+    lastLow = low;
+    const radius = low ? 135 : 235;
+    let count = 0;
+    for (let index = points.length - 1; index >= 0 && count < (low ? 74 : slots); index--) {
+      const point = points[index];
+      if ((point.x - x) ** 2 + (point.z - z) ** 2 > radius ** 2) continue;
+      const size = 10 + 1.6 * Math.sin(point.x * .34 + point.z * .22);
+      for (let i = 0; i < patch.index!.count; i++) {
+        const vertex = patch.index!.getX(i);
+        const px = point.x + size * positions.getX(vertex);
+        const pz = point.z + size * positions.getZ(vertex);
+        xyz.setXYZ(count * patch.index!.count + i, px, heightAt(px, pz) + .045, pz);
+      }
+      count++;
+    }
+    geometry.setDrawRange(0, count * patch.index!.count);
+    xyz.needsUpdate = true;
   };
 }

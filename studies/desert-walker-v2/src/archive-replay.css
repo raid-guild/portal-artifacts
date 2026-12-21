@@ -1,0 +1,31 @@
+.archive-recording {
+  display: grid;
+  gap: .7rem;
+  padding: 1rem;
+  border: 1px solid #9d805666;
+  border-radius: .3rem;
+  color: #f3deb9;
+  background: #26231e;
+}
+.archive-recording h4,
+.archive-recording details p {
+  margin: 0;
+}
+.archive-recording details p + p {
+  margin-top: .45rem;
+}
+.archive-recording summary {
+  cursor: pointer;
+  margin-bottom: .5rem;
+}
+.archive-recording img {
+  display: block;
+  width: 100%;
+  max-height: 280px;
+  object-fit: contain;
+  background: #181713;
+}
+.archive-recording audio {
+  display: block;
+  width: min(100%, 34rem);
+}

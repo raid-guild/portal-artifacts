@@ -152,7 +152,7 @@ test('Sirocco keeps two independent journeys and the return checkpoint faces ope
   await expect(orders).toHaveAccessibleName('Orders · Unread update');
   await click('rear-objectives');
   await expect(canvas).toHaveAttribute('data-monitor-feed', 'objectives');
-  await expect(orders).toHaveAccessibleDescription(/File the log by the shore pump.*Return checkpoint in Saved Journeys/);
+  await expect(orders).toHaveAccessibleDescription(/File the log by the shore pump.*Navigation record secured/);
   await expect(orders).not.toHaveAttribute('data-alert', '');
   await page.screenshot({ path: info.outputPath('landfall-checkpoint.jpg') });
 
