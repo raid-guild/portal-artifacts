@@ -2,6 +2,7 @@ import type { Object3D, Scene, WebGLRenderer } from 'three';
 import { createRetrievalFilm, filmDuration } from './retrieval-film';
 import { playEndingCredits, type Ending } from './ending-credits';
 import { createGardenerFilm, gardenerBeats, gardenerDuration } from './gardener-film';
+import { broadcastForestStart, createBroadcastReceiver, executiveStart } from './gardener-broadcast';
 import { startGardenerScore } from './gardener-score';
 import { startRetrievalScore } from './retrieval-score';
 import type { Voyage } from './voyage';
@@ -132,6 +133,8 @@ function startFilm(
   caption.setAttribute('aria-live', 'polite');
   const skip = button('skip-retrieval-film', 'Skip cinematic', roll);
   skip.setAttribute('aria-keyshortcuts', 'Escape');
+  const broadcast = gardener ? createBroadcastReceiver() : undefined;
+  if (broadcast) overlay.append(broadcast.receiver);
   overlay.append(shotTitle, caption, skip);
 
   canvas.dataset.retrieval = 'film';
@@ -190,7 +193,7 @@ function startFilm(
     frame = undefined;
     if (document.hidden || start === undefined) return;
     const seconds = Math.max(0, now - start - hiddenTime) / 1000;
-    if (seconds >= (gardener ? gardenerDuration : filmDuration)) {
+    if (seconds >= (gardener ? broadcastForestStart + gardenerDuration : filmDuration)) {
       roll();
       return;
     }
@@ -198,20 +201,30 @@ function startFilm(
       : seconds >= 17.2 ? 'AdaCol2 · Sirocco basin' : 'AdaCol2 · Sirocco';
     let line = seconds >= 1 && seconds < 6.5
       ? 'Tyrell Control · Survey received. Settlement window approved. Prepare for retrieval.' : '';
-    if (gardener) {
-      for (const beat of gardenerBeats) {
-        if (beat.at > seconds) break;
-        location = beat.title;
-        line = beat.caption;
+    const forestTime = seconds - broadcastForestStart;
+    if (broadcast) {
+      const transmission = broadcast.frame(seconds);
+      overlay.dataset.broadcastStage = transmission.stage;
+      location = transmission.stage === 'forest' ? 'The Gardener' : 'AdaCol2 · Sirocco';
+      line = transmission.caption;
+      if (forestTime >= 0) {
+        for (const beat of gardenerBeats) {
+          if (beat.at > forestTime) break;
+          location = beat.title;
+          line = transmission.caption || beat.caption;
+        }
       }
     }
     if (caption.textContent !== line) caption.textContent = line;
     if (shotTitle.textContent !== location) shotTitle.textContent = location;
     const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
     try {
-      film ??= createRetrievalFilm(renderer, scene, model);
-      film.frame(seconds, aspect, reduced.matches);
       gardenScore?.scene(seconds);
+      film ??= createRetrievalFilm(renderer, scene, model);
+      if ('dishFrame' in film) {
+        if (forestTime < 0) film.dishFrame(seconds, aspect, reduced.matches, executiveStart, broadcastForestStart);
+        else film.frame(forestTime, aspect, reduced.matches);
+      } else film.frame(seconds, aspect, reduced.matches);
     } catch (error) {
       unavailable(error);
       return;

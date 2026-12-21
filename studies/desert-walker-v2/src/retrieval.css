@@ -81,3 +81,40 @@ body.game #rear-transmit-report:not(:focus-visible) {
   transform: translate(-50%, 50%);
   background: transparent;
 }
+#gardener-broadcast {
+  position: absolute;
+  top: calc(4.35rem + env(safe-area-inset-top));
+  left: max(1rem, env(safe-area-inset-left));
+  width: min(26rem, calc(100% - 2rem));
+  box-sizing: border-box;
+  padding: .8rem 1rem .85rem;
+  color: #e1f6d7;
+  background: repeating-linear-gradient(0deg, #b1dd9209 0 1px, transparent 1px 3px), #16221aef;
+  border: 1px solid #829675;
+  border-left: 3px solid #a7c58d;
+  border-radius: .2rem;
+  box-shadow: 0 .5rem 1.4rem #130f0b74, inset 0 0 1.1rem #090e0b9b;
+  font: .89rem/1.42 var(--game-mono, monospace);
+}
+#gardener-broadcast[hidden], #gardener-broadcast [hidden] { display: none; }
+#gardener-broadcast[data-mode="override"] {
+  color: #ffe5b6;
+  background: repeating-linear-gradient(0deg, #ffd58c0b 0 1px, transparent 1px 3px), #2d2116f2;
+  border-color: #c79961;
+}
+#gardener-channel {
+  color: inherit;
+  font-size: .76rem;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+}
+#gardener-sender { margin-top: .21rem; font-size: 1.07rem; font-weight: bold; }
+#gardener-manifest { margin-top: .62rem; color: #d2e2cc; }
+#gardener-link-status:not(:empty) { margin-top: .5rem; }
+.gardener-tally {
+  display: block;
+  margin-top: .6rem;
+  padding-top: .55rem;
+  border-top: 1px solid #82967585;
+}
+#gardener-recipients { color: #ecffab; font-size: 1.15em; font-variant-numeric: tabular-nums; }

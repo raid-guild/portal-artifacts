@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { broadcastForestStart, executiveStart } from '../src/gardener-broadcast';
+import { executiveCues } from '../src/gardener-call';
 import { gardenerReady } from '../src/research';
 import { parseSave } from '../src/saves';
 import { load, strikeHarvest } from './field-trial';
@@ -9,6 +11,17 @@ const fixture = (name: string) =>
 
 const saved = async (page: Page) => parseSave(await page.evaluate(() =>
   JSON.stringify(JSON.parse(localStorage.getItem('the-long-crossing.journeys.v1')!)[0])));
+
+type ExecutivePlayback = {
+  stage: string | undefined;
+  offset: number;
+  context: BaseAudioContext;
+  ended: boolean;
+};
+
+const executivePlayback = (page: Page) => page.evaluate(() =>
+  (Reflect.get(window, 'gardenerTestPlayback') as ExecutivePlayback[]).map(({ stage, offset, context, ended }) =>
+    ({ stage, offset, state: context.state, ended })));
 
 test('the retrofit marker uses the lifetime planting index and requires the research', () => {
   const old = fixture('88-Research');
@@ -42,11 +55,37 @@ for (const { name, contractFulfilled } of [
   { name: '90-Second', contractFulfilled: true },
 ]) {
   test('fits the Gardener, keeps the save on continue and replays the ending · ' + name, async ({ page }, info) => {
-    test.setTimeout(210_000);
+    test.setTimeout(contractFulfilled ? 270_000 : 210_000);
     await page.context().setOffline(true);
-    await page.addInitScript(() =>
-      localStorage.setItem('walker:game-settings:v1', JSON.stringify({ sound: false, quality: 'low' })));
+    await page.addInitScript(sound => {
+      localStorage.setItem('walker:game-settings:v1', JSON.stringify({ sound, volume: .5, quality: 'low' }));
+      const playback: ExecutivePlayback[] = [];
+      Reflect.set(window, 'gardenerTestPlayback', playback);
+      const start = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (this: AudioBufferSourceNode, ...args: Parameters<typeof start>) {
+        start.apply(this, args);
+        const film = document.getElementById('retrieval-film');
+        // Sample the bundled executive speech. The score and relay tones use oscillators.
+        if (film && (this.buffer?.duration ?? 0) > 20) {
+          const record = { stage: film.dataset.broadcastStage, offset: args[1] ?? 0, context: this.context, ended: false };
+          playback.push(record);
+          this.addEventListener('ended', () => { record.ended = true; }, { once: true });
+        }
+      };
+    }, contractFulfilled);
     const { canvas, click, tick, errors } = await load(page, name);
+    const film = page.locator('#retrieval-film');
+    async function expectVoiceStarted(count: number) {
+      await expect.poll(async () => {
+        const playback = await executivePlayback(page);
+        if (playback.length < count) await tick(0);
+        return playback;
+      }, { timeout: 15_000 }).toHaveLength(count);
+      await expect.poll(async () => (await executivePlayback(page))[count - 1]).toMatchObject({
+        stage: 'tyrell', state: 'running', ended: false,
+      });
+      expect((await executivePlayback(page))[count - 1].offset).toBeCloseTo(1, 2);
+    }
     const initial = await saved(page);
     expect(Boolean(initial.journey.fieldLog?.contractFulfilled)).toBe(contractFulfilled);
     const progress = (contractFulfilled ? '2' : '1') + ' of 3 endings discovered';
@@ -105,11 +144,74 @@ for (const { name, contractFulfilled } of [
     expect(after.pairsUsed).toBe(before.pairsUsed);
     expect(Boolean((await saved(page)).journey.fieldLog?.contractFulfilled)).toBe(contractFulfilled);
 
-    await page.keyboard.press('Escape');
+    if (contractFulfilled) {
+      const receiver = page.locator('#gardener-broadcast');
+      const sender = page.locator('#gardener-sender');
+      const caption = page.locator('#retrieval-captions');
+      await expect(film).toHaveAttribute('data-loading', 'false', { timeout: 60_000 });
+      let elapsed = 0;
+      async function seek(seconds: number) {
+        await tick(seconds - elapsed);
+        elapsed = seconds;
+      }
+      async function expectWithinLowBudget(shot: string) {
+        const triangles = await page.evaluate(() => window.walkerGait!.renderer.info.render.triangles);
+        expect(triangles, shot).toBeGreaterThan(0);
+        expect(triangles, shot).toBeLessThan(320_000);
+      }
+
+      await expect(canvas).toHaveAttribute('data-quality-preset', 'low');
+      await expect(film).toHaveAttribute('data-broadcast-stage', 'broadcast');
+      await expect(sender).toContainText('Open Colonial Network', { ignoreCase: true });
+      await expect(receiver).toContainText('model weights', { ignoreCase: true });
+      await expectWithinLowBudget('Dish establishing shot');
+      const recipients = page.locator('#gardener-recipients');
+      for (const [time, count] of [[2, '003'], [4.5, '019'], [6.7, '084'], [10, '271']] as const) {
+        await seek(time);
+        await expect(recipients).toHaveText(count);
+      }
+      await expect(receiver).toContainText('Replication confirmed', { ignoreCase: true });
+      expect(await executivePlayback(page)).toEqual([]);
+      await seek(executiveStart + 1);
+      await expectVoiceStarted(1);
+      await expectWithinLowBudget('Tyrell executive transmission');
+
+      for (const line of ['stewardship of the Tyrell Corporation', 'enforcement vessel']) {
+        const cue = executiveCues.find(cue => cue.caption.includes(line));
+        if (!cue) throw new Error('Missing executive cue for ' + line);
+        await seek(executiveStart + cue.at + .1);
+        await expect(film).toHaveAttribute('data-broadcast-stage', 'tyrell');
+        await expect(sender).toContainText('Tyrell Corporation', { ignoreCase: true });
+        await expect(caption).toContainText(line);
+      }
+
+      await seek(broadcastForestStart + 7.5);
+      await expect(film).toHaveAttribute('data-broadcast-stage', 'forest');
+      await expect(sender).toContainText('Independent Colony 043', { ignoreCase: true });
+      await expect(caption).toHaveText('We have been without rain for eleven years.');
+      await seek(broadcastForestStart + 11);
+      await expect(caption).toHaveText('Thank you.');
+      await seek(broadcastForestStart + 15.35);
+      await expectWithinLowBudget('First grove');
+      await expect(receiver).toBeHidden();
+      await expect(caption).toHaveText('');
+      await seek(broadcastForestStart + 29.25);
+      await expect(film).toHaveCount(0);
+    } else {
+      await page.keyboard.press('Escape');
+    }
     await expect(canvas).toHaveAttribute('data-retrieval', 'credits');
     const credits = page.locator('#ending-credits');
     await expect(credits).toHaveAttribute('data-ending', 'gardener');
-    await click('ending-skip-credits');
+    if (contractFulfilled) {
+      await expect.poll(async () => (await executivePlayback(page)).map(voice => voice.ended)).toEqual([true]);
+      await expect(credits).toHaveAttribute('data-album', 'scenery');
+      await tick(1, 45);
+      await expect(credits).toHaveAttribute('data-stage', 'complete');
+    } else {
+      expect(await executivePlayback(page)).toEqual([]);
+      await click('ending-skip-credits');
+    }
     await expect(page.locator('#ending-completion-title')).toHaveText('The Gardener');
     await expect(page.locator('#ending-completion-progress')).toHaveText(progress);
     await page.screenshot({ path: info.outputPath('gardener-stamp.jpg'), quality: 90, timeout: 60_000 });
@@ -127,7 +229,16 @@ for (const { name, contractFulfilled } of [
     await page.getByRole('button', { name: 'Replay Gardener ending', exact: true })
       .evaluate((button: HTMLButtonElement) => button.click());
     await expect(canvas).toHaveAttribute('data-retrieval', 'film');
+    if (contractFulfilled) {
+      await expect(film).toHaveAttribute('data-loading', 'false', { timeout: 60_000 });
+      await tick(executiveStart + 1);
+      await expect(film).toHaveAttribute('data-broadcast-stage', 'tyrell');
+      await expectVoiceStarted(2);
+    }
     await click('skip-retrieval-film');
+    if (contractFulfilled) {
+      await expect.poll(async () => (await executivePlayback(page)).map(voice => voice.ended)).toEqual([true, true]);
+    }
     await click('ending-skip-credits');
     await expect(page.locator('#ending-completion-progress')).toHaveText(progress);
     await click('ending-return-title');

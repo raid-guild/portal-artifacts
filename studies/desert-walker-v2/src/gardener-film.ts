@@ -86,6 +86,11 @@ export function createGardenerFilm(renderer: WebGLRenderer, low: boolean) {
   const eye = new Vector3();
   const look = new Vector3();
   const vessel = new Vector3();
+  const dish = new Vector3(-2.18, 5.48, .36);
+  const dishWide = new Vector3(-8.5, 7.6, 8.8);
+  const dishClose = new Vector3(-4.10, 6.38, 2.09);
+  const dishTight = new Vector3(-3.78, 6.10, 1.62);
+  const receiverWide = new Vector3(-7.5, 6.55, -7.7);
   let world: Awaited<ReturnType<typeof createWorld>> | undefined;
   let forest: ReturnType<typeof createForest> | undefined;
   let life: ReturnType<typeof createLife> | undefined;
@@ -107,6 +112,10 @@ export function createGardenerFilm(renderer: WebGLRenderer, low: boolean) {
     });
     life = createLife(scene, low);
     bird = makeLandingBird(scene);
+    // The dish sequence comes before the first planting.
+    forest.update(0, 0, 0, low ? 1.05 : 1.5);
+    life.updateCampaign([], 0, eye, lightDirection, 1, 1, floorLevel);
+    bird.update(0);
     fill = new DirectionalLight('#c8d998', .08);
     fill.position.set(1, 4, -5);
     scene.add(fill);
@@ -114,6 +123,40 @@ export function createGardenerFilm(renderer: WebGLRenderer, low: boolean) {
     disposeScene(scene);
     throw error;
   });
+
+  function dishFrame(seconds: number, aspect: number, reduced: boolean, openDuration: number, forestStart: number) {
+    if (disposed || !world) return;
+    const portrait = MathUtils.clamp((.94 - aspect) / .52, 0, 1);
+    const executiveTime = seconds - openDuration;
+    const executiveEnd = forestStart - openDuration;
+    world.update(0, false);
+    world.walker.visible = true;
+    world.walker.updateMatrixWorld();
+    look.copy(dish);
+    if (seconds < 3.2) {
+      eye.lerpVectors(dishWide, dishClose, reduced ? 0 : smooth(seconds, 0, 3.2));
+      look.y -= reduced ? 1.45 : 1.45 * (1 - smooth(seconds, 0, 3.2));
+    } else if (executiveTime < executiveEnd * .59) {
+      const drift = reduced ? .25 : smooth(seconds, 3.2, openDuration + executiveEnd * .59);
+      eye.lerpVectors(dishClose, dishTight, drift);
+    } else {
+      // Give the enforcement order room with a wider view on the opposite side.
+      const drift = reduced ? 0 : smooth(executiveTime, executiveEnd * .59, executiveEnd);
+      eye.copy(receiverWide);
+      eye.x += drift * .65;
+      eye.z -= drift * 1.38;
+      look.y -= .95 + drift * .33;
+    }
+    // On tall screens the receiver sits over the sky above the Walker.
+    look.y += portrait * .46;
+    if (fill) fill.intensity = executiveTime < 0 ? .45 : .16;
+    camera.aspect = Math.max(.32, aspect);
+    camera.fov = 39 + portrait * 31;
+    camera.position.copy(eye.applyMatrix4(world.walker.matrixWorld));
+    camera.lookAt(look.applyMatrix4(world.walker.matrixWorld));
+    camera.updateProjectionMatrix();
+    renderer.render(scene, camera);
+  }
 
   function frame(seconds: number, aspect: number, reduced: boolean) {
     if (disposed || !world || !forest || !life || !bird) return;
@@ -123,6 +166,9 @@ export function createGardenerFilm(renderer: WebGLRenderer, low: boolean) {
       ? actual < plantStart ? 2.5 : actual < birdStart ? 8.95
         : actual < ridgeStart ? 16.35 : actual < holdStart ? 20.0 : 26.7
       : actual;
+    // Reduced motion holds a static grove shot. Keep the bird out of that
+    // shot until Colony 043's reply has cleared.
+    bird.update(reduced && actual >= birdStart && actual < 14.9 ? birdStart : time);
 
     let grow = 0;
     let head = 0;
@@ -147,7 +193,6 @@ export function createGardenerFilm(renderer: WebGLRenderer, low: boolean) {
       const drift = smooth(time, birdStart, ridgeStart);
       head = world.update(46 + 15 * drift, false);
       grow = 62 + 105 * drift;
-      bird.update(time);
       look.copy(bird.perch);
       look.y += .32;
       const followBird = smooth(time, 11.95, 12.5) * (1 - smooth(time, 14.1, 15.4));
@@ -171,7 +216,6 @@ export function createGardenerFilm(renderer: WebGLRenderer, low: boolean) {
       camera.fov = 44 + portrait * 11;
     }
 
-    bird.update(time);
     const plantingLine = Math.max(-53, head);
     if (fill) fill.intensity = time < plantStart ? .11 + .7 * smooth(time, 2.4, 3.25) : .12;
     world.walker.visible = time < holdStart;
@@ -194,6 +238,7 @@ export function createGardenerFilm(renderer: WebGLRenderer, low: boolean) {
 
   return {
     ready,
+    dishFrame,
     frame,
     dispose() {
       if (disposed) return;

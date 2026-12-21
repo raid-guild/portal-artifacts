@@ -6,9 +6,13 @@ Open **Walker-Game.html** in a desktop browser with WebGL enabled. Choose **New 
 
 ## 9.0 · The Gardener
 
-**Start here for the second ending.** Import [Gardener · Second stamp](../game-tests/fixtures/Walker-90-Second.json). This surveyor has already filed the report at Sirocco. Stand up, walk toward the bunk and focus on the culture bench. Press the brass Gardener switch at the upper right of the bench and complete the Resonance circuit. Watch for the first bird, then let your journey photos roll. The completion screen should show two of three endings.
+**Start here for the second ending.** Import [Gardener · Second stamp](../game-tests/fixtures/Walker-90-Second.json). This surveyor has already filed the report at Sirocco. Stand up, walk toward the bunk and focus on the culture bench. Press the brass Gardener switch at the upper right of the bench and complete the Resonance circuit.
+
+**Watch the full transmission.** Track the public release on the Open Colonial Network, listen to Tyrell’s reply, then look for the independent colony’s message before the first bird lands. Try the scene with sound on and check that you can also follow it from the captions. Let your journey photos roll. The completion screen should show two of three endings.
 
 **Continue exploring** returns you to the bench. The new hardware stays on the Walker. Check the exterior with the drone, then enable Propagation and leave Sirocco. The film previews a forest. It spends no vat material and adds no distance or plantings to your journey.
+
+**Replay the cinematic** from the fitted Gardener switch. Skip during the transmission and check that the radio goes quiet, the credits open, and your ending count stays the same.
 
 **Try the other order.** Import [Gardener · Fit at the bench](../game-tests/fixtures/Walker-90-Fit.json) in a fresh browser profile. The Greenhouse paper, first shoot, water comparison and a paid planting are complete. Fit the Gardener before sending the report. After the credits, use Orders at the rear monitor to transmit from Sirocco and earn the other stamp.
 
@@ -25,7 +29,7 @@ Import [Sirocco · Report ready](../game-tests/fixtures/Walker-89-Report.json) t
 3. Check your photo and caption during the credits. Skip the film or the credits independently. On the completion card choose **Continue exploring**.
 4. Check Orders for the completed contract. Return to the seat, release the stabilizers if engaged and press **W** to head inland. Save and reload to check the stamp and album. You can replay retrieval back at Sirocco and try **Return to title**.
 
-The other two endings are still in development. Photos stay in the local journey album and travel separately from exported JSON saves.
+The Gardener ending is also available in this build. Photos stay in the local journey album and travel separately from exported JSON saves.
 
 ## 8.7–8.8 · Return from Sirocco
 

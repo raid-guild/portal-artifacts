@@ -102,6 +102,8 @@ function enforceOutputBudgets(game: boolean): Plugin {
           const bytes = typeof output.source === 'string' ? Buffer.byteLength(output.source) : output.source.byteLength;
           if (/^assets\/lab-call-[^/]+\.mp3$/.test(output.fileName)) {
             if (!game || bytes > 320_000) this.error(`Lab recording has ${bytes} bytes. Game allowance is 320,000 bytes.`);
+          } else if (/^assets\/gardener-call-[^/]+\.mp3$/.test(output.fileName)) {
+            if (!game || bytes > 400_000) this.error(`Gardener transmission has ${bytes} bytes. Game allowance is 400,000 bytes.`);
           } else if (/^assets\/lab-(?:team|signal)-[^/]+\.webp$/.test(output.fileName)) {
             if (!game || bytes > 480_000) this.error(`Lab image exceeds the game-only 480 KB allowance.`);
           } else if (/^assets\/(?:landing|roamer|perimeter|retrieval)-call-[^/]+\.mp3$/.test(output.fileName)) {

@@ -1,3 +1,6 @@
+import dispatch from './gardener-call.mp3?url';
+import { broadcastForestStart, colonyReplyStart, executiveStart } from './gardener-broadcast';
+
 // The Gardener score follows the edit with soft sustained strings and struck
 // notes. The synth is original and needs no media fetch.
 const cues = [
@@ -31,6 +34,16 @@ export function startGardenerScore(volume: number) {
   let rolling = false;
   let next = 0;
   let interval: number | undefined;
+  let phase: 'open' | 'override' | 'forest' | undefined;
+  let prompt = 0;
+  let call: AudioBuffer | undefined;
+  let voice: AudioBufferSourceNode | undefined;
+  const loadVoice = new AbortController();
+  void fetch(dispatch, { signal: loadVoice.signal })
+    .then(response => response.arrayBuffer())
+    .then(bytes => ctx.decodeAudioData(bytes))
+    .then(buffer => { if (!stopped && !rolling) call = buffer; })
+    .catch(() => { /* Captions remain available if audio cannot load. */ });
   const events = new AbortController();
   function syncVisibility() {
     if (stopped) return;
@@ -70,16 +83,54 @@ export function startGardenerScore(volume: number) {
       note(key + 12, start + .015, level * .014, 1.25, .017, 'sine', -1.8);
     });
   }
+  function stopVoice() {
+    loadVoice.abort();
+    voice?.stop();
+    voice = undefined;
+    call = undefined;
+  }
+
+  const confirmation = 9.2;
+  const prompts = [1.8, 4.2, 6.4, 8, confirmation, broadcastForestStart + colonyReplyStart];
   return {
     scene(seconds: number) {
       if (rolling || stopped) return;
+      const stage = seconds < executiveStart ? 'open' : seconds < broadcastForestStart ? 'override' : 'forest';
+      const now = ctx.currentTime;
+      if (stage !== phase) {
+        phase = stage;
+        music.gain.setTargetAtTime(stage === 'override' ? .001 : 1, now, .12);
+        if (stage === 'open') phrase(cues[0], now + .028, .22);
+        if (stage === 'forest') stopVoice();
+      }
+      if (stage === 'override' && call && !voice) {
+        const offset = seconds - executiveStart;
+        if (offset < call.duration) {
+          const source = ctx.createBufferSource();
+          source.buffer = call;
+          source.connect(master);
+          source.onended = () => source.disconnect();
+          source.start(0, offset);
+          voice = source;
+        }
+      }
+      let signal: number | undefined;
+      while (prompt < prompts.length && seconds >= prompts[prompt]) signal = prompts[prompt++];
+      if (signal !== undefined && seconds - signal < .65) {
+        const reply = signal > confirmation;
+        note(reply ? 76 : 81, now + .015, reply ? .105 : .052, .27, .016, 'triangle');
+        if (signal >= confirmation) note(reply ? 81 : 88, now + .17, .07, .45, .024);
+      }
+      if (stage !== 'forest') return;
       let cue: Cue | undefined;
-      while (next < cues.length && seconds >= cues[next].at) cue = cues[next++];
+      while (next < cues.length && seconds - broadcastForestStart >= cues[next].at) cue = cues[next++];
       if (cue) phrase(cue, ctx.currentTime + .028, 1);
     },
     credits() {
       if (rolling || stopped) return;
       rolling = true;
+      stopVoice();
+      music.gain.setTargetAtTime(1, ctx.currentTime, .12);
       let bar = 0;
       const creditsChord = () => {
         if (document.hidden) return;
@@ -92,6 +143,7 @@ export function startGardenerScore(volume: number) {
     stop() {
       if (stopped) return;
       stopped = true;
+      stopVoice();
       events.abort();
       if (interval !== undefined) window.clearInterval(interval);
       master.gain.setTargetAtTime(0, ctx.currentTime, .045);
