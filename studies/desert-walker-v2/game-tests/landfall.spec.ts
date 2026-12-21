@@ -59,9 +59,10 @@ for (const [name,site,sample] of [['Six','pump','mineral'],['Uncharted','archive
       await walk('d',22);
       await walk('s',4);
     } else {
-      await walk('d',37);
+      // Pass outside the return pipe before turning toward the pump bench.
+      await walk('d',site==='pump'?32:37);
       await walk('w',site==='pump'?28:19);
-      await walk('d',site==='pump'?10:12);
+      await walk('d',site==='pump'?15:12);
     }
     if(site!=='oasis'){
       await page.mouse.move(170,440); await page.mouse.down();

@@ -1,3 +1,4 @@
+import { supportPass } from './support-pass';
 import { loadCreditPhotos, type CreditPhoto } from './photos';
 import type { Voyage } from './voyage';
 import { endingStyles, renderReport } from './expedition-report';
@@ -55,7 +56,7 @@ export function playEndingCredits(
   const copyTitle = element('h2', 'The Long Crossing', 'ending-credits-title');
   const number = element('p', '', 'ending-credit-position');
   const credit = element('div', '', 'ending-credit-name');
-  copy.append(copyTitle, credit, number, button('Skip credits', 'ending-skip-credits', showCompletion));
+  copy.append(copyTitle, credit, number, button('Skip credits', 'ending-skip-credits', showCompletion), supportPass());
   roll.append(figure, copy);
 
   const completion = element('section', '', 'ending-completion');

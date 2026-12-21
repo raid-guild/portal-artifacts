@@ -4,6 +4,18 @@ You’ve been hired to update the survey chart for a failed settlement. Verify s
 
 Open **Walker-Game.html** in a desktop browser with WebGL enabled. Choose **New Journey** for the full crossing. For a shorter session, choose **Saved Journeys → Import save** and load one of the JSON files below. Each is a separate journey. Export any saves you want to keep before moving the game to another browser or location. A plain save leaves photos in this browser. Use **Journey Archive → Export journey with photos** to take the album with you.
 
+## 9.3.4 · Before the silence
+
+Import each save separately. For the last two, press **W** and let the automatic survey play. Park and stabilize before opening the side hatch.
+
+| Save | What to try |
+| --- | --- |
+| `Walker-17-Approach.json` | Already parked. Descend and look through the canopy. Find the crew photograph, take the goggles and read the log. |
+| `Walker-7-Six.json` | Approach the twin stacks. Walk into the open bay and check the drive belt. Listen by the gauge. Find the harvester, paper and mineral. |
+| `Walker-7-Uncharted.json` | Follow the reflector. Walk past the field bench into the office. Compare the two charts, then return for the field paper and foil. |
+
+Try returning to the stairs from each location. Save and reload after a pickup. Is it clear what can be collected and what tells the story?
+
 ## 9.3.2–9.3.3 · First crossing
 
 **Try a New Journey before opening the route guide below.** Start on the rear monitor and read the contract. Take the seat, find Walk / Park, then choose whether to stay on course or track the contact. Check Orders or the clipboard whenever you lose your bearings. Where did you first have to guess?

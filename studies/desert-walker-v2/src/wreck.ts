@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WRECK } from './discovery';
 import { heightAt } from './terrain';
 import { surveyGogglesMesh } from './survey-gear';
+import { colonyPrint } from './colony-print';
 
 type Point = [number, number, number];
 
@@ -142,6 +143,15 @@ function pilot(shell: THREE.Group) {
   details.box([-2.94, 3.21, -.58], [.46, .12, .48], '#443027', [0, .05, -.14]);
   details.box([-2.73, 3.63, -.57], [.12, .79, .44], '#55433a', [-.08, .10, -.25]);
   details.box([-2.79, 3.59, -.58], [.05, .68, .05], '#856855', [0, 0, -.28]);
+  details.oval([-2.804,3.915,-.694],[.079,.136,.176],'#714c3a',[.10,.08,-.24]);
+  details.oval([-2.786,3.631,-.788],[.085,.265,.075],'#755342',[.12,.09,-.21]);
+  details.tube([[-2.821,4.016,-.812],[-2.844,3.935,-.847],[-2.836,3.801,-.839],
+    [-2.849,3.608,-.841],[-2.871,3.457,-.816]], .007, '#ad8563');
+  for (let i=0;i<10;i++) {
+    const y=3.619+i*.038;
+    const x=-2.855+.049*(i/9);
+    details.rod([x,y,-.854],[x+.009,y+.008,-.851],.0016,'#cca37c');
+  }
   details.box([-3.31, 3.31, -.58], [.10, .47, .60], '#302c28', [0, 0, -.24]);
 
   const pelvis: Point = [-2.94, 3.40, -.62];
@@ -188,24 +198,77 @@ function pilot(shell: THREE.Group) {
     details.box([-3.43, 3.063, z], [.19, .027, .118], '#706052');
     details.box([-3.41, 3.143, z], [.046, .015, .112], '#9b8766', [0, 0, -.22]);
   }
-  // Remnants of a canvas work coat cling to the shoulder and sit in the seat crease.
-  details.rag([-2.79, 3.89, -.75], [-2.95, 3.9, -.84], [-3.06, 3.67, -.89],
-    [-2.92, 3.63, -.83], '#73664c', [-3.009, 3.805, -.908]);
-  details.rag([-2.97, 3.87, -.84], [-3.042, 3.84, -.77], [-3.04, 3.64, -.80],
-    [-3.085, 3.68, -.90], '#776950', [-3.083, 3.757, -.867]);
-  details.rag([-2.899, 3.67, -.81], [-2.94, 3.57, -.86], [-3.136, 3.44, -.81],
-    [-2.91, 3.39, -.82], '#5d4d3b', [-2.992, 3.505, -.876]);
-  details.rag([-3.13, 3.45, -.819], [-3.20, 3.38, -.817], [-3.10, 3.35, -.72],
-    [-2.91, 3.4, -.80], '#756044', [-3.049, 3.391, -.831]);
-  details.rag([-2.80, 3.94, -.847], [-2.81, 3.94, -.789], [-3.09, 3.73, -.676],
-    [-3.09, 3.70, -.751], '#695940', [-2.986, 3.832, -.811]);
-  details.rag([-3.09, 3.70, -.751], [-3.09, 3.73, -.676], [-2.91, 3.38, -.454],
-    [-2.91, 3.36, -.514], '#66533b', [-3.086, 3.556, -.592]);
-  details.tube([[-2.81, 3.937, -.845], [-2.99, 3.83, -.82], [-3.095, 3.703, -.747],
-    [-3.087, 3.552, -.614], [-2.91, 3.366, -.515]], .004, '#af9165');
-  details.box([-3.097, 3.695, -.70], [.028, .058, .055], '#c29865', [-.61, 0, .1]);
-  details.box([-3.116, 3.695, -.70], [.011, .035, .031], '#53453c', [-.61, 0, .1]);
+  const canvas = '#ad743f', lining = '#dbc18d', seams = '#79502e', strap = '#695141';
+  // The flight suit hangs from the shoulders and bunches in the seat. The torn
+  // front panels stop at the breastbone, leaving ribs visible in the opening.
+  for (const direction of [-1, 1]) {
+    const shoulder = direction < 0 ? shoulderNear : shoulderFar;
+    const elbow = elbows[direction < 0 ? 0 : 1];
+    const z = shoulder[2];
+    details.oval([shoulder[0] - .014, shoulder[1] - .023, z], [.103, .099, .095], canvas, [.1, .22, -.28]);
+    details.rod([shoulder[0], shoulder[1] - .018, z], [elbow[0] + .013, elbow[1] + .053, elbow[2] + .018],
+      .075, canvas, .054);
+    details.rag([-2.92, 3.91, z], [-3.028, 3.807, -.66 + direction * .064],
+      [-3.074, 3.548, -.66 + direction * .043], [-2.875, 3.51, z + direction * .015],
+      canvas, [-3.07, 3.68, z + direction * .017]);
+    details.rag([-2.993, 3.818, z + direction * .043], [-3.022, 3.712, z + direction * .082],
+      [-3.075, 3.62, z + direction * .061], [-2.93, 3.646, z + direction * .060],
+      '#bc8549', [-3.018, 3.717, z + direction * .095]);
+    details.tube([[-3.024, 3.817, -.66 + direction * .064], [-3.077, 3.748, -.66 + direction * .048],
+      [-3.047, 3.689, -.66 + direction * .072], [-3.074, 3.548, -.66 + direction * .043]], .005, lining);
+
+    const hipZ = -.62 + direction * .105;
+    details.oval([-3.025, 3.408, hipZ], [.166, .079, .088], canvas, [.1, 0, .16]);
+    details.oval([-3.17, 3.371, hipZ], [.096, .071, .065], '#9e683c', [0, 0, .25]);
+    details.rod([-3.13, 3.38, hipZ], [-3.29, 3.17, hipZ], .062, canvas, .047);
+    for (let i = 0; i < 5; i++) {
+      const x = -3.08 - .019 * i;
+      const y = 3.468 - .010 * i;
+      details.tube([[x - .047, y - .033, hipZ - .061], [x - .014, y, hipZ],
+        [x - .035, y - .018, hipZ + .053]], .004, i % 2 ? seams : lining);
+    }
+
+    // Frayed canvas around the elbow exposes the lower arm. Small tears follow
+    // the edge of the sleeve, where lighting will catch the lining.
+    const roll = generator(direction + 812);
+    for (let i = 0; i < 11; i++) {
+      const angle = i * Math.PI * 2 / 11;
+      const x = elbow[0] + Math.cos(angle) * .052;
+      const edge = elbow[2] + Math.sin(angle) * .054;
+      const y = elbow[1] + .077;
+      details.rod([x, y, edge], [x - .007 - roll() * .012, y - .037 * roll(), edge + direction * .009],
+        .003 + roll() * .002, i % 3 ? lining : seams, .0007);
+    }
+  }
+
+  // Stitched safety straps are shaped over the canvas, with stamped buckles and
+  // the two straps retained at the lap.
+  const beltPath: Point[] = [[-2.884,3.956,-.870],[-3.006,3.858,-.854],[-3.082,3.728,-.784],
+    [-3.096,3.606,-.711],[-3.05,3.463,-.645]];
+  const crossed: Point[] = [[-2.915,3.932,-.447],[-3.015,3.831,-.454],[-3.097,3.712,-.510],
+    [-3.106,3.579,-.580],[-3.05,3.453,-.645]];
+  for (const path of [beltPath, crossed]) {
+    for (let i = 1; i < path.length; i++) {
+      const [x, y, z] = path[i - 1], [a, b, c] = path[i];
+      details.rag([x,y,z-.027],[x,y,z+.027],[a,b,c+.027],[a,b,c-.027],strap,[(x+a)/2-.004,(y+b)/2,(z+c)/2]);
+      for (const edge of [-.024, .024]) {
+        details.rod([x-.004,y,z+edge],[a-.004,b,c+edge],.0024,'#ae8a64');
+      }
+    }
+  }
+  details.box([-3.107,3.737,-.784], [.022,.065,.071], '#a38b63', [.26,0,.34]);
+  details.box([-3.120,3.737,-.784], [.008,.043,.050], strap, [.26,0,.34]);
+  details.box([-3.084,3.467,-.645], [.036,.052,.086], '#b3a085', [-.1,.2,.53]);
+  details.box([-3.106,3.470,-.635], [.012,.024,.041], '#5b4533', [-.1,.2,.53]);
+  // Mount the badge on a stitched pad clear of the folds in the sleeve.
+  details.box([-2.98, 3.826, -.934], [.12, .12, .024], '#805437', [.2, Math.PI + .18, -.16]);
   details.finish('Slumped pilot, harness and worn leather');
+
+  const patch = colonyPrint('emblem', .112, .112);
+  patch.name = 'Colony emblem on flight suit';
+  patch.position.set(-2.983, 3.829, -.949);
+  patch.rotation.set(.2, Math.PI + .18, -.16);
+  shell.add(patch);
 
   const head = new THREE.Group();
   head.position.set(-3.023, 3.999, -.760);
@@ -237,7 +300,11 @@ function pilot(shell: THREE.Group) {
     if (i === 5) continue;
     skull.box([-.110 + Math.abs(z) * .18, -.065 + .002 * Math.sin(i * 6), z],
       [.009, .011, .009], agedBone, [i * .09 - .19, i * .04, -.32]);
+    skull.box([-.109 + Math.abs(z) * .18, -.085, z], [.008, .007, .009], bone, [i * .09, 0, -.32]);
   }
+  skull.tube([[-.023,.117,-.044],[-.017,.132,-.016],[.006,.133,.004],[.011,.126,.039],
+    [.030,.111,.055]], .0018, '#96754e');
+  skull.tube([[.004,.133,.004],[.024,.131,.016],[.046,.125,.019],[.058,.111,.040]], .0012, '#b69163');
   skull.finish('Dust-bleached skull');
 
   const goggles = new THREE.Group();
@@ -293,7 +360,8 @@ function fieldPage(shell: THREE.Group) {
   const board = new THREE.Mesh(new THREE.BoxGeometry(.36, .27, .014), leather);
   board.position.z = -.006;
   book.add(board);
-  const pageTexture = paintedCanvas(384, 288, ink => {
+  const pageTexture = paintedCanvas(256, 192, ink => {
+    ink.scale(2 / 3, 2 / 3);
     const dice = generator(44);
     ink.fillStyle = '#bea16d';
     ink.fillRect(0, 0, 384, 288);
@@ -349,6 +417,93 @@ function fieldPage(shell: THREE.Group) {
   shell.add(target);
 }
 
+function cockpitRelics(shell: THREE.Group) {
+  const dash = new THREE.Group();
+  dash.name = 'Walker 17 gauge panel and crew photograph';
+  dash.position.set(-3.86, 3.65, -.424);
+  dash.rotation.set(-.19, -2.64, -.055, 'YXZ');
+  shell.add(dash);
+
+  const instruments = batch(dash, true);
+  const brown = '#665040', brass = '#9e7951', dial = '#cdb17f', oxblood = '#8a493d';
+  instruments.box([0, 0, 0], [.65, .41, .068], brown);
+  instruments.box([0, -.166, .043], [.62, .065, .044], '#594331');
+  instruments.box([0, .200, .039], [.635, .023, .035], '#9a7251');
+  instruments.box([-.158, .011, .037], [.228, .283, .013], '#554738');
+  const portrait = colonyPrint('portrait', .207, .241);
+  portrait.name = 'Snapshot of the Survey 17 crew with their first seedlings';
+  portrait.position.set(-.156, .014, .050);
+  portrait.rotation.z = .065;
+  dash.add(portrait);
+  instruments.box([-.154, .137, .061], [.036, .042, .026], brass, [0, 0, .09]);
+  instruments.rod([-.160,.170,.054],[-.145,.148,.055],.006,'#baa073');
+  instruments.box([-.105,-.108,.052],[.03,.013,.003],'#c6ab75',[0,0,.27]);
+
+  for (const [x,y,radius,needle] of [[.050,.071,.079,.65],[.218,.101,.053,2.0],[.218,-.024,.052,1.3]]) {
+    instruments.rod([x,y,.033],[x,y,.052],radius+.010,'#433a33',radius+.006);
+    instruments.rod([x,y,.052],[x,y,.062],radius+.003,brass,radius);
+    instruments.rod([x,y,.062],[x,y,.064],radius*.86,dial);
+    for (let tick = 0; tick <= 16; tick++) {
+      const angle = -Math.PI*.24 + tick*Math.PI*1.49/16;
+      const xx = Math.cos(angle), yy = Math.sin(angle);
+      const outer = radius*.77, inner = radius*(tick%4 ? .70 : .60);
+      instruments.shape(new THREE.PlaneGeometry(outer-inner,.0028).rotateZ(angle),
+        [x+xx*(outer+inner)/2,y+yy*(outer+inner)/2,.0655],'#5d4633');
+    }
+    instruments.rod([x,y,.071],[x+Math.cos(needle)*radius*.68,y+Math.sin(needle)*radius*.68,.070],.0029,oxblood,.0008);
+    instruments.rod([x,y,.068],[x,y,.074],.006,'#554232');
+  }
+  for (let i=0;i<4;i++) {
+    const x = -.018 + .083*i;
+    instruments.rod([x,-.142,.045],[x,-.142,.069],.018,'#494039');
+    instruments.rod([x,-.142,.069],[x+.008,-.127,.084],.006,brass,.008);
+  }
+  for (const x of [-.303,.302]) for (const y of [-.184,.179]) {
+    instruments.rod([x,y,.033],[x,y,.049],.010,brass);
+  }
+  instruments.finish('Dented instruments and photo clip');
+
+  const console = batch(shell, true);
+  console.box([-3.77, 3.374, -.658], [.47, .091, .368], '#665446', [0,.22,-.093]);
+  console.box([-3.668,3.410,-.797],[.162,.017,.123],'#433834',[0,.24,-.093]);
+  console.box([-3.616,3.427,-.808],[.078,.032,.050],'#6e6457',[0,.12,.12]);
+  const wires = ['#8d4430', '#49656c', '#b59551', '#4d413b'];
+  for (let i=0;i<wires.length;i++) {
+    const z = -.816 + .027*i;
+    console.tube([[-3.61,3.43,z],[-3.67,3.49,z+.015],[-3.79,3.438,z+.005],
+      [-3.89,3.45,z+.11]], .007, wires[i]);
+  }
+  // A dropped open-ended spanner and a washer lie on the sill below the log.
+  console.box([-3.62,3.344,-1.032],[.215,.019,.033],'#979287',[.058,.18,-.03]);
+  for (const direction of [-1,1]) {
+    console.box([-3.723,3.344,-1.014 + .018*direction],[.051,.020,.013],'#a39b8c',[0,.29+.28*direction,0]);
+  }
+  console.shape(new THREE.TorusGeometry(.023,.004,5,11).rotateX(Math.PI/2),
+    [-3.51,3.342,-1.051],'#9b8b74');
+  console.finish('Exposed console loom and dropped tools');
+
+  // Low drifts climb from the opened cockpit sill toward the damaged footwell.
+  const drift = new THREE.PlaneGeometry(1.19,.75,21,12).rotateX(-Math.PI/2);
+  const surface = drift.getAttribute('position');
+  for (let i = 0; i < surface.count; i++) {
+    const x = surface.getX(i), z = surface.getZ(i);
+    const dune = Math.exp(-24*(z+.23+.068*Math.sin(x*8))**2) * (.75+.25*Math.cos(x*5));
+    surface.setY(i, .16*dune + .015*Math.sin(z*36-x*15) + .023*Math.cos(x*7+z*9));
+  }
+  drift.computeVertexNormals();
+  const sand = batch(shell, true);
+  sand.shape(drift, [-3.33,3.187,-.686], '#bd925e');
+  const grain = generator(561);
+  for (let i = 0; i < 42; i++) {
+    const x = -.49+grain()*.98, z = -.22+grain()*.19;
+    const y = .16*Math.exp(-24*(z+.23+.068*Math.sin(x*8))**2)*(.75+.25*Math.cos(x*5))
+      + .015*Math.sin(z*36-x*15)+.023*Math.cos(x*7+z*9);
+    sand.box([x-3.33,y+3.190,z-.686],[.008+grain()*.018,.004,.003+grain()*.007],
+      ['#927143','#ebc58f','#8d7357'][i%3],[.12,grain()*6.28,.16]);
+  }
+  sand.finish('Wind-packed sand across the footwell');
+}
+
 function brokenFittings(shell: THREE.Group) {
   const scrap = batch(shell);
   const bronze = '#7f644b', rust = '#8b4a35', steel = '#6e6760';
@@ -368,12 +523,29 @@ function brokenFittings(shell: THREE.Group) {
     [-3.48, 4.06, -.30]], .010, '#a55a45');
   scrap.tube([[-2.81, 3.31, -1.08], [-2.66, 2.78, -1.38], [-2.31, 2.62, -1.80],
     [-2.37, 2.51, -2.20]], .037, darkMetal);
-  const hoop = new THREE.TorusGeometry(.13, .016, 7, 26).rotateY(Math.PI / 2);
-  scrap.shape(hoop, [-3.39, 3.62, -.45], '#413b32');
-  scrap.rod([-3.41, 3.62, -.45], [-3.39, 3.72, -.45], .011, steel);
-  scrap.rod([-3.41, 3.62, -.45], [-3.39, 3.56, -.56], .011, steel);
-  scrap.rod([-3.41, 3.62, -.45], [-3.39, 3.56, -.34], .011, steel);
-  scrap.oval([-3.41, 3.62, -.45], [.035, .038, .038], bronze);
+  const wheel: Point = [-3.435, 3.659, -.456];
+  const wheelAxis = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),
+    new THREE.Vector3(-.89,-.35,.28).normalize());
+  function atWheel(x: number, y: number, z = 0): Point {
+    return new THREE.Vector3(x,y,z).applyQuaternion(wheelAxis)
+      .add(new THREE.Vector3(...wheel)).toArray();
+  }
+  scrap.shape(new THREE.TorusGeometry(.149, .017, 8, 32).applyQuaternion(wheelAxis), wheel, '#44342b');
+  for (const angle of [Math.PI*.5, Math.PI*1.19, Math.PI*1.84]) {
+    scrap.rod(atWheel(0,0),atWheel(Math.cos(angle)*.149,Math.sin(angle)*.149),.010,steel);
+  }
+  for (const start of [0.29,2.30,4.45]) {
+    scrap.shape(new THREE.TorusGeometry(.149, .019, 6, 12, 1.18).rotateZ(start).applyQuaternion(wheelAxis),
+      wheel, '#937655');
+    for(let i=0;i<13;i++) {
+      const a = start + i * .092;
+      const ribbon = new THREE.TorusGeometry(.0195,.0018,3,6).rotateX(Math.PI/2).rotateZ(a);
+      scrap.shape(ribbon.applyQuaternion(wheelAxis), atWheel(Math.cos(a)*.149,Math.sin(a)*.149),
+        i%5 ? '#c7a471' : '#a2835f');
+    }
+  }
+  scrap.rod(atWheel(0,0,-.148),atWheel(0,0,.016),.026,darkMetal,.039);
+  scrap.rod(atWheel(0,0,.016),atWheel(0,0,.026),.033,bronze);
   // A snapped roof antenna and several ragged panels trace the silhouette.
   scrap.rod([.36, 4.84, -.48], [.07, 5.54, -.77], .032, steel, .018);
   scrap.rod([.07, 5.54, -.77], [.31, 5.75, -1.58], .018, steel, .009);
@@ -383,20 +555,42 @@ function brokenFittings(shell: THREE.Group) {
   scrap.finish('Fractured canopy ribs and exposed wiring');
 
   const edges = new Float32Array([
-    -3.85, 3.38, -.99, -3.62, 3.42, -1.115, -3.65, 3.71, -1.04,
-    -3.85, 3.38, -.99, -3.65, 3.71, -1.04, -3.78, 3.61, -1,
-    -2.63, 3.48, -1.16, -2.95, 3.39, -1.146, -2.73, 3.86, -.99,
-    -2.79, 4.11, -.92, -2.83, 4.42, -.82, -3.00, 4.33, -.782,
+    -3.91, 3.37, -.910, -3.73, 3.39, -.995, -3.84, 3.53, -.955,
+    -3.91, 3.37, -.910, -3.84, 3.53, -.955, -3.96, 3.64, -.868,
+    -2.65, 3.46, -1.153, -2.90, 3.39, -1.146, -2.72, 3.76, -1.042,
+    -2.79, 4.12, -.920, -2.83, 4.41, -.824, -3.00, 4.33, -.782,
+    -3.58, 4.38, -.694, -3.49, 4.51, -.555, -3.67, 4.46, -.539,
+    -3.86, 4.05, -.490, -3.77, 4.30, -.386, -3.92, 4.25, -.333,
   ]);
   const fragments = new THREE.BufferGeometry();
   fragments.setAttribute('position', new THREE.BufferAttribute(edges, 3));
   fragments.computeVertexNormals();
   const glass = new THREE.Mesh(fragments, new THREE.MeshStandardMaterial({
-    color: '#84928d', roughness: .51, metalness: .17, transparent: true, opacity: .58,
+    color: '#a5b0a5', roughness: .51, metalness: .20, transparent: true, opacity: .34,
     depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
   }));
   glass.name = 'Salt-clouded canopy fragments';
   shell.add(glass);
+  // Draw cracks as one line mesh. Keep the larger shards on the broken
+  // canopy perimeter so the cabin's contents read through the opening.
+  const streaks: number[] = [];
+  for (let i = 0; i < edges.length; i += 9) {
+    const a = new THREE.Vector3().fromArray(edges,i), b = new THREE.Vector3().fromArray(edges,i+3);
+    const c = new THREE.Vector3().fromArray(edges,i+6);
+    if (i !== 9) streaks.push(...b.toArray(), ...c.toArray());
+    streaks.push(...c.toArray(), ...a.toArray());
+    const kink = a.clone().lerp(b,.14).lerp(c,.36);
+    const split = c.clone().lerp(b,.45);
+    const end = a.clone().lerp(b,.55);
+    streaks.push(...split.toArray(), ...kink.toArray(), ...kink.toArray(), ...end.toArray());
+  }
+  const crackMesh = new THREE.BufferGeometry().setAttribute('position',
+    new THREE.Float32BufferAttribute(streaks, 3));
+  const cracks = new THREE.LineSegments(crackMesh, new THREE.LineBasicMaterial({
+    color: '#d2c8aa', transparent:true, opacity:.52, depthWrite:false,
+  }));
+  cracks.name = 'Chipped windshield edges and hairline cracks';
+  shell.add(cracks);
 }
 
 const darkMetal = '#4c4540';
@@ -404,7 +598,8 @@ const darkMetal = '#4c4540';
 function serialPlate(shell: THREE.Group) {
   const width = .73, height = .40;
   const grain = generator(71);
-  const texture = paintedCanvas(320, 182, ctx => {
+  const texture = paintedCanvas(240, 137, ctx => {
+    ctx.scale(.75, .75);
     ctx.fillStyle = '#663e2e';
     ctx.fillRect(0, 0, 320, 182);
     ctx.strokeStyle = '#ccae77';
@@ -422,7 +617,7 @@ function serialPlate(shell: THREE.Group) {
   });
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(width, height),
     new THREE.MeshStandardMaterial({ map: texture, roughness: .92 }));
-  plate.position.set(-1.54, 3.61, -1.325);
+  plate.position.set(-2.07, 3.80, -1.31);
   plate.rotation.set(-.04, Math.PI, .02);
   plate.name = 'Survey Walker 17 weathered serial';
   shell.add(plate);
@@ -584,6 +779,7 @@ export function createWreck(model: THREE.Object3D) {
   brokenFittings(shell);
   serialPlate(shell);
   pilot(shell);
+  cockpitRelics(shell);
   fieldPage(shell);
   collapsedGround(wreck);
   const plume = createWreckSmoke(wreck);

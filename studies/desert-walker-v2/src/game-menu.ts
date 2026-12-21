@@ -1,3 +1,4 @@
+import { supportPass } from './support-pass';
 import { listSaves, MAX_SAVE_BYTES, MAX_SAVE_NAME, MAX_SAVES, parseSave, removeSave, storageAvailable, writeSave,
   type Journey, type Slot } from './saves';
 import { graphicsPresets, isGraphicsPreset, type GraphicsSettings } from './quality';
@@ -190,6 +191,9 @@ export function bootGame(start: (
   const notes = document.querySelector<HTMLTemplateElement>('#playtest-notes')!.content;
   const log = button('Playtest Notes', () => show('notes'), 'game-notes');
   log.append(text('span', notes.querySelector('article')!.dataset.version!, 'log-badge'));
+  const creditsRow = document.createElement('div');
+  creditsRow.className = 'title-credits-row';
+  creditsRow.append(button('Credits', () => show('credits'), 'game-credits'), supportPass());
   titleActions.append(
     continueButton,
     newButton,
@@ -197,7 +201,7 @@ export function bootGame(start: (
     button('Journey Archive', () => show('archive'), 'journey-archive'),
     button('Settings', () => show('settings'), 'game-settings'),
     log,
-    button('Credits', () => show('credits'), 'game-credits'),
+    creditsRow,
   );
 
   const menuButton = button('Menu', openPause, 'game-menu');
@@ -955,10 +959,12 @@ export function bootGame(start: (
   }
 
   function drawCredits() {
+    const support = text('p', '');
+    support.append(supportPass('Buy the dev a beer'), ' · Pay what you want');
     dialogBody.append(text('p', 'Built by RaidGuild', 'guild-credit'),
       text('p', 'The Long Crossing is a Desert Walker game.'),
       text('p', 'The Walker, the Sirocco Oasis, and the survey voyage were developed for this project.'),
-      text('p', 'Diesel recording by DAVESTALKER, CC0. Radio announcements by RaidGuild.'));
+      text('p', 'Diesel recording by DAVESTALKER, CC0. Radio announcements by RaidGuild.'), support);
   }
 
   dialog.addEventListener('cancel', event => {

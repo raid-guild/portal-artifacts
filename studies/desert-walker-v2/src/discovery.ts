@@ -1,3 +1,5 @@
+import { pumpBounds } from './pump-layout';
+import { archiveBounds } from './archive-layout';
 import { fossilSite, fossilSolids } from './fossil-layout';
 import { labWalkable } from './lab-layout';
 import type { Condition } from './condition';
@@ -155,8 +157,8 @@ export function avoidWreck<T extends Point>(start: Point, next: T): T {
 }
 
 export const landmarkWalkingBounds = {
-  pump: [{ minX: -4.2, maxX: 4.2, minZ: -3.6, maxZ: 1.1 }],
-  archive: [{ minX: -3.7, maxX: 3.7, minZ: -3.9, maxZ: 1.5 }],
+  pump: pumpBounds,
+  archive: archiveBounds,
   greenhouse: [
     { minX: .55, maxX: 2.15, minZ: 3.18, maxZ: 3.82 },
     { minX: -2.55, maxX: -1.75, minZ: 2.55, maxZ: 3.05 },

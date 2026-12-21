@@ -38,6 +38,7 @@ import { addCultivationRig } from './gardener-rig';
 import { bootGame, type Session } from './game-menu';
 import type { Journey, Slot } from './saves';
 import { MAX_WAYPOINTS, WRECK, canWalkPastLandmarks, canWalkPastWreck, landmarkClearance, copyFieldLog, roamingVehicleClearance, wreckVehicleClearance, type FieldLog } from './discovery';
+import { prepareColonyPrints } from './colony-print';
 import { createWreck } from './wreck';
 import { onWormBed } from './worms';
 import { activateLayout, chapterFor, chapterSampleSites, landmarkIds, sites, nearestWell, type SiteId } from './chapter';
@@ -162,6 +163,7 @@ async function start(saved?: Journey, slotId = '',
   const [{ scene: model }, environment] = await Promise.all([
     new GLTFLoader().loadAsync(walkerUrl),
     addEnvironment(scene, dunes, fieldLog),
+    __GAME__ ? prepareColonyPrints() : undefined,
   ]);
   const bounds = new THREE.Box3().setFromObject(model);
   const origin = bounds.getCenter(new THREE.Vector3());

@@ -1,3 +1,4 @@
+import { markPumpKnock } from './pump-layout';
 import { MathUtils, Vector3, type Camera, type Object3D } from 'three';
 import { fixedSites } from './chapter';
 import { WRECK, type FieldLog } from './discovery';
@@ -180,6 +181,7 @@ export function createQuietAudio(context: AudioContext, output: AudioNode, noise
       }
       if (!protectedAudio && name && now >= nextSite) {
         nextSite = now + (name === 'grove' ? 4 : nearby?.spacing ?? 27) * (.66 + random() * .9);
+        if (name === 'pump') markPumpKnock(time);
         play(name, (name === 'grove' ? .41 : name === 'lab' ? .39 : .29) * space * amount * audible,
           pan, lerp(660, 4400, exposure));
       }

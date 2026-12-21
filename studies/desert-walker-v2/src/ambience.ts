@@ -91,10 +91,13 @@ function makeControls(model: THREE.Object3D, voyage: boolean) {
   control.add(hardware(plate, 'Bolted, oxidized switchplate'));
 
   const card = document.createElement('canvas');
-  card.width = 512;
-  card.height = voyage ? 512 : 256;
-  const height = card.height;
+  // Keep the original drawing coordinates for the four campaign switch legends.
+  const legendSize = __GAME__ && voyage ? 352 : 512;
+  const height = voyage ? 512 : 256;
+  card.width = legendSize;
+  card.height = voyage ? legendSize : height;
   const ctx = card.getContext('2d')!;
+  if (__GAME__ && voyage) ctx.scale(legendSize / 512, legendSize / 512);
   ctx.fillStyle = '#34352e';
   ctx.fillRect(0, 0, 512, height);
   ctx.strokeStyle = '#98876b';
