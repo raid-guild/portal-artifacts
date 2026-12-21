@@ -237,3 +237,37 @@
 #ending-credits[data-ending="gardener"] :is(#ending-completion-ordinal, #ending-completion-progress) {
   color: #d5dc9c;
 }
+#ending-credits[data-ending="graft"] #ending-completion {
+  background-image: linear-gradient(0deg, #1a1023f5, #40243ea6 62%, #35213eda),
+    url('./assets/salt-sea.webp');
+}
+#ending-credits[data-ending="graft"] #ending-completion-card {
+  background: linear-gradient(155deg, #3b263def, #24192df5 64%);
+  border-color: #c081a18c;
+}
+#ending-credits[data-ending="graft"] #ending-completion-seal {
+  background: #382236;
+  border-color: #f3afa69f;
+}
+#ending-credits[data-ending="graft"] #ending-completion-seal::before {
+  width: 68%;
+  height: 31%;
+  left: 16%;
+  top: 34%;
+  border-radius: 90% 25% 90% 25%;
+  border-color: #f0ab9b;
+  background: #b77685;
+  transform: rotate(13deg);
+}
+#ending-credits[data-ending="graft"] #ending-completion-seal::after {
+  width: 19%;
+  height: 23%;
+  left: 40%;
+  top: 38%;
+  border: 0;
+  border-radius: 50%;
+  background: #3d2038;
+}
+#ending-credits[data-ending="graft"] :is(#ending-completion-ordinal, #ending-completion-progress) {
+  color: #efbabc;
+}

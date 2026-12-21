@@ -89,7 +89,8 @@ function enforceOutputBudgets(game: boolean): Plugin {
   // Gardener retrofit, procedural forest, light shafts and wildlife add 32 KB to the campaign.
   // The cultivation rig, five cinematic shots, score and independent ending stamp add 35 KB.
   // The study retains its original 760 KB limit.
-  const limits = { ...outputBudgets, javascript: outputBudgets.javascript + (game ? 36_000 + 30_000 + 16_000 + 56_000 + 30_000 + 48_000 + 16_000 + 3_000 + 4_000 + 24_000 + 5_000 + 24_000 + 8_000 + 5_000 + 8_000 + 64_000 + 12_000 + 12_000 + 8_000 + 28_000 + 32_000 + 35_000 : 0) };
+  // The fused Walker, cinematic, live controls, heart and Witness share a game-only allowance.
+  const limits = { ...outputBudgets, javascript: outputBudgets.javascript + (game ? 36_000 + 30_000 + 16_000 + 56_000 + 30_000 + 48_000 + 16_000 + 3_000 + 4_000 + 24_000 + 5_000 + 24_000 + 8_000 + 5_000 + 8_000 + 64_000 + 12_000 + 12_000 + 8_000 + 28_000 + 32_000 + 35_000 + 84_000 : 0) };
   return {
     name: 'walker-build-budgets',
     apply: 'build',
@@ -106,7 +107,7 @@ function enforceOutputBudgets(game: boolean): Plugin {
             if (!game || bytes > 400_000) this.error(`Gardener transmission has ${bytes} bytes. Game allowance is 400,000 bytes.`);
           } else if (/^assets\/lab-(?:team|signal)-[^/]+\.webp$/.test(output.fileName)) {
             if (!game || bytes > 480_000) this.error(`Lab image exceeds the game-only 480 KB allowance.`);
-          } else if (/^assets\/(?:landing|roamer|perimeter|retrieval)-call-[^/]+\.mp3$/.test(output.fileName)) {
+          } else if (/^assets\/(?:landing|roamer|perimeter|retrieval|graft)-call-[^/]+\.mp3$/.test(output.fileName)) {
             if (!game || bytes > 96_000) this.error(`Dispatch recording has ${bytes} bytes. Game allowance is 96,000 bytes.`);
           } else if (output.fileName.endsWith('.mp3')) observed.radio += bytes;
           if (output.fileName.endsWith('.json')) observed.shaders += bytes;
@@ -148,7 +149,8 @@ function voyageEntry(game: boolean): Plugin {
       if (!game && id.endsWith('/src/landing-intro.ts')) return 'export function createLandingIntro() {}';
       if (!game && id.endsWith('/src/survey-relay.ts')) return 'export function createSurveyRelay() {}';
       if (!game && id.endsWith('/src/survey-boundary.ts')) return 'export function boundaryAt() { return { distance: 0, storm: 0, bearing: 0 }; } export function createSurveyBoundary() {} export const perimeterWarning = 0;';
-      if (!game && id.endsWith('/src/retrieval.ts')) return 'export function playRetrieval() {} export function playGardener() {}';
+      if (!game && id.endsWith('/src/retrieval.ts')) return 'export function playRetrieval() {} export function playGardener() {} export function playGraft() {}';
+      if (!game && id.endsWith('/src/graft-campaign.ts')) return 'export function createGraftCampaign() {}';
       if (!game && id.endsWith('/src/roamer-call.ts')) return 'export function createRoamerCall() {}';
       if (!game && id.endsWith('/src/look-controls.ts')) return 'export function installLookControls() {}';
       if (!game && id.endsWith('/src/fieldwork.ts')) return 'export function createFieldwork() {}';

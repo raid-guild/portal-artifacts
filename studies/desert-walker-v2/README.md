@@ -2,6 +2,10 @@
 
 [Play The Long Crossing](https://artifacts.raidguild.org/the-long-crossing/) in a standalone browser tab. Journey saves belong to the current browser and origin. Use Saved Journeys to export or import a crossing between the offline and hosted editions.
 
+### 9.1 · Project Graft
+
+The third ending fuses the pilot with the X19. Continue across the same desert, unfold the Witness from the drone mount and match the heart to trigger Frenzy. [Play the choice or start already fused](docs/chapter-playtest.md#91--project-graft).
+
 ### 9.0 · The Gardener
 
 Complete the Greenhouse and Sirocco research, then fit the Gardener at the culture bench through Resonance. The X19 gains a cultivation rig, and new plantings grow into forest. The Gardener broadcasts the research on the Open Colonial Network. Watch for replies from Tyrell and an independent colony before the journey photo credits. Continue exploring keeps the upgraded Walker. [Try the retrofit and established forest saves](docs/chapter-playtest.md#90--the-gardener).

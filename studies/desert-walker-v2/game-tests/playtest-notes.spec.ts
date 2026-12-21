@@ -18,8 +18,10 @@ test('playtest history and official credits work offline', async ({page},info)=>
     const dialog=page.locator('#game-dialog');
     await expect(dialog.locator('details').filter({hasText:'separate vats'})).toContainText('separate vats');
     await expect(dialog.locator('details').filter({hasText:'separate vats'})).toContainText('480 planted footfalls');
-    await expect(dialog.locator('article h3')).toHaveText('The Gardener');
-    await expect(dialog.locator('article')).toContainText('Replay the cinematic', {ignoreCase:true});
+    await expect(dialog.locator('article h3')).toHaveText('Project Graft');
+    await expect(dialog.locator('article')).toContainText('Before Graft');
+    await expect(dialog.locator('article')).toContainText('Witness');
+    await expect(dialog.locator('details').filter({hasText:'9.0 · The Gardener'})).toContainText('Replay the cinematic', {ignoreCase:true});
     await expect(dialog.locator('summary').filter({ hasText: '8.9 · Contract fulfilled' })).toBeVisible();
     await expect(dialog.locator('article')).toHaveAttribute('data-version',await notes.locator('span').innerText());
     await page.screenshot({path:info.outputPath('notes-'+width+'.jpg'),quality:94});

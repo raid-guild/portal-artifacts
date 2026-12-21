@@ -4,6 +4,21 @@ You’ve been hired to update the survey chart for a failed settlement. Verify s
 
 Open **Walker-Game.html** in a desktop browser with WebGL enabled. Choose **New Journey** for the full crossing. For a shorter session, choose **Saved Journeys → Import save** and load one of the JSON files below. Each is a separate journey. Export any saves you want to keep before moving the game to another browser or location. Photos stay in this browser. Download favorites from the clipboard.
 
+## 9.1 · Project Graft
+
+**See the tendril first.** Import [Walker-91-Graft.json](../game-tests/fixtures/Walker-91-Graft.json). Choose **Witness** and let the stalk uncoil. Drag to look around, or use the arrow keys. Look down and back at the hull. Recall it and try the same thing at a gallop.
+
+**Play the ending.** Import [Walker-91-Choice.json](../game-tests/fixtures/Walker-91-Choice.json). Stand up and walk aft to the culture bench. Look for **Begin Project Graft**. Try backing out once. To go through with it, confirm and complete the Resonance circuit. Watch the dish and listen to the transmission. After the credits, choose **Continue exploring**. To get your human pilot back, load **Before Graft** in Saved Journeys.
+
+On a regular crossing, fit the Gardener, file the Lab 7 transfer and shutdown records, and inspect the fused machine in the hangar. These findings can come before the retrofit. The retrieval ending is optional.
+
+- **W** walks, **G** gallops, **S** parks. Steer with **A** and **D**, or use the controls on screen.
+- **Eyes** gives you a close-up of the face. **Tracking** follows the body. The pilot and Walker now share one body, so there is no cabin walk or separate drone.
+- In **Heart**, tap **Pulse** or press **Space** on the first thump of each pair. Five hits trigger Frenzy. Try it on a clear stretch.
+- Cross your old forest, then look back. Save and reload to check the trail. Only the most recent 512 trail points are retained.
+
+**Feedback wanted** — Could you see where the Witness came from? Was it easy to steer while looking behind you? Could you find the heartbeat by ear?
+
 ## 9.0 · The Gardener
 
 **Start here for the second ending.** Import [Gardener · Second stamp](../game-tests/fixtures/Walker-90-Second.json). This surveyor has already filed the report at Sirocco. Stand up, walk toward the bunk and focus on the culture bench. Press the brass Gardener switch at the upper right of the bench and complete the Resonance circuit.
