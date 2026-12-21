@@ -1,0 +1,16 @@
+{
+  "name": "the-long-crossing-animatic",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "media": "node scripts/media.mjs",
+    "studio": "npm run media -- --draft && remotion studio src/index.tsx",
+    "render": "node scripts/render.mjs"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.548",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "remotion": "4.0.548"
+  }
+}

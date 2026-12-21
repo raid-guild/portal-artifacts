@@ -1,0 +1,27 @@
+1
+00:00:05,710 --> 00:00:08,210
+Contract surveyor, this is Tyrell Control.
+
+2
+00:00:08,920 --> 00:00:12,800
+Your Survey Walker, model X19, has landed on AdaCol2.
+
+3
+00:00:25,090 --> 00:00:28,960
+Chart the line to Sirocco Oasis. Verify surface water.
+
+4
+00:00:36,120 --> 00:00:37,970
+Do not stray from your course.
+
+5
+00:00:40,920 --> 00:00:44,920
+Your original nondisclosure agreement covers everything you see.
+
+6
+00:00:45,430 --> 00:00:51,060
+Survey Control. Please disregard the smoke plume at bearing zero two five from the landing zone.
+
+7
+00:01:03,480 --> 00:01:07,320
+Straying off course may result in early retrieval and termination.
