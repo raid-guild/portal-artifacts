@@ -6,6 +6,7 @@ import { hatchBounds, hatchPushbutton, hatchStabilizer, type addHatch } from './
 import { portholes } from './portholes';
 import { advanceOnPath, aimForStairs, canBoard, dustAt, outsideObstacles, stairLanding, stairPath, stairTop, walkOutside, type ShoreFrame } from './outside';
 import type { Action, Voyage } from './voyage';
+import { controlKey, heldControls, keyLabel, textEntry } from './control-preferences';
 
 type FloorPlan = {
   floorHeight(x: number): number;
@@ -79,10 +80,11 @@ export function setupDeck(
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const descending = MathUtils.degToRad(-7);
   const movement = new Set<string>();
+  const heldMovement = __GAME__ ? heldControls(movement) : undefined;
   const touchMovement = new Map<number, string>();
   const walkingHint = () => matchMedia('(pointer: coarse)').matches
     ? 'Hold the arrows to walk · Drag the view to turn'
-    : 'WASD to walk · Drag or use arrow keys to turn';
+    : (__GAME__ ? keyLabel('w') + keyLabel('a') + keyLabel('s') + keyLabel('d') : 'WASD') + ' to walk · Drag or use arrow keys to turn';
   const names = ['Forward portholes', 'Midship portholes', 'Aft portholes'];
   const life = access.setRearZoom && createDeckLife(model, access.grateSound);
   const stabilizerCap = __GAME__ ? model.getObjectByName('Hatch stabilizer pushbutton') as Mesh | undefined : undefined;
@@ -301,6 +303,7 @@ export function setupDeck(
 
   function stopInput() {
     movement.clear();
+    if (__GAME__) heldMovement!.clear();
     touchMovement.clear();
     if (frame !== null) cancelAnimationFrame(frame);
     frame = previousTime = null;
@@ -758,18 +761,20 @@ export function setupDeck(
 
   window.addEventListener('keydown', (event) => {
     if (__GAME__ && canvas.dataset.droneRemote === 'true') return;
-    if (event.target instanceof HTMLInputElement || event.metaKey || event.altKey || event.ctrlKey) return;
-    const key = event.key.toLowerCase();
+    if ((__GAME__ ? textEntry(event) : event.target instanceof HTMLInputElement) || event.metaKey || event.altKey || event.ctrlKey) return;
+    const key = __GAME__ ? controlKey(event) : event.key.toLowerCase();
     if (key === 'escape') {
       if (mode === 'outside') faceStairs();
       else stepBack();
     }
     if (!canWalk() || !['w', 'a', 's', 'd'].includes(key)) return;
     event.preventDefault();
-    movement.add(key);
+    if (__GAME__) heldMovement!.press(event, key);
+    else movement.add(key);
     queueMovement();
   });
-  window.addEventListener('keyup', (event) => movement.delete(event.key.toLowerCase()));
+  if (__GAME__) window.addEventListener('keyup', event => heldMovement!.release(event));
+  else window.addEventListener('keyup', (event) => movement.delete(event.key.toLowerCase()));
   window.addEventListener('blur', stopInput);
 
   return {

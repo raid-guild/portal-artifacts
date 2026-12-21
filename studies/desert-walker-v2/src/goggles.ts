@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { condition, type Fault } from './condition';
 import { makeSurveyGoggles } from './deck-life';
 import type { Action, Voyage } from './voyage';
+import { controlKey, textEntry } from './control-preferences';
 
 const digits = (heading: number) => String(heading).padStart(3, '0');
 
@@ -49,8 +50,6 @@ export function createGoggles(ctx: Voyage, access: { toggleDrone(): void; openRe
   hud.append(reading, gearStatus, controls, repairs);
   const equip = button('goggles-equip', 'Wear goggles');
   equip.hidden = true;
-  equip.setAttribute('aria-keyshortcuts', 'G');
-  store.setAttribute('aria-keyshortcuts', 'G');
   const notice = document.createElement('p');
   notice.id = 'goggles-notice';
   notice.setAttribute('role', 'status');
@@ -112,9 +111,9 @@ export function createGoggles(ctx: Voyage, access: { toggleDrone(): void; openRe
     return { fault, shortcut };
   });
   window.addEventListener('keydown', event => {
-    if (event.key.toLowerCase() !== 'g' || event.repeat || event.ctrlKey || event.altKey || event.metaKey ||
+    if (controlKey(event) !== 'g' || event.repeat || event.ctrlKey || event.altKey || event.metaKey ||
         canvas.inert || document.querySelector('dialog[open]') ||
-        (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]')) ||
+        textEntry(event) ||
         (!walking() && !aboard()) || !scopeUp() || state() === 'missing') return;
     event.preventDefault();
     event.stopImmediatePropagation();

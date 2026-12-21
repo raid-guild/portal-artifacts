@@ -4,6 +4,15 @@ You’ve been hired to update the survey chart for a failed settlement. Verify s
 
 Open **Walker-Game.html** in a desktop browser with WebGL enabled. Choose **New Journey** for the full crossing. For a shorter session, choose **Saved Journeys → Import save** and load one of the JSON files below. Each is a separate journey. Export any saves you want to keep before moving the game to another browser or location. A plain save leaves photos in this browser. Use **Journey Archive → Export journey with photos** to take the album with you.
 
+## 9.3.2–9.3.3 · First crossing
+
+**Try a New Journey before opening the route guide below.** Start on the rear monitor and read the contract. Take the seat, find Walk / Park, then choose whether to stay on course or track the contact. Check Orders or the clipboard whenever you lose your bearings. Where did you first have to guess?
+
+- **Mouse and keyboard** — Open Settings → Controls. Try a custom movement binding, adjust look sensitivity and try inverted vertical look. Enable click-to-look, click empty space and use Escape to release. Open nearby actions with right-click or Shift+F10. Reset the controls and verify they return to the defaults.
+- **Touch** — Tap Inspect for the nearby action list. Hold Inspect for the wheel. Swipe to look and hold on the walk pad to move. Check layout and controls in both portrait and landscape.
+- **Resume** — Save near Walker 17 after its flyby and reload. The chart should tell you how to disembark and what to look for. Try recovering the pilot’s page, goggles and a blue glass specimen. Return aboard and calibrate the goggles with Resonance.
+- **Direct crossing** — Stay on the Sirocco bearing. At the shore, find the intake log and send the report from Orders. Continue exploring from the credits. For a short test of this branch, load [Walker-89-Report.json](../game-tests/fixtures/Walker-89-Report.json).
+
 ## 9.3.1 · Across the dunes
 
 1. **The Passing Signal** — Load [Walker-925-Signal.json](../game-tests/fixtures/Walker-925-Signal.json), stay parked and press **P**. Zoom in once. Keep your eyes just above the crosshair for fifteen seconds. Reimport the save to try the view from your seat. The signal is rare on a regular journey and stays off with reduced motion.

@@ -13,6 +13,7 @@ import { createGraftAudio } from './graft-audio';
 import { createGraftPulse, pulseGoal, pulseWindow } from './graft-pulse';
 import { addGraftWitness } from './graft-witness';
 import { createGraftTransformation } from './graft-transformation';
+import { controlKey, heldControls, lookSettings, textEntry } from './control-preferences';
 import './graft-campaign.css';
 
 type Pose = { x: number; z: number; yaw: number };
@@ -111,6 +112,7 @@ export function createGraftCampaign(options: Options) {
   let deployed = false;
   let pointer: { id: number; x: number; y: number } | undefined;
   const keys = new Set<string>();
+  const heldKeys = heldControls(keys);
   const turning = new Map<number, number>();
   let boundaryMessage = '';
   let meters = 0;
@@ -242,7 +244,7 @@ export function createGraftCampaign(options: Options) {
   witnessEdge.setAttribute('aria-hidden', 'true');
   canvas.parentElement!.append(witnessEdge, panel);
   canvas.dataset.grafted = 'true';
-  canvas.setAttribute('aria-label', 'Grafted X19 · W walk, G gallop, S park, A and D steer');
+  canvas.setAttribute('aria-label', 'Grafted X19');
 
   function chooseView(next: Exclude<View, 'witness'>) {
     if (deployed) pitch = 0;
@@ -287,21 +289,25 @@ export function createGraftCampaign(options: Options) {
     return outcome;
   }
 
-  const clearInputs = () => { keys.clear(); turning.clear(); pointer = undefined; };
+  const clearInputs = () => { keys.clear(); heldKeys.clear(); turning.clear(); pointer = undefined; };
   const controlsEnabled = () => !options.paused() && !canvas.dataset.retrieval && !document.querySelector('dialog[open]');
   window.addEventListener('blur', clearInputs);
   window.addEventListener('keydown', event => {
-    if (!controlsEnabled() || event.ctrlKey || event.metaKey || event.altKey) return;
-    const key = event.key.toLowerCase();
+    if (!controlsEnabled() || textEntry(event) || event.ctrlKey || event.metaKey || event.altKey) return;
+    const key = controlKey(event);
     if (key === 'h') {
       if (!event.repeat) panel.hidden = !panel.hidden;
-    } else if (key === 'a' || key === 'd') keys.add(key);
+    } else if (key === 'a' || key === 'd') heldKeys.press(event, key);
     else if (key.startsWith('arrow') && (view === 'witness' || view === 'tracking')) {
-      const direction = key === 'arrowleft' ? 1 : -1;
+      const { sensitivity, invertY } = lookSettings();
       if (key === 'arrowleft' || key === 'arrowright') {
-        if (view === 'witness') yaw += direction * .09;
-        else trackingYaw += direction * .09;
-      } else pitch = clamp(pitch + (key === 'arrowup' ? .06 : -.06), -1.35, 1.35);
+        const delta = (key === 'arrowleft' ? .09 : -.09) * sensitivity / 100;
+        if (view === 'witness') yaw += delta;
+        else trackingYaw += delta;
+      } else {
+        const vertical = (key === 'arrowup' ? .06 : -.06) * (invertY ? -sensitivity : sensitivity) / 100;
+        pitch = clamp(pitch + vertical, -1.35, 1.35);
+      }
       paintRequested = true;
     } else if (key === ' ' && (event.target === canvas || event.target === strikeButton || event.target === document.body) && view === 'heart') {
       if (!event.repeat) strike();
@@ -311,7 +317,7 @@ export function createGraftCampaign(options: Options) {
     event.preventDefault();
     event.stopImmediatePropagation();
   }, true);
-  window.addEventListener('keyup', event => keys.delete(event.key.toLowerCase()), true);
+  window.addEventListener('keyup', event => heldKeys.release(event), true);
 
   canvas.addEventListener('pointerdown', event => {
     if (!controlsEnabled() || event.button !== 0) return;
@@ -325,10 +331,12 @@ export function createGraftCampaign(options: Options) {
     if (!controlsEnabled()) return;
     event.stopImmediatePropagation();
     if (pointer?.id !== event.pointerId) return;
-    const delta = (event.clientX - pointer.x) * .008;
+    const { sensitivity, invertY } = lookSettings();
+    const delta = (event.clientX - pointer.x) * .008 * sensitivity / 100;
+    const vertical = (event.clientY - pointer.y) * .006 * (invertY ? -sensitivity : sensitivity) / 100;
     if (view === 'witness') yaw -= delta;
     else trackingYaw -= delta;
-    pitch = clamp(pitch + (event.clientY - pointer.y) * .006, -1.35, 1.35);
+    pitch = clamp(pitch + vertical, -1.35, 1.35);
     pointer.x = event.clientX;
     pointer.y = event.clientY;
     paintRequested = true;

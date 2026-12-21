@@ -26,6 +26,7 @@ import { createQuality } from './quality';
 import { createAmbience } from './ambience';
 import { inspection } from './inspection';
 import { installLookControls } from './look-controls';
+import { controlKey, heldControls, keyLabel, lookSettings, textEntry } from './control-preferences';
 import { createSurveyRelay } from './survey-relay';
 import { createRoamerCall } from './roamer-call';
 import { protectedSignal } from './quiet-radio';
@@ -563,6 +564,7 @@ async function start(saved?: Journey, slotId = '',
   const projectedRim = __GAME__ ? new THREE.Vector3() : undefined;
   canvas.dataset.throttle = String(throttle);
   const steeringKeys = new Set<string>();
+  const heldSteering = __GAME__ ? heldControls(steeringKeys) : undefined;
   const heldTurns = new Map<number, number>();
   let requestedSteer = 0;
   canvas.dataset.drive = 'parked';
@@ -605,6 +607,7 @@ async function start(saved?: Journey, slotId = '',
 
   function clearSteering() {
     steeringKeys.clear();
+    if (__GAME__) heldSteering!.clear();
     heldTurns.clear();
     if (__GAME__) {
       stopWheelDrag();
@@ -901,6 +904,8 @@ async function start(saved?: Journey, slotId = '',
   }
 
   const hatchWarning = 'Close the side hatch to release stabilizers';
+  const walkHatchWarning = 'Close the hatch to walk';
+  const walkStabilizerWarning = 'Release stabilizers to walk';
   let warningTimer = 0;
   const blockedSwitch = __GAME__ ? document.createElement('span') : null;
   if (blockedSwitch) {
@@ -930,8 +935,10 @@ async function start(saved?: Journey, slotId = '',
       const locked = !stabilized || drive !== 'parked';
       hatch.updatePushbutton?.(hatchState === 'open' ? 'open' : !securedDoor ? 'moving' : locked ? 'locked' : 'ready');
       if (blockedSwitch?.textContent) {
-        const clear = blockedSwitch.textContent === hatchWarning ? securedDoor || mode !== 'cockpit'
-          : (!locked || !securedDoor || mode !== 'deck' && mode !== 'hatch');
+        const message = blockedSwitch.textContent;
+        const clear = message === hatchWarning || message === walkHatchWarning ? securedDoor || mode !== 'cockpit'
+          : message === walkStabilizerWarning ? !stabilized || mode !== 'cockpit'
+          : !locked || !securedDoor || mode !== 'deck' && mode !== 'hatch';
         if (clear) blockedSwitch.textContent = '';
       }
     }
@@ -962,9 +969,9 @@ async function start(saved?: Journey, slotId = '',
       if (__GAME__) stopWheelDrag();
     }
     if (pilot) {
-      hint.textContent = arrived ? (__GAME__ ? 'W leave berth · S park' : 'Drag or arrows') : drive === 'walking'
-        ? (dunes ? (__GAME__ ? 'Drag wheel or A/D to steer · S park' : 'A/D steer · Q/E throttle · S park') : 'A/D steer · S park · Drag or arrows to look')
-        : (dunes ? 'W walk · Drag gear lever for throttle' : 'W walk · Drag or arrows to look');
+      hint.textContent = arrived ? (__GAME__ ? keyLabel('w') + ' leave berth · ' + keyLabel('s') + ' park' : 'Drag or arrows') : drive === 'walking'
+        ? (dunes ? (__GAME__ ? 'Drag wheel or ' + keyLabel('a') + '/' + keyLabel('d') + ' to steer · ' + keyLabel('s') + ' park' : 'A/D steer · Q/E throttle · S park') : 'A/D steer · S park · Drag or arrows to look')
+        : (dunes ? (__GAME__ ? keyLabel('w') : 'W') + ' walk · Drag gear lever for throttle' : 'W walk · Drag or arrows to look');
     }
     const driveLabel = drive === 'parked' ? 'Walk' : drive === 'walking' ? 'Park' : 'Parking…';
     if (walkToggle.textContent !== driveLabel) walkToggle.textContent = driveLabel;
@@ -972,7 +979,7 @@ async function start(saved?: Journey, slotId = '',
       : __GAME__ && drive === 'walking' ? 'Turning toward open sand' : 'Sirocco Oasis · Arrived')
       : drive === 'walking' ? (courseHold ? 'Course hold' : 'Under way') : drive === 'parking' ? (__GAME__ && pendingSurvey?.site === 'wreck' ? 'Parking near Walker 17'
         : __GAME__ && pendingSurvey ? 'Parking for a drone survey' : 'Settling the feet')
-      : !securedDoor ? (__GAME__ && stabilized ? hatchWarning : 'Close the hatch to walk') : stabilized ? 'Release stabilizers to walk' : '';
+      : !securedDoor ? (__GAME__ && stabilized ? hatchWarning : walkHatchWarning) : stabilized ? walkStabilizerWarning : '';
     driveState.hidden = !driveNote || walkToggle.hidden && !arrived;
     if (driveState.textContent !== driveNote) driveState.textContent = driveNote;
     if (__GAME__) instruments?.refreshDrive();
@@ -1123,6 +1130,11 @@ async function start(saved?: Journey, slotId = '',
   }
 
   function lookAround(horizontal: number, vertical: number) {
+    if (__GAME__) {
+      const { sensitivity, invertY } = lookSettings();
+      horizontal *= sensitivity / 100;
+      vertical *= (invertY ? -sensitivity : sensitivity) / 100;
+    }
     if (__GAME__ && scope?.active) {
       scope.pan(horizontal, vertical);
       return;
@@ -2022,9 +2034,9 @@ async function start(saved?: Journey, slotId = '',
     canvas.focus({ preventScroll: true });
   }
   window.addEventListener('keydown', (event) => {
-    if (selectedView !== 'cockpit' || event.target instanceof HTMLInputElement && event.target !== throttleInput ||
+    if (selectedView !== 'cockpit' || (event.target !== throttleInput && (__GAME__ ? textEntry(event) : event.target instanceof HTMLInputElement)) ||
         event.metaKey || event.altKey || event.ctrlKey) return;
-    const key = event.key.toLowerCase();
+    const key = __GAME__ ? controlKey(event) : event.key.toLowerCase();
     if (__GAME__ && dronePanel?.remote) return;
     if (isPilotSeated()) {
       if (__GAME__) {
@@ -2047,13 +2059,20 @@ async function start(saved?: Journey, slotId = '',
       if (key === 'w' || key === 's') {
         event.preventDefault();
         if (!event.repeat && ((key === 'w' && drive === 'parked') || (key === 's' && drive === 'walking'))) {
-          toggleDrive();
+          if (__GAME__ && key === 'w' && !canWalk()) {
+            const message = canvas.dataset.hatch !== 'closed' ? walkHatchWarning : stabilized ? walkStabilizerWarning : '';
+            if (message) {
+              const rect = canvas.getBoundingClientRect();
+              showSwitchWarning(message, rect.left + rect.width * .32, rect.top + rect.height * .65);
+            }
+          } else toggleDrive();
         }
         return;
       }
       if (drive === 'walking' && (key === 'a' || key === 'd')) {
         event.preventDefault();
-        steeringKeys.add(key);
+        if (__GAME__) heldSteering!.press(event, key);
+        else steeringKeys.add(key);
         updateSteeringInput();
         return;
       }
@@ -2068,7 +2087,7 @@ async function start(saved?: Journey, slotId = '',
     lookAround(...direction);
   });
   window.addEventListener('keyup', (event) => {
-    if (steeringKeys.delete(event.key.toLowerCase())) updateSteeringInput();
+    if (__GAME__ ? heldSteering!.release(event) : steeringKeys.delete(event.key.toLowerCase())) updateSteeringInput();
   });
   window.addEventListener('blur', clearSteering);
   for (const [button, direction, key] of [[turnLeft, 1, 'a'], [turnRight, -1, 'd']] as const) {

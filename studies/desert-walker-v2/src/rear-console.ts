@@ -43,7 +43,7 @@ function assignment(log: FieldLog, state: DOMStringMap): string[] | undefined {
   }
   if (contract === 'authorized') {
     return ['Retrieval authorized.', 'Awaiting your request.', departure ?? (gardenerReady(log)
-      ? 'Cultivation array ready to fit.' : 'Continue survey at discretion.')];
+      ? 'Cultivation array ready to fit.' : 'Your Walker remains available.')];
   }
   if (reportReady(log)) {
     const research = gardenerReady(log) ? 'Cultivation array ready to fit.'
@@ -62,7 +62,23 @@ function assignment(log: FieldLog, state: DOMStringMap): string[] | undefined {
   if (log.seen && !log.approachShown && !log.recovered) {
     return ['Walker 17 sighted.', 'Move closer and stay aboard.', 'Automatic drone survey.'];
   }
-  if (log.recovered) return ['Verify water at Sirocco Oasis.', 'Check filed papers for bearings.'];
+  if (log.approachShown && !log.recovered) {
+    return ['Walker 17 survey complete.', 'Stabilize and take the stairs.', 'Find the log in the exposed cab.'];
+  }
+  if (log.recovered) {
+    if (!log.chapter?.pumpLead) {
+      const goggles = log.condition?.goggles;
+      return ['Verify water at Sirocco Oasis.', 'Read both sides of the log.',
+        goggles === 'broken' ? 'Calibrate goggles aboard.'
+          : !goggles || goggles === 'missing' ? 'Check the pilot for goggles.'
+          : !log.samples?.includes('glass') ? 'Collect blue glass at the wreck.' : 'Optional leads on clipboard.'];
+    }
+    return ['Verify water at Sirocco Oasis.', 'Check filed papers for bearings.'];
+  }
+  if (log.relayReceived) {
+    return ['Verify water at Sirocco Oasis.', 'Hold your assigned course.', 'See relay below.'];
+  }
+  return ['Verify water at Sirocco Oasis.', 'Use Walk / Park at the seat.', 'Track Sirocco on the gyro.'];
 }
 
 export function createRearConsole(
@@ -237,8 +253,9 @@ export function createRearConsole(
       }
       const perimeter = perimeterAdvice(canvas.dataset);
       const task = perimeter ? [perimeter.status, perimeter.action, perimeter.bearing] : assignment(log, canvas.dataset);
+      const stateAtShore = canvas.dataset.arrived === 'true' || canvas.dataset.landfallApproach;
       const relay = perimeter ? ['Survey Control transmission.', canvas.dataset.perimeter === 'warning' ? 'Automatic turnaround armed.' : '']
-        : log.relayReceived && contractState(log) === 'active' && !reportReady(log)
+        : log.relayReceived && !log.seen && !log.approachShown && !log.recovered && !stateAtShore && contractState(log) === 'active' && !reportReady(log)
           ? ['Ignore plume at 025° from landing.', 'Off course risks termination.'] : [];
       const notice = [...(task ?? []), ...relay].filter(Boolean).join(' ');
       // Treat a changing bearing as instrument data, not another incoming message.

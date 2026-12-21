@@ -18,9 +18,12 @@ test('playtest history and official credits work offline', async ({page},info)=>
     const dialog=page.locator('#game-dialog');
     await expect(dialog.locator('details').filter({hasText:'separate vats'})).toContainText('separate vats');
     await expect(dialog.locator('details').filter({hasText:'separate vats'})).toContainText('480 planted footfalls');
-    await expect(dialog.locator('article h3')).toHaveText('The Quiet Between');
-    await expect(dialog.locator('article')).toContainText('open Photos');
-    await expect(dialog.locator('article')).toContainText('pale arches');
+    await expect(dialog.locator('article h3')).toHaveText('First crossing');
+    await expect(dialog.locator('article')).toContainText('On touch, hold Inspect');
+    await expect(dialog.locator('article')).toContainText('look sensitivity');
+    const quiet = dialog.locator('details').filter({hasText:'The Quiet Between'});
+    await expect(quiet).toContainText('open Photos');
+    await expect(quiet).toContainText('pale arches');
     const archive = dialog.locator('details').filter({hasText:'The Crossing Remembered'});
     await expect(archive).toContainText('Journey Archive');
     await expect(archive).toContainText('send the survey report first');

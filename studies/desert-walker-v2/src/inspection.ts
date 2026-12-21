@@ -16,6 +16,7 @@ import { clockPanel, dialTime, type Action, type Voyage } from './voyage';
 import { makeCab } from './instruments';
 import type { Journey } from './saves';
 import type { PointToMark } from './clipboard';
+import { controlKey, textEntry } from './control-preferences';
 
 type Deck = ReturnType<typeof import('./deck-controls').setupDeck>;
 type Base = Pick<Voyage, 'model'|'camera'|'scene'|'canvas'|'render'|'fieldLog'|'waypointPosition'|'pilotScope'>;
@@ -541,8 +542,8 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
       e.stopImmediatePropagation();
       return;
     }
-    if(e.ctrlKey||e.metaKey||e.altKey||e.repeat||e.target instanceof HTMLInputElement)return;
-    switch(e.key.toLowerCase()){
+    if(e.ctrlKey||e.metaKey||e.altKey||e.repeat||(__GAME__ ? textEntry(e) : e.target instanceof HTMLInputElement))return;
+    switch(__GAME__ ? controlKey(e) : e.key.toLowerCase()){
       case 'r':
         if (!__GAME__ || !resonance) return;
         const inBunk = canvas.dataset.camera === 'bunk';

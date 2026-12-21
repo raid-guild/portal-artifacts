@@ -97,7 +97,9 @@ function enforceOutputBudgets(game: boolean): Plugin {
   const quietBudget = 28_000;
   // Procedural fossil geometry, collision and the campaign's rendering optimizations.
   const fossilBudget = 6_000;
-  const limits = { ...outputBudgets, javascript: outputBudgets.javascript + (game ? 36_000 + 30_000 + 16_000 + 56_000 + 30_000 + 48_000 + 16_000 + 3_000 + 4_000 + 24_000 + 5_000 + 24_000 + 8_000 + 5_000 + 8_000 + 64_000 + 12_000 + 12_000 + 8_000 + 28_000 + 32_000 + 35_000 + 84_000 + archiveBudget + quietBudget + fossilBudget : 0) };
+  // Campaign only. Input preferences, touch actions and the operator briefing.
+  const operatorBudget = 10_000;
+  const limits = { ...outputBudgets, javascript: outputBudgets.javascript + (game ? 36_000 + 30_000 + 16_000 + 56_000 + 30_000 + 48_000 + 16_000 + 3_000 + 4_000 + 24_000 + 5_000 + 24_000 + 8_000 + 5_000 + 8_000 + 64_000 + 12_000 + 12_000 + 8_000 + 28_000 + 32_000 + 35_000 + 84_000 + archiveBudget + quietBudget + fossilBudget + operatorBudget : 0) };
   return {
     name: 'walker-build-budgets',
     apply: 'build',

@@ -2,7 +2,7 @@ import { graftObservation, labPhotoInscription, labShutdownNotes } from './lab-e
 import { walker17Log, walker17Reverse } from './field-evidence';
 import {
   availableSites, surveyGuidance, bearingTo, contactKnown, contactName, contactPoint, isWaypoint, targetFor, trackedPin, pinTarget,
-  WHITE_RIDGE, MAX_FIELD_NOTES, MAX_WAYPOINT_NAME, MAX_WAYPOINT_NOTES, MAX_WAYPOINTS, type WaypointPin,
+  WHITE_RIDGE, MAX_FIELD_NOTES, MAX_WAYPOINT_NAME, MAX_WAYPOINT_NOTES, MAX_WAYPOINTS, type FieldLog, type WaypointPin,
 } from './discovery';
 import { chapterFor, nearestWell, sites, type SiteId, type WellId } from './chapter';
 import { waypointReading } from './chart-labels';
@@ -72,6 +72,13 @@ function fieldButton(id: string, label: string) {
   return button;
 }
 
+function wreckEquipmentNote(log: FieldLog) {
+  const goggles = log.condition?.goggles;
+  if (!goggles || goggles === 'missing') return 'Look for survey goggles on the pilot.';
+  if (goggles === 'broken') return 'Back aboard, use Resonance to calibrate the goggles.';
+  return '';
+}
+
 export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => void) {
   const { board, page } = fieldBoard('clipboard');
   const track = element('div', 'field-track');
@@ -111,7 +118,9 @@ export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => v
   const openPage = fieldButton('open-recovered-page', 'Read the pilot’s page');
   openPage.hidden = true;
   openPage.onclick = () => showRecoveredPage(ctx, open);
-  record.append(contact, status, position, note, openPage);
+  const fieldHint = element('p', 'field-description');
+  fieldHint.hidden = true;
+  record.append(contact, status, position, note, fieldHint, openPage);
 
   const notes = element('div', 'field-annotation');
   const label = element('label', 'field-heading', 'Field notes');
@@ -282,6 +291,15 @@ export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => v
     if (position.textContent !== positionText) position.textContent = positionText;
     const phase = state.recovered ? 'recovered' : state.approachShown ? 'surveyed' : state.seen ? 'seen' : 'signal';
     const filed = site && state.chapter?.papers.includes(waypoint as SiteId);
+    if (__GAME__) {
+      const next = !site && (state.recovered || state.approachShown) ? wreckEquipmentNote(state)
+        : site === sites.oasis && !state.seen && !filed
+          ? (state.relayReceived ? 'Smoke reported. Track Possible contact to investigate, or keep your Sirocco bearing.'
+            : 'Use Walk / Park to move. Steer with the wheel and set your pace with the throttle.')
+          : '';
+      if (fieldHint.textContent !== next) fieldHint.textContent = next;
+      fieldHint.hidden = !next;
+    }
     const recordSite = site ? waypoint + (filed ? '-filed' : '') : 'wreck';
     if (record.dataset.state !== phase || record.dataset.site !== recordSite) {
       record.dataset.state = phase;
@@ -294,13 +312,18 @@ export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => v
           ? 'Sighted' + (state.seenHour === undefined ? '' : ' · ' + dialTime(state.seenHour))
           : 'Unconfirmed';
       note.textContent = filed ? 'Read the original in Filed papers.'
-        : site === sites.oasis ? 'The intake log is on the workbench by the little pump on the near shore.'
+        : site === sites.oasis ? (__GAME__
+          ? 'Steer until the target mark is at the top of the gyro. At Sirocco, find the intake log at the little pump on the near shore.'
+          : 'The intake log is on the workbench by the little pump on the near shore.')
         : ridge ? 'The pilot drew three red flowers growing in the lee of the ridge.'
         : site === sites.archive ? 'Look for the original boundary sheet at the survey archive.'
         : site?.lead ? 'Look for the field paper and add its lead to the chart.'
         : site ? '' : state.recovered ? 'Survey Walker 17. The pilot’s last page is clipped here.'
-        : state.approachShown ? 'Stabilize near the wreck. Leave by the side hatch and look for the pilot’s page in the exposed cab.'
+        : state.approachShown ? (__GAME__
+          ? 'Park and stabilize. Open the side hatch and take the stairs to the exposed cab. Inspect the wreck for the pilot’s page and look for blue glass.'
+          : 'Stabilize near the wreck. Leave by the side hatch and look for the pilot’s page in the exposed cab.')
         : state.seen ? surveyGuidance
+          : __GAME__ ? 'An unconfirmed contact off the survey route. Track it on the gyro and look for the smoke. Or stay on course for Sirocco.'
           : 'An angular shape off the crossing route. An old survey mark ends nearby.';
       openPage.hidden = !state.recovered;
     }
@@ -333,6 +356,11 @@ function showContract(ctx: Voyage, back: () => void) {
   const log = ctx.fieldLog;
   page.classList.add('contract-carbon');
   page.prepend(element('p', 'field-status contract-copy', 'Tyrell Corporation · Carbon copy'));
+  if (__GAME__ && !log?.recovered && (!log || !reportReady(log))) {
+    page.append(element('h4', 'field-heading', 'X19 operating notes'),
+      element('p', 'field-report-copy', 'In the pilot seat, use Walk / Park to start and stop. Steer with the wheel and set your pace with the throttle. Match the gyro’s target mark to the top of the dial.'),
+      element('p', 'field-report-copy', 'To go outside, park and stabilize, then open the side hatch. Close the hatch and release the stabilizers before driving again.'));
+  }
   if (log?.relayReceived) {
     page.append(element('p', 'field-report-copy contract-relay',
       '“Survey Control. Please disregard the smoke plume at bearing zero two five from the landing zone. Straying off course may result in early retrieval and termination.”'));
@@ -354,7 +382,7 @@ function showContract(ctx: Voyage, back: () => void) {
       if (contract === 'active') {
         page.append(element('p', 'field-report-copy', 'At Sirocco, use Orders on the rear monitor to transmit the report. You can continue exploring afterward.'));
       } else if (contract === 'authorized') {
-        page.append(element('p', 'field-report-copy', 'Settlement window approved. Retrieval available on request. Your Walker remains assigned to you.'));
+        page.append(element('p', 'field-report-copy', 'Settlement window approved. Retrieval available on request. You may stay with your Walker and continue exploring.'));
       } else if (log.contractFulfilled) {
         page.append(element('p', 'field-report-copy', 'Previous retrieval authorization withdrawn.'));
       }
@@ -606,6 +634,13 @@ export function showRecoveredPage(ctx: Voyage, back?: () => void) {
     reverse.onclick = () => showPilotReverse(ctx, back);
     route.append(reverse);
     page.append(route);
+    if (__GAME__) {
+      const log = ctx.fieldLog;
+      const guidance = [wreckEquipmentNote(log),
+        !log.samples?.includes('glass') ? 'Inspect the blue glass nearby to take a specimen for the cabin cabinet.' : '']
+        .filter(Boolean).join(' ');
+      if (guidance) page.append(element('p', 'field-description', guidance));
+    }
   }
   if (back) {
     const button = element('button', 'field-button', 'Back to clipboard');

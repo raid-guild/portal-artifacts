@@ -2,6 +2,12 @@
 
 [Phase 8 roadmap and playtest gates](immersion-plan.md#84--the-missing-perimeter) · The missing perimeter, Lab 7, Project Graft and the Sirocco report.
 
+**9.3.2 and 9.3.3 · First crossing.** Fit the controls to the pilot and make the first trip possible without a guide. Keep the controls local to the device. Keep the journey portable. Use the existing Orders screen and survey papers for directions, with no required detour or extra tutorial window.
+
+- **Controls.** Check drag and click-to-look, sensitivity and vertical inversion, keyboard rebinding and reset. Right-click, Shift+F10 and a hold on Inspect should open the same nearby actions. A tap should still open the list. Verify a short landscape screen as well as portrait.
+- **First journey.** Start without a save. Reach the pilot seat, get under way and follow the gyro. Try both the direct route and the smoke sighting. Check the instructions again after the flyby, after a pickup, on reload and after filing the report. Do not reveal the alternate outcomes in advance.
+- **Next playtest.** Observe where a new pilot hesitates before offering help. Record the camera, device, action attempted and what the pilot expected to happen.
+
 **9.3.1 · [Across the dunes](chapter-playtest.md#931--across-the-dunes)** folds the Passing Signal into the crossing, adds one unmarked fossil site and reduces rendering work during Graft and Gardener play. Keep the survey route, save format and all three outcomes unchanged.
 
 **9.2.5 · [The Quiet Between](chapter-playtest.md#925--the-quiet-between)** adds ambient details to the crossing, the cabin and the two transformed Walkers. The shared gust and growth signals follow the current scene without adding an objective.
