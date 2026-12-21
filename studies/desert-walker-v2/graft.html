@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#302233">
+  <title>Project Graft · The Long Crossing</title>
+</head>
+<body>
+  <main id="graft-stage">
+    <canvas id="graft-canvas" aria-label="The grafted X19 crossing the salt basin" tabindex="0"></canvas>
+    <div id="graft-vignette" aria-hidden="true"></div>
+    <header class="graft-title">
+      <p>The Long Crossing</p>
+      <h1>Project Graft</h1>
+    </header>
+    <button type="button" id="graft-show" class="graft-show" hidden aria-keyshortcuts="H">Show controls</button>
+    <div id="graft-phase" class="graft-phase" hidden>
+      <span id="graft-stage-label" class="graft-phase-label"></span>
+      <span id="graft-stage-detail" class="graft-phase-detail"></span>
+    </div>
+    <section id="graft-pulse" class="graft-pulse" aria-label="Pulse" hidden>
+      <button type="button" id="graft-strike" class="graft-strike" aria-label="Match the heartbeat" aria-keyshortcuts="Space">
+        <span class="graft-strike-ring" aria-hidden="true"></span>
+        <span aria-hidden="true">PULSE</span>
+      </button>
+      <div class="graft-pulse-info">
+        <p id="graft-pulse-feedback" role="status">Strike on the beat</p>
+        <p class="graft-pulse-instruction">Space or tap Pulse</p>
+        <div class="graft-pips" aria-label="Sync" role="meter" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0">
+          <i></i><i></i><i></i><i></i><i></i>
+        </div>
+      </div>
+    </section>
+    <section id="graft-controls" class="graft-controls" aria-label="Project Graft controls">
+      <div class="graft-pair">
+        <div class="graft-choice" role="group" aria-label="Transformation">
+          <button type="button" data-graft="first" aria-pressed="false">First graft</button>
+          <button type="button" data-graft="full" aria-pressed="true">Full graft</button>
+        </div>
+        <div class="graft-choice" role="group" aria-label="Gait">
+          <button type="button" data-mode="walk" aria-pressed="false">Walk</button>
+          <button type="button" data-mode="gallop" aria-pressed="true">Gallop</button>
+        </div>
+      </div>
+      <div class="graft-transport" role="group" aria-label="Playback">
+        <button type="button" id="graft-play">Pause</button>
+        <button type="button" id="graft-slow" aria-pressed="false" aria-label="Slow motion">0.35×</button>
+        <button type="button" id="graft-sound" aria-pressed="false">Sound off</button>
+        <button type="button" id="graft-reset">Replay</button>
+        <button type="button" id="graft-detail">Full detail</button>
+      </div>
+      <div class="graft-camera" role="group" aria-label="Camera">
+        <button type="button" data-view="heart" aria-pressed="false">Heart</button>
+        <button type="button" data-view="face" aria-pressed="false">Eyes</button>
+        <button type="button" data-view="gallop" aria-pressed="true">Tracking</button>
+        <button type="button" data-view="side" aria-pressed="false">Profile</button>
+        <button type="button" data-view="rear" aria-pressed="false">Rear</button>
+        <button type="button" id="graft-reset-view" aria-keyshortcuts="R">Reset view</button>
+        <button type="button" id="graft-hide" aria-keyshortcuts="H">Hide</button>
+      </div>
+    </section>
+    <p id="graft-notice" class="graft-notice" role="status">Preparing the X19…</p>
+  </main>
+  <script type="module" src="./src/graft.ts"></script>
+</body>
+</html>

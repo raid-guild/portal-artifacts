@@ -1,7 +1,8 @@
+import graftDispatch from './graft-call.mp3?url';
 import dispatch from './retrieval-call.mp3?url';
 
 // Original score for the crossing. Audio time stands still when the film is hidden.
-export function startRetrievalScore(volume: number) {
+export function startRetrievalScore(volume: number, graft = false) {
   const silent = { credits() {}, stop() {} };
   if (!volume || !window.AudioContext) return silent;
   let ctx: AudioContext;
@@ -30,7 +31,7 @@ export function startRetrievalScore(volume: number) {
   }
   document.addEventListener('visibilitychange', visibility, {signal});
   visibility();
-  void fetch(dispatch, {signal}).then(r => r.arrayBuffer()).then(bytes => ctx.decodeAudioData(bytes)).then(buffer => {
+  void fetch(graft ? graftDispatch : dispatch, {signal}).then(r => r.arrayBuffer()).then(bytes => ctx.decodeAudioData(bytes)).then(buffer => {
     const elapsed = ctx.currentTime - began;
     if (stopped || rolling || elapsed >= buffer.duration) return;
     const source = ctx.createBufferSource();
@@ -52,7 +53,9 @@ export function startRetrievalScore(volume: number) {
     source.stop(when + length + .03);
   }
   // A low open fifth behind the receiver. The bell answers it as the ship rises.
-  const changes = [[38,45,53,64,69],[34,41,50,60,65],[29,41,48,57,64],[36,43,50,55,62]];
+  const changes = graft
+    ? [[33, 45, 48, 51, 55], [32, 44, 48, 51, 57], [29, 41, 44, 48, 53]]
+    : [[38,45,53,64,69],[34,41,50,60,65],[29,41,48,57,64],[36,43,50,55,62]];
   let bar = 0, next = began + .06;
   function schedule() {
     if (stopped || document.hidden) return;
@@ -60,12 +63,12 @@ export function startRetrievalScore(volume: number) {
     if (next < now - .25) next = now + .03;
     while (next < now + .35) {
       const chord = changes[bar % changes.length];
-      const level = rolling || bar > 0 ? 1 : .3;
+      const level = graft ? (rolling ? .55 : .25) : rolling || bar > 0 ? 1 : .3;
       chord.forEach((pitch, i) => {
         note(pitch, next + .07 * i, 1.7, 11, level * (.128 - .019 * i));
         if (i > 0) note(pitch, next + .12 * i, 2.2, 9.5, level * .036, 6);
       });
-      if (rolling || bar > 0) {
+      if (rolling || !graft && bar > 0) {
         const motif = bar % 2 ? [2,3,4] : [4,3,2];
         motif.forEach((index,i) => {
           const start = next + .25 + i * 1.25;
@@ -84,8 +87,8 @@ export function startRetrievalScore(volume: number) {
       if (rolling || stopped) return;
       rolling = true;
       voice.gain.setTargetAtTime(0, ctx.currentTime, .045);
-      // Resolve to the open D chord, including when the film was skipped.
-      [50,57,64,69,74].forEach((key,i) => note(key, ctx.currentTime + .04 + i * .14, .07, 5, .064));
+      const chord = graft ? [45, 48, 51, 57] : [50, 57, 64, 69, 74];
+      chord.forEach((key, i) => note(key, ctx.currentTime + .04 + i * .14, graft ? .45 : .07, 5, .064));
     },
     stop() {
       if (stopped) return;

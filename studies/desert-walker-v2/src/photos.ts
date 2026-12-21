@@ -1,8 +1,8 @@
 import { migratedPoint } from './saves';
 import { dialTime, type Voyage } from './voyage';
 
-type PhotoCamera = 'survey' | 'drone' | 'scope' | 'goggles';
-const lenses = { survey: 'Survey drone', drone: 'Drone', scope: 'Periscope', goggles: 'Survey goggles' } as const;
+type PhotoCamera = 'survey' | 'drone' | 'scope' | 'goggles' | 'graft';
+const lenses = { survey: 'Survey drone', drone: 'Drone', scope: 'Periscope', goggles: 'Survey goggles', graft: 'Graft' } as const;
 type Photo = {
   basinVersion?: 2;
   slot: string;
@@ -174,12 +174,14 @@ export function createPhotos(ctx: Voyage, slot: string, shoot: (mode: PhotoCamer
         }
         const frame = shoot(mode);
         if (!frame) {
-          report(mode === 'drone' ? 'Launch the drone to take a photo.' :
+          report(mode === 'graft' ? 'Choose an exterior view to take a photo.' :
+            mode === 'drone' ? 'Launch the drone to take a photo.' :
             mode === 'scope' ? 'Lower the scope to take a photo.' : 'Wear the goggles on foot to take a photo.');
           return;
         }
         const { x, z } = (mode === 'goggles' ? ctx.waypointPosition?.() : undefined) ?? ctx.pose;
-        const reading = mode === 'survey' ? frame.dataset.bearing : mode === 'drone' ? ctx.canvas.dataset.droneHeading :
+        const reading = mode === 'survey' ? frame.dataset.bearing : mode === 'graft' ? ctx.canvas.dataset.graftBearing :
+          mode === 'drone' ? ctx.canvas.dataset.droneHeading :
           mode === 'scope' ? ctx.canvas.dataset.scopeBearing : ctx.canvas.dataset.gogglesBearing;
         const bearing = Number(reading) || 0;
         const takenAt = Date.now();
@@ -305,6 +307,7 @@ export function createPhotos(ctx: Voyage, slot: string, shoot: (mode: PhotoCamer
     ctx.panel('Photos', page);
     void load().then(() => selectPhoto(photos.length - 1));
   });
+  return (target: HTMLElement) => shutter('graft', target);
 }
 
 export function openPhotoAlbum(ctx: Voyage, back: () => void, mark: (location: PhotoLocation) => boolean) {

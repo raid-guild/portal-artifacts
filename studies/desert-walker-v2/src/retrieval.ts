@@ -5,6 +5,7 @@ import { createGardenerFilm, gardenerBeats, gardenerDuration } from './gardener-
 import { broadcastForestStart, createBroadcastReceiver, executiveStart } from './gardener-broadcast';
 import { startGardenerScore } from './gardener-score';
 import { startRetrievalScore } from './retrieval-score';
+import { graftCues, graftDuration } from './graft-call';
 import type { Voyage } from './voyage';
 import './retrieval.css';
 
@@ -114,19 +115,30 @@ export function playGardener(options: Retrieval): boolean {
   return true;
 }
 
+type GraftFilm = { drawGraft(seconds: number, aspect: number): void };
+
+export function playGraft(options: Retrieval & GraftFilm): boolean {
+  const { canvas, fieldLog } = options.ctx;
+  if (!fieldLog?.grafted || canvas.dataset.retrieval || document.querySelector('dialog[open]')) return false;
+  startFilm(options, 'graft');
+  return true;
+}
+
 function startFilm(
-  { ctx, renderer, scene, model, reduced, initialVolume, pause, persist, render }: Retrieval,
+  { ctx, renderer, scene, model, reduced, initialVolume, pause, persist, render, drawGraft }: Retrieval & Partial<GraftFilm>,
   ending: Ending,
 ) {
   const gardener = ending === 'gardener';
+  const graft = ending === 'graft';
   const { canvas, fieldLog } = ctx;
   const main = canvas.closest('main')!;
   const wasInert = main.inert;
   const overlay = document.createElement('section');
   overlay.id = 'retrieval-film';
   overlay.setAttribute('role', 'region');
-  overlay.setAttribute('aria-label', gardener ? 'The Gardener cinematic' : 'Retrieval cinematic');
-  const shotTitle = text('p', gardener ? 'AdaCol2 · Salt basin' : 'AdaCol2 · Sirocco');
+  overlay.dataset.ending = ending;
+  overlay.setAttribute('aria-label', gardener ? 'The Gardener cinematic' : graft ? 'Project Graft cinematic' : 'Retrieval cinematic');
+  const shotTitle = text('p', gardener || graft ? 'AdaCol2 · Salt basin' : 'AdaCol2 · Sirocco');
   shotTitle.id = 'retrieval-location';
   const caption = text('p', gardener ? 'Preparing the Gardener cinematic…' : '');
   caption.id = 'retrieval-captions';
@@ -144,7 +156,7 @@ function startFilm(
   pause(true);
   let film: ReturnType<typeof createRetrievalFilm> | ReturnType<typeof createGardenerFilm> | undefined;
   const gardenScore = gardener ? startGardenerScore(initialVolume) : undefined;
-  const score = gardenScore ?? startRetrievalScore(initialVolume);
+  const score = gardenScore ?? startRetrievalScore(initialVolume, graft);
   const events = new AbortController();
   let start: number | undefined;
   let hiddenSince: number | undefined;
@@ -193,7 +205,7 @@ function startFilm(
     frame = undefined;
     if (document.hidden || start === undefined) return;
     const seconds = Math.max(0, now - start - hiddenTime) / 1000;
-    if (seconds >= (gardener ? broadcastForestStart + gardenerDuration : filmDuration)) {
+    if (seconds >= (graft ? graftDuration : gardener ? broadcastForestStart + gardenerDuration : filmDuration)) {
       roll();
       return;
     }
@@ -201,6 +213,14 @@ function startFilm(
       : seconds >= 17.2 ? 'AdaCol2 · Sirocco basin' : 'AdaCol2 · Sirocco';
     let line = seconds >= 1 && seconds < 6.5
       ? 'Tyrell Control · Survey received. Settlement window approved. Prepare for retrieval.' : '';
+    if (graft) {
+      location = seconds >= 4.1 && seconds < 16.5 ? 'Incoming · Tyrell Control' : 'AdaCol2 · Salt basin';
+      line = '';
+      for (const cue of graftCues) {
+        if (cue.at > seconds) break;
+        line = cue.caption;
+      }
+    }
     const forestTime = seconds - broadcastForestStart;
     if (broadcast) {
       const transmission = broadcast.frame(seconds);
@@ -219,12 +239,16 @@ function startFilm(
     if (shotTitle.textContent !== location) shotTitle.textContent = location;
     const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
     try {
-      gardenScore?.scene(seconds);
-      film ??= createRetrievalFilm(renderer, scene, model);
-      if ('dishFrame' in film) {
-        if (forestTime < 0) film.dishFrame(seconds, aspect, reduced.matches, executiveStart, broadcastForestStart);
-        else film.frame(forestTime, aspect, reduced.matches);
-      } else film.frame(seconds, aspect, reduced.matches);
+      if (drawGraft) {
+        drawGraft(seconds, aspect);
+      } else {
+        gardenScore?.scene(seconds);
+        film ??= createRetrievalFilm(renderer, scene, model);
+        if ('dishFrame' in film) {
+          if (forestTime < 0) film.dishFrame(seconds, aspect, reduced.matches, executiveStart, broadcastForestStart);
+          else film.frame(forestTime, aspect, reduced.matches);
+        } else film.frame(seconds, aspect, reduced.matches);
+      }
     } catch (error) {
       unavailable(error);
       return;

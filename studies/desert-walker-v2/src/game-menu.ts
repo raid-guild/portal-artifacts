@@ -120,7 +120,7 @@ function titleWind() {
 
 export type LandfallCheckpoint = (pose: Journey['pose']) => 'saved' | 'full' | 'unavailable';
 
-export function bootGame(start: (restore: Journey | undefined, id: string, checkpoint?: LandfallCheckpoint, persist?: () => boolean) => Promise<Session | undefined>) {
+export function bootGame(start: (restore: Journey | undefined, id: string, checkpoint?: LandfallCheckpoint, persist?: () => boolean, beforeGraft?: () => boolean) => Promise<Session | undefined>) {
   const main = document.querySelector('main')!;
   const canvas = document.querySelector<HTMLCanvasElement>('#walker')!;
   const instrument = document.querySelector<HTMLDialogElement>('#instrument')!;
@@ -224,6 +224,7 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
     const endings: string[] = [];
     if (saves.some(slot => slot.journey.fieldLog?.contractFulfilled)) endings.push('Contract fulfilled');
     if (saves.some(slot => slot.journey.fieldLog?.chapter?.culture?.gardenerFrom !== undefined)) endings.push('The Gardener');
+    if (saves.some(slot => slot.journey.fieldLog?.grafted)) endings.push('Project Graft');
     endingStamp.hidden = !endings.length;
     endingStamp.textContent = [...endings, endings.length + ' of 3 endings discovered'].join(' · ');
     titleDetail.textContent = latest ? latest.name + ' · ' + clock(hour) + ' · ' + weather(storm) : '';
@@ -279,7 +280,8 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
   const saveBeforeLandfall: LandfallCheckpoint = pose => {
     if (!session || !active) return 'unavailable';
     const current = listSaves();
-    if (active.checkpointFor || current.some(slot => slot.checkpointFor === active?.id)) return 'saved';
+    if ((active.checkpointFor && !active.checkpointKind) ||
+        current.some(slot => slot.checkpointFor === active?.id && !slot.checkpointKind)) return 'saved';
     const angle = Math.atan2(pose.z - oasisZ, pose.x - oasisX);
     const point = shorePoint(angle, parkClearance + 11);
     const journey = session.capture();
@@ -309,6 +311,28 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
     }
   };
 
+  function saveBeforeGraft() {
+    if (!session || !active) return false;
+    const journey = session.capture();
+    if (!journey.fieldLog || journey.fieldLog.grafted) return false;
+    const current = listSaves();
+    const prior = current.find(slot => slot.checkpointFor === active?.id && slot.checkpointKind === 'graft');
+    if (!prior && current.length >= MAX_SAVES - Number(!current.some(slot => slot.id === active?.id))) return false;
+    let id = prior?.id ?? slotId();
+    while (!prior && (id === active.id || current.some(slot => slot.id === id))) id = slotId();
+    const label = ' · Before Graft';
+    try {
+      writeSave({
+        version: 1, id, name: prior?.name ?? active.name.slice(0, MAX_SAVE_NAME - label.length) + label,
+        savedAt: Math.max(0, (active.savedAt || Date.now()) - 1), checkpointFor: active.id,
+        checkpointKind: 'graft', journey,
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async function embark(slot?: Slot, newName = 'First crossing') {
     if (starting || session) return;
     starting = true;
@@ -322,7 +346,7 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
       // Give the loading indicator a paint before setting up the WebGL scene.
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       const id = slot?.id ?? slotId();
-      const live = await start(slot?.journey, id, saveBeforeLandfall, () => saveCurrent());
+      const live = await start(slot?.journey, id, saveBeforeLandfall, () => saveCurrent(), saveBeforeGraft);
       if (!live) throw new Error('Walker did not initialize.');
       session = live;
       active = slot ?? { version: 1, id, name: newName, savedAt: Date.now(), journey: live.capture() };

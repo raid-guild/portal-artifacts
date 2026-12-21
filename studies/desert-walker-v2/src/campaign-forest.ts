@@ -199,6 +199,36 @@ export function createCampaignForest(parent: Object3D, log: FieldLog, terrain: T
   const anchors: GroveLifeAnchor[] = [];
   const object = new Object3D();
   const color = new Color();
+  const blight = new Color('#281536');
+  const blightCells = new Map<string, { x: number; z: number }[]>();
+  let blightFrom: { x: number; z: number } | undefined;
+  let blightTo: { x: number; z: number } | undefined;
+
+  function syncBlight() {
+    const trail = log.graftTrail;
+    if (trail?.[0] === blightFrom && trail?.at(-1) === blightTo) return false;
+    blightFrom = trail?.[0];
+    blightTo = trail?.at(-1);
+    blightCells.clear();
+    for (const point of trail ?? []) {
+      const key = Math.floor(point.x / 7) + '/' + Math.floor(point.z / 7);
+      if (!blightCells.has(key)) blightCells.set(key, []);
+      blightCells.get(key)!.push(point);
+    }
+    return true;
+  }
+
+  function blightAt(x: number, z: number) {
+    let distance = 36;
+    if (!blightCells.size) return 0;
+    const ix = Math.floor(x / 7), iz = Math.floor(z / 7);
+    for (let bx = ix - 1; bx <= ix + 1; bx++) for (let bz = iz - 1; bz <= iz + 1; bz++) {
+      const cell = blightCells.get(bx + '/' + bz);
+      if (!cell) continue;
+      for (const point of cell) distance = Math.min(distance, (x - point.x) ** 2 + (z - point.z) ** 2);
+    }
+    return 1 - MathUtils.smoothstep(distance, 4, 36);
+  }
   const viewer = new Vector3();
   const lastViewer = new Vector3(Infinity, Infinity, Infinity);
   const sample = (x: number, z: number) => terrain.sample(x, z);
@@ -250,6 +280,7 @@ export function createCampaignForest(parent: Object3D, log: FieldLog, terrain: T
       object.position.set(x, sample(x, z) - .028, z);
       object.scale.set(width, height, width);
       object.updateMatrix();
+      color.lerp(blight, blightAt(x, z) * .93);
       to.append(detail, object, color);
     }
     const treeGrowth = smooth(13, 64, age);
@@ -334,7 +365,8 @@ export function createCampaignForest(parent: Object3D, log: FieldLog, terrain: T
         Math.hypot(grove.worldX - walkerX, grove.worldZ - walkerZ));
       const moving = lastViewer.distanceToSquared(viewer) >= 4;
       const terrainChanged = terrainRevision !== terrain.revision();
-      const rebuild = changed || terrainChanged || moving || previousLow !== low ||
+      const blightChanged = syncBlight();
+      const rebuild = changed || blightChanged || terrainChanged || moving || previousLow !== low ||
         age < lastTime || (age - lastTime >= .3 && age - groves[groves.length - 1].at < 65);
       const daylight = (1 - night * .94) * (1 - storm * .95);
       clock.value = reducedMotion ? 0 : time;

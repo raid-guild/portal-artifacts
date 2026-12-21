@@ -161,7 +161,7 @@ Reconstruct persistent growth from a compact trail and elapsed journey time. Ren
 
 After the Gardener, bring the weapons transfer, the shutdown record and the fused X19 observation together. Use a separate bench action and an explicit warning before the final Resonance sequence. Offer a way out and a named pre-transformation save. No timer or accidental exposure should decide for the player.
 
-The rhythm becomes a heartbeat. A shoot splits the floor, black threads cross the wiring grate and the seat grows around the pilot. The new gait is a fast, heavy gallop. Match the Gardener’s closing shot. This time a purple cloud rolls over the tracks. Let the player continue in the fused machine and revisit the forest they made. Test reliable steering, safe stops, accessible controls and the interaction of the two trails.
+The film opens inside the beating heart. The eyes open, the Witness unfurls from the former drone mount and Tyrell compares the vital signs. The final gallop leaves a violet wake. The album and third stamp lead back to the fused Walker on the same save. The pilot can steer, park, photograph the basin and survey it through the Witness. Five timed beats in Heart view release Frenzy. Keep the wake local to the route and preserve the original forest in the Before Graft save.
 
 ## 9.2 · The crossing remembered
 

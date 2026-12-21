@@ -43,6 +43,8 @@ export type FieldLog = {
   labPhoto?: boolean;
   labShutdown?: boolean;
   graftSeen?: boolean;
+  grafted?: true;
+  graftTrail?: Point[];
   contractFulfilled?: true;
   condition?: Condition;
 };
@@ -107,6 +109,7 @@ export function trackedPin(log?: FieldLog) {
 export function copyFieldLog(log: FieldLog): FieldLog {
   return {
     ...log,
+    ...(log.graftTrail ? { graftTrail: log.graftTrail.map(point => ({ ...point })) } : {}),
     ...(log.samples ? { samples: [...log.samples] } : {}),
     ...(log.pins ? { pins: log.pins.map(pin => ({ ...pin })) } : {}),
     ...(log.condition ? { condition: { ...log.condition, faults: [...log.condition.faults] } } : {}),

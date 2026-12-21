@@ -495,7 +495,7 @@ function showCultureLog(ctx: Voyage, back: () => void) {
     restricted.id = 'graft-research';
     restricted.append(
       element('h4', 'field-heading', 'Restricted trials · Project Graft'),
-      element('p', 'field-status', graftNextStep(log) || 'Graft research complete · retrofit pending'),
+      element('p', 'field-status', log.grafted ? 'Project Graft · Stamp earned' : graftNextStep(log) || 'Graft research complete · Available at the culture bench'),
     );
     tree.append(restricted);
   }
