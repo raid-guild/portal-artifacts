@@ -482,7 +482,11 @@ function showCultureLog(ctx: Voyage, back: () => void) {
     agricultural.append(
       element('h4', 'field-heading', 'Agricultural trials · C6-41'),
       ...(culture?.intakeCompared ? [element('p', 'field-description', intakeObservation)] : []),
-      element('p', 'field-status', gardenerNextStep(log) || 'Gardener research complete · retrofit pending'),
+      element('p', 'field-status', culture?.gardenerFrom !== undefined ? 'The Gardener · Stamp earned'
+        : gardenerNextStep(log) || 'Fit Gardener at the culture bench.'),
+      ...(culture?.gardenerFrom !== undefined
+        ? [element('p', 'field-description', 'Use Propagation to plant. Replay the crossing at the culture bench.')]
+        : []),
     );
     tree.append(agricultural);
   }

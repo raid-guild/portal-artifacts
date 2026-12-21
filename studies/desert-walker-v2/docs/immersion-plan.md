@@ -151,6 +151,8 @@ Build the reusable completion sequence with this first ending. Save before the c
 
 ## 9.0 · The Gardener
 
+The bench saves the retrofit before the film starts. That saved upgrade doubles as the Gardener stamp, so returning pilots can replay the sequence without paying twice. The film shows a possible crossing. Continue exploring returns to the same bench, with the real planting history and vat levels intact.
+
 “We agreed to grow a forest.” Let the pilot keep that promise. Complete the agricultural upgrade through the bench and Resonance. Fit brass tanks, seed plumbing and green shoots to the X19. The first broad wake grows into grasses, flowers and trees. A bird lands. Follow the Walker over a ridge and hold on the living corridor after it disappears. Complete the second stamp and continue in the upgraded machine.
 
 Reconstruct persistent growth from a compact trail and elapsed journey time. Render close growth in detail and distant forest in batches. Test revisits, long drives, save size and older hardware before increasing density.

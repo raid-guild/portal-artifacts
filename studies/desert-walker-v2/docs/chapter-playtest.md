@@ -4,6 +4,22 @@ You’ve been hired to update the survey chart for a failed settlement. Verify s
 
 Open **Walker-Game.html** in a desktop browser with WebGL enabled. Choose **New Journey** for the full crossing. For a shorter session, choose **Saved Journeys → Import save** and load one of the JSON files below. Each is a separate journey. Export any saves you want to keep before moving the game to another browser or location. Photos stay in this browser. Download favorites from the clipboard.
 
+## 9.0 · The Gardener
+
+**Start here for the second ending.** Import [Gardener · Second stamp](../game-tests/fixtures/Walker-90-Second.json). This surveyor has already filed the report at Sirocco. Stand up, walk toward the bunk and focus on the culture bench. Press the brass Gardener switch at the upper right of the bench and complete the Resonance circuit.
+
+**Watch the full transmission.** Track the public release on the Open Colonial Network, listen to Tyrell’s reply, then look for the independent colony’s message before the first bird lands. Try the scene with sound on and check that you can also follow it from the captions. Let your journey photos roll. The completion screen should show two of three endings.
+
+**Continue exploring** returns you to the bench. The new hardware stays on the Walker. Check the exterior with the drone, then enable Propagation and leave Sirocco. The film previews a forest. It spends no vat material and adds no distance or plantings to your journey.
+
+**Replay the cinematic** from the fitted Gardener switch. Skip during the transmission and check that the radio goes quiet, the credits open, and your ending count stays the same.
+
+**Try the other order.** Import [Gardener · Fit at the bench](../game-tests/fixtures/Walker-90-Fit.json) in a fresh browser profile. The Greenhouse paper, first shoot, water comparison and a paid planting are complete. Fit the Gardener before sending the report. After the credits, use Orders at the rear monitor to transmit from Sirocco and earn the other stamp.
+
+**See the grown forest** — Import [Gardener · Established forest](../game-tests/fixtures/Walker-90-Gardener.json). Open **Drone → Controls → Bow** in the goggles, then look past the Walker along the turn. Switch to **Three-quarter** to see the trees behind the Walker. Save, reload and fly over the same curve. Try **Settings → Graphics → Low** on an older machine.
+
+The retrofit applies to new plantings. Earlier footprints keep their original seedlings. The same two vats fuel Propagation, and the trail ages with journey time. The game remembers up to 900 older groves after the original footprints roll off the trail.
+
 ## 8.9 · Contract fulfilled
 
 Import [Sirocco · Report ready](../game-tests/fixtures/Walker-89-Report.json) to start parked with the intake log filed. You can finish the contract without collecting a single specimen.
@@ -13,7 +29,7 @@ Import [Sirocco · Report ready](../game-tests/fixtures/Walker-89-Report.json) t
 3. Check your photo and caption during the credits. Skip the film or the credits independently. On the completion card choose **Continue exploring**.
 4. Check Orders for the completed contract. Return to the seat, release the stabilizers if engaged and press **W** to head inland. Save and reload to check the stamp and album. You can replay retrieval back at Sirocco and try **Return to title**.
 
-The other two endings are still in development. Photos stay in the local journey album and travel separately from exported JSON saves.
+The Gardener ending is also available in this build. Photos stay in the local journey album and travel separately from exported JSON saves.
 
 ## 8.7–8.8 · Return from Sirocco
 
@@ -68,7 +84,7 @@ In a normal journey you might find two rows of fading prints, see a silhouette t
 
 ### Test the long green trail
 
-Import [Long trail](../game-tests/fixtures/Walker-84-Long-Trail.json) with the first shoot, both loads and 4× cruise ready. Press **R**, choose **Propagation** and finish the circuit. Press **W** and hold your course. Watch in **Drone → Controls → Trail** as the green tracks skip the black sand and pick up again beyond it. Check **J → Culture log** after the vats read zero. The remaining steps are already paid for.
+Import [Long trail](../game-tests/fixtures/Walker-84-Long-Trail.json) with the first shoot, both loads and 4× cruise ready. Press **R**, choose **Propagation** and finish the circuit. Press **W** and hold your course. Watch in **Drone → Controls → Bow** as the green tracks skip the black sand and pick up again beyond it. Check **J → Culture log** after the vats read zero. The remaining steps are already paid for.
 
 Import [Half charge](../game-tests/fixtures/Walker-8-Half-Charge.json) to test the empty-vat warning with only 12 planted steps left.
 
@@ -102,7 +118,7 @@ After the first shoot, open **Resonance** in the goggles or press **R** in the c
 Propagation draws the next pair automatically. When supplies run out, the alert names the missing load. Harvest it to resume. To stop deliberately, use the culture bench switch. Restarting with Resonance preserves unused steps. The journey keeps the most recent green tracks, up to 1,920 planted footsteps.
 
 - [Walker-8-Propagation.json](../game-tests/fixtures/Walker-8-Propagation.json) starts with the shoot and both loads. Try canceling the circuit before completing it.
-- [Walker-8-Green-Trail.json](../game-tests/fixtures/Walker-8-Green-Trail.json) starts armed with goggles on. Walk and launch **Drone → Controls → Trail**.
+- [Walker-8-Green-Trail.json](../game-tests/fixtures/Walker-8-Green-Trail.json) starts armed with goggles on. Walk and launch **Drone → Controls → Bow**.
 - [Walker-8-Half-Charge.json](../game-tests/fixtures/Walker-8-Half-Charge.json) starts with 12 plantings left and both vats empty. Finish the batch and check the bench again.
 
 ## 8.1–8.2 · A second look

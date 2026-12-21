@@ -30,6 +30,11 @@ const roamingSignal = [
 ];
 type RearPage = 'status' | 'objectives' | 'signal';
 
+function gardenerOrder(log: FieldLog) {
+  if (log.chapter?.culture?.gardenerFrom !== undefined) return 'The Gardener · Stamp earned.';
+  if (gardenerReady(log)) return 'Fit Gardener at the culture bench.';
+}
+
 function assignment(log: FieldLog, state: DOMStringMap): string[] | undefined {
   if (state.surveyHold) return [state.surveySite!, state.surveyHold];
   if (state.arrived === 'true' && state.drive === 'walking') {
@@ -37,13 +42,12 @@ function assignment(log: FieldLog, state: DOMStringMap): string[] | undefined {
   }
   if (log.contractFulfilled) {
     return ['Contract fulfilled.', 'Retrieval available on request.',
-      state.arrived === 'true' ? 'Close hatch. Unclamp. Press Walk.' : 'Continue survey at discretion.'];
+      gardenerOrder(log) ?? (state.arrived === 'true' ? 'Close hatch. Unclamp. Press Walk.' : 'Continue survey at discretion.')];
   }
   if (reportReady(log)) {
-    const research = graftReady(log) ? 'Restricted research filed.'
-      : gardenerReady(log) ? 'Agricultural research filed.'
+    const research = gardenerOrder(log) ?? (graftReady(log) ? 'Restricted research filed.'
       : intakeComparisonAvailable(log) && !log.chapter?.culture?.intakeCompared ? 'Compare water at culture bench.'
-      : 'See Culture log on clipboard.';
+      : 'See Culture log on clipboard.');
     return ['Intake verified. Report ready.', research,
       state.arrived === 'true' ? 'Close hatch. Unclamp. Press Walk.' : 'Continue survey at discretion.'];
   }

@@ -86,8 +86,10 @@ function enforceOutputBudgets(game: boolean): Plugin {
   // Survey perimeter navigation, weather, guidance and dispatch share 12 KB.
   // Sirocco shore machinery, assisted departure and water comparison add 8 KB.
   // Chapter closing film, album roll, transmission and milestone share 28 KB.
+  // Gardener retrofit, procedural forest, light shafts and wildlife add 32 KB to the campaign.
+  // The cultivation rig, five cinematic shots, score and independent ending stamp add 35 KB.
   // The study retains its original 760 KB limit.
-  const limits = { ...outputBudgets, javascript: outputBudgets.javascript + (game ? 36_000 + 30_000 + 16_000 + 56_000 + 30_000 + 48_000 + 16_000 + 3_000 + 4_000 + 24_000 + 5_000 + 24_000 + 8_000 + 5_000 + 8_000 + 64_000 + 12_000 + 12_000 + 8_000 + 28_000 : 0) };
+  const limits = { ...outputBudgets, javascript: outputBudgets.javascript + (game ? 36_000 + 30_000 + 16_000 + 56_000 + 30_000 + 48_000 + 16_000 + 3_000 + 4_000 + 24_000 + 5_000 + 24_000 + 8_000 + 5_000 + 8_000 + 64_000 + 12_000 + 12_000 + 8_000 + 28_000 + 32_000 + 35_000 : 0) };
   return {
     name: 'walker-build-budgets',
     apply: 'build',
@@ -100,6 +102,8 @@ function enforceOutputBudgets(game: boolean): Plugin {
           const bytes = typeof output.source === 'string' ? Buffer.byteLength(output.source) : output.source.byteLength;
           if (/^assets\/lab-call-[^/]+\.mp3$/.test(output.fileName)) {
             if (!game || bytes > 320_000) this.error(`Lab recording has ${bytes} bytes. Game allowance is 320,000 bytes.`);
+          } else if (/^assets\/gardener-call-[^/]+\.mp3$/.test(output.fileName)) {
+            if (!game || bytes > 400_000) this.error(`Gardener transmission has ${bytes} bytes. Game allowance is 400,000 bytes.`);
           } else if (/^assets\/lab-(?:team|signal)-[^/]+\.webp$/.test(output.fileName)) {
             if (!game || bytes > 480_000) this.error(`Lab image exceeds the game-only 480 KB allowance.`);
           } else if (/^assets\/(?:landing|roamer|perimeter|retrieval)-call-[^/]+\.mp3$/.test(output.fileName)) {
@@ -144,7 +148,7 @@ function voyageEntry(game: boolean): Plugin {
       if (!game && id.endsWith('/src/landing-intro.ts')) return 'export function createLandingIntro() {}';
       if (!game && id.endsWith('/src/survey-relay.ts')) return 'export function createSurveyRelay() {}';
       if (!game && id.endsWith('/src/survey-boundary.ts')) return 'export function boundaryAt() { return { distance: 0, storm: 0, bearing: 0 }; } export function createSurveyBoundary() {} export const perimeterWarning = 0;';
-      if (!game && id.endsWith('/src/retrieval.ts')) return 'export function playRetrieval() {}';
+      if (!game && id.endsWith('/src/retrieval.ts')) return 'export function playRetrieval() {} export function playGardener() {}';
       if (!game && id.endsWith('/src/roamer-call.ts')) return 'export function createRoamerCall() {}';
       if (!game && id.endsWith('/src/look-controls.ts')) return 'export function installLookControls() {}';
       if (!game && id.endsWith('/src/fieldwork.ts')) return 'export function createFieldwork() {}';
@@ -156,6 +160,8 @@ function voyageEntry(game: boolean): Plugin {
       if (!game && id.endsWith('/src/culture-trail.ts')) return 'export function createCultureTrail() {}';
       if (!game && id.endsWith('/src/culture-bench.ts')) return 'export function createCultureBench() {}';
       if (!game && id.endsWith('/src/specimens.ts')) return 'export function createSpecimens() {}';
+      if (!game && id.endsWith('/src/campaign-forest.ts')) return 'export function createCampaignForest() {}';
+      if (!game && id.endsWith('/src/gardener-rig.ts')) return 'export function addCultivationRig() {}';
       if (!game && id.endsWith('/src/resonance.ts')) return 'export function createResonance() {}';
       if (!game && id.endsWith('/src/clipboard.ts')) return 'export function createClipboard() {} export function markWreck() {} export function showRecoveredPage() {}';
       if (!game && id.endsWith('/src/blossoms.ts')) return 'export function createBlossoms() {} export function nearestBlossoms() {}';

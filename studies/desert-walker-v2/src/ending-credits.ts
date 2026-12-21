@@ -9,6 +9,7 @@ const creditCards = [
 ] as const;
 const sceneTime = 4800;
 const albumTimeout = 2400;
+export type Ending = 'contract' | 'gardener';
 type EndingStats = { distance: number; discoveries: number; specimens: number };
 
 function element<Tag extends keyof HTMLElementTagNameMap>(tag: Tag, text = '', id = '') {
@@ -33,9 +34,15 @@ function stat(value: string, label: string) {
 
 const count = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 
-export function playEndingCredits(ctx: Voyage, stats: EndingStats, onContinue: () => void, onTitle: () => void): void {
+export function playEndingCredits(
+  ctx: Voyage, stats: EndingStats, onContinue: () => void, onTitle: () => void, ending: Ending,
+): void {
+  const gardener = ending === 'gardener';
+  const discovered = Number(!!ctx.fieldLog?.contractFulfilled) +
+    Number(ctx.fieldLog?.chapter?.culture?.gardenerFrom !== undefined);
   const dialog = element('dialog', '', 'ending-credits');
   dialog.dataset.stage = 'credits';
+  dialog.dataset.ending = ending;
   dialog.dataset.album = 'loading';
   dialog.setAttribute('aria-labelledby', 'ending-credits-title');
   const roll = element('section', '', 'ending-credit-roll');
@@ -69,9 +76,10 @@ export function playEndingCredits(ctx: Voyage, stats: EndingStats, onContinue: (
   const seal = element('div', '', 'ending-completion-seal');
   seal.setAttribute('aria-hidden', 'true');
   const ordinal = element('p', 'Chapter One  ·  AdaCol2', 'ending-completion-ordinal');
-  const title = element('h2', 'Contract Fulfilled', 'ending-completion-title');
-  const stamp = element('p', '1 of 3 endings discovered', 'ending-completion-progress');
-  const report = element('p', 'Survey received. Retrieval available on request.', 'ending-completion-report');
+  const title = element('h2', gardener ? 'The Gardener' : 'Contract Fulfilled', 'ending-completion-title');
+  const stamp = element('p', discovered + ' of 3 endings discovered', 'ending-completion-progress');
+  const report = element('p', gardener ? 'The Walker is fitted. Arm Propagation to keep planting.'
+    : 'Survey received. Retrieval available on request.', 'ending-completion-report');
   const readings = element('dl', '', 'ending-completion-stats');
   const route = stats.distance >= 1000 ? (stats.distance / 1000).toFixed(2) + ' km' : count.format(stats.distance) + ' m';
   readings.append(stat(route, 'Distance'), stat(count.format(stats.discoveries), 'Discoveries'), stat(count.format(stats.specimens), 'Specimens'));

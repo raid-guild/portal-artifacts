@@ -29,7 +29,8 @@ import { installLookControls } from './look-controls';
 import { createSurveyRelay } from './survey-relay';
 import { createRoamerCall } from './roamer-call';
 import { createLandingIntro } from './landing-intro';
-import { playRetrieval } from './retrieval';
+import { playGardener, playRetrieval } from './retrieval';
+import { addCultivationRig } from './gardener-rig';
 import { bootGame, type Session } from './game-menu';
 import type { Journey } from './saves';
 import { MAX_WAYPOINTS, WRECK, canWalkPastLandmarks, canWalkPastWreck, landmarkClearance, copyFieldLog, roamingVehicleClearance, wreckVehicleClearance, type FieldLog } from './discovery';
@@ -216,6 +217,24 @@ async function start(saved?: Journey, slotId = '',
   scene.add(model);
   const rearCamera = addRearCamera(model, scene, renderer, dunes ? 650 : 210);
   const quality = __GAME__ ? createQuality(renderer, scene, canvas) : undefined;
+  const lowForestDetail = () => canvas.dataset.qualityPreset === 'low' ||
+    (canvas.dataset.qualityPreset === 'auto' && renderer.getPixelRatio() < .85);
+  let cultivationRig: ReturnType<typeof addCultivationRig> | undefined;
+  let seededAt = -Infinity;
+
+  function updateCultivationRig(now: number) {
+    const culture = fieldLog?.chapter?.culture;
+    if (culture?.gardenerFrom === undefined) return;
+    if (!cultivationRig) {
+      cultivationRig = addCultivationRig(model, lowForestDetail());
+      renderer.shadowMap.needsUpdate = true;
+    }
+    const time = gameTime(now);
+    // A successful footfall releases a short pulse, even at slow throttle.
+    const planting = !!culture.armed && drive === 'walking' && time - seededAt < 520;
+    cultivationRig(time / 1000, renderer.getPixelRatio(), planting && !reducedMotion.matches);
+  }
+
 
   function renderDrone(storm: number, draw: () => void) {
     const fog = scene.fog;
@@ -312,6 +331,7 @@ async function start(saved?: Journey, slotId = '',
     if (__GAME__ && pausedAt !== null) return;
     const now = performance.now();
     if (__GAME__) {
+      updateCultivationRig(now);
       const openingShot = landing?.shot(now, camera.aspect);
       if (openingShot) {
         renderCinematic(openingShot, now);
@@ -322,7 +342,7 @@ async function start(saved?: Journey, slotId = '',
         if (instruments) {
           instruments.update(drive, dunePose, reducedMotion.matches);
           const { hour, storm, headlights, time } = instruments.ctx;
-          environment.setAtmosphere(hour, storm, headlights, time);
+          environment.setAtmosphere(hour, storm, headlights, time, camera, __GAME__ && lowForestDetail());
         }
         // Instruments update the roaming Walker before the camera frames its seat.
         const shot = arrivalScene.shot(camera.aspect)!;
@@ -365,7 +385,7 @@ async function start(saved?: Journey, slotId = '',
       const localStorm = view === 'outside'
         ? Number(canvas.dataset.dust) * .92 * (__GAME__ ? 1 - labHaze : 1) : 0;
       effectiveStorm = Math.max(storm, localStorm);
-      environment.setAtmosphere(hour, effectiveStorm, headlights, time);
+      environment.setAtmosphere(hour, effectiveStorm, headlights, time, camera, __GAME__ && lowForestDetail());
       ambience.setHeadlights(headlights > 0);
       ambience.setWeather(effectiveStorm, instruments.ctx.flow);
       if (__GAME__) instruments.renderBench(cultureShot?.reveal);
@@ -602,8 +622,12 @@ async function start(saved?: Journey, slotId = '',
     setting = throttle, frameSeconds = 0): GaitState {
     const state = exterior.setGait(seconds, parkRequest, steer, setting);
     const travel = previousDistance + state.distance;
+    const culture = __GAME__ ? fieldLog?.chapter?.culture : undefined;
+    const planting = culture?.gardenerFrom !== undefined ? culture : undefined;
+    const lastTrail = planting?.trail?.at(-1);
     const footprints = environment.setPose(state.pose, travelOrigin, state.landings,
       __GAME__ ? gameTime() : undefined);
+    if (__GAME__ && planting && planting.trail?.at(-1) !== lastTrail) seededAt = gameTime();
     if (dunes) {
       dunePose = state.pose;
       if (__GAME__ && fieldLog) {
@@ -1441,6 +1465,17 @@ async function start(saved?: Journey, slotId = '',
         if (drive === 'walking') exterior.holdCourse();
         cultureScene?.begin(saved);
         return saved;
+      },
+      playGardener() {
+        clearSteering();
+        stopDialDrag();
+        deck.stopInput();
+        if (drive === 'walking') exterior.holdCourse();
+        return playGardener({
+          ctx: instruments!.ctx, renderer, scene, model, reduced: reducedMotion, render,
+          initialVolume: canvas.dataset.sound === 'on' ? relayVolume : 0,
+          pause: value => session?.pause(value), persist: () => persist?.() ?? false,
+        });
       },
       monitorHit: event => rearConsole?.hit(event),
       onWorms() {

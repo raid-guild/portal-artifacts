@@ -2,6 +2,12 @@
 
 [Play The Long Crossing](https://artifacts.raidguild.org/the-long-crossing/) in a standalone browser tab. Journey saves belong to the current browser and origin. Use Saved Journeys to export or import a crossing between the offline and hosted editions.
 
+### 9.0 · The Gardener
+
+Complete the Greenhouse and Sirocco research, then fit the Gardener at the culture bench through Resonance. The X19 gains a cultivation rig, and new plantings grow into forest. The Gardener broadcasts the research on the Open Colonial Network. Watch for replies from Tyrell and an independent colony before the journey photo credits. Continue exploring keeps the upgraded Walker. [Try the retrofit and established forest saves](docs/chapter-playtest.md#90--the-gardener).
+
+Tyrell’s executive transmission uses the Kokoro-82M v1.0 `bm_george` voice, rendered locally with sherpa-onnx and mixed with generated radio effects. The recording and captions are included in the offline game.
+
 ### 8.9 · Contract fulfilled
 
 [Play the first ending](docs/chapter-playtest.md#89--contract-fulfilled). Send the report from Orders at Sirocco. The retrieval film leads into credits with your local journey photos. Continue exploring keeps the same save and stamps the contract. The original Web Audio score accompanies a synthesized Tyrell transmission made with FFmpeg’s Flite kal16 voice and generated radio noise.
