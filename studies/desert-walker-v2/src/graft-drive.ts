@@ -6,7 +6,7 @@ export type GraftImpact = { name: string; x: number; y: number; z: number };
 export type GraftFrame = { distance: number; phase: number; speed: number; impacts: GraftImpact[] };
 type Leg = ReturnType<typeof addExterior>['studyLegs'][number];
 type Ground = {
-  move(distance: number): number;
+  move(distance: number, dt: number): number;
   height(x: number, z: number): number;
   anchor(x: number, z: number, into: Vector3): Vector3;
   relative(anchor: Vector3, into: Vector3): Vector3;
@@ -77,7 +77,7 @@ export function createGraftDrive(walker: Object3D, legs?: readonly Leg[], ground
     }
   }
 
-  function update(dt: number, mode: GraftPace): GraftFrame {
+  function update(dt: number, mode: GraftPace, solvePose = true): GraftFrame {
     const step = clamp(dt, 0, .09);
     const gallop = mode === 'gallop';
     if (!initialized) {
@@ -93,7 +93,7 @@ export function createGraftDrive(walker: Object3D, legs?: readonly Leg[], ground
     stride += step * rate * lerp(.70, 1, intensity);
     const phase = cycle(stride);
     speed = velocity * (1 + .06 * blend * Math.sin(phase * Math.PI * 4 + .38));
-    const travel = ground?.move(speed * step) ?? speed * step;
+    const travel = ground?.move(speed * step, step) ?? speed * step;
     distance += travel;
     if (step > 0) speed = travel / step;
 
@@ -144,11 +144,6 @@ export function createGraftDrive(walker: Object3D, legs?: readonly Leg[], ground
       foot.progress = p;
       foot.localPhase = local;
       const reach = p ** 2 * (3 - 2 * p);
-      const arc = Math.sin(p * Math.PI) ** 2;
-      const fore = slot >= 2;
-      const kick = lerp(.18, fore ? .71 : .79, blend) * (.43 + .57 * intensity);
-      const curl = blend * intensity * Math.sin(Math.PI * 2 * p) * (fore ? -.29 : .34) * Math.sin(Math.PI * p);
-      const lift = kick * arc + .44 * Math.abs(Math.sin(curl));
       const ankle = leg.ankle;
       const toeX = foot.swing ? lerp(foot.from, foot.to, reach) : foot.anchor;
       let x = toeX + distance;
@@ -162,6 +157,12 @@ export function createGraftDrive(walker: Object3D, legs?: readonly Leg[], ground
         x = relative.x;
         z = relative.z;
       }
+      if (!solvePose) continue;
+      const arc = Math.sin(p * Math.PI) ** 2;
+      const fore = slot >= 2;
+      const kick = lerp(.18, fore ? .71 : .79, blend) * (.43 + .57 * intensity);
+      const curl = blend * intensity * Math.sin(Math.PI * 2 * p) * (fore ? -.29 : .34) * Math.sin(Math.PI * p);
+      const lift = kick * arc + .44 * Math.abs(Math.sin(curl));
       const y = ground ? Math.max(ground.height(x, z), ground.height(x - .43, z),
         ground.height(x + .43, z), ground.height(x, z - .36), ground.height(x, z + .36)) : 0;
       foot.target.set(x, ankle.y + lift + y, z);
@@ -170,6 +171,10 @@ export function createGraftDrive(walker: Object3D, legs?: readonly Leg[], ground
       if (fore) frontLoad += load;
       else rearLoad += load;
     }
+
+    // Intermediate steps still track planted feet and impacts. Sample slopes
+    // and solve the visible chassis once per painted frame.
+    if (!solvePose) return { distance, phase, speed, impacts };
 
     const effort = blend * intensity;
     // Rear push, a brief release of the full mass, then front suspension sink.

@@ -1,4 +1,4 @@
-import { condition, faultIds, fullThrottleSeconds, stormDamageSeconds, type Condition, type Fault } from './condition';
+import { condition, faultIds, fullThrottleSeconds, stormDamageSeconds, stormSheltered, type Condition, type Fault } from './condition';
 import { fixedFlowerIds, fixedSite, fixedSiteIds, fixedWellIds, sampleIds, seededSiteIds, seededWellCatalogue,
   type Chapter, type SampleId, type SiteId, type WellId } from './chapter';
 import { cultureBatchSteps, cultureTrailSteps, legacyCultureContacts, maxCultureContacts, type Culture } from './culture';
@@ -453,6 +453,8 @@ function readSlot(value: unknown): Slot {
   if (journey.basinVersion !== undefined && journey.basinVersion !== 2) {
     throw new Error('This survey chart is unsupported.');
   }
+  const fieldLog = journey.fieldLog === undefined ? undefined : readFieldLog(journey.fieldLog);
+  const storm = number(journey.storm, 0, 1);
   return {
     version: 1,
     id: slot.id,
@@ -470,7 +472,7 @@ function readSlot(value: unknown): Slot {
       cabinLights: flag(journey.cabinLights),
       hour: number(journey.hour, 0, 24),
       flow: flag(journey.flow),
-      storm: number(journey.storm, 0, 1),
+      storm: stormSheltered(fieldLog) ? 0 : storm,
       headlights: number(journey.headlights, 0, 1),
       battery: number(journey.battery, 0, 1),
       radio: {
@@ -479,7 +481,7 @@ function readSlot(value: unknown): Slot {
         volume: number(radio.volume, 0, 100),
       },
       route: array(journey.route, 1200).map(point),
-      ...(journey.fieldLog === undefined ? {} : { fieldLog: readFieldLog(journey.fieldLog) }),
+      ...(fieldLog ? { fieldLog } : {}),
       prints: array(journey.prints, maxPrints).map(value => {
         const p = object(value);
         const id = number(p.id, 0, Number.MAX_SAFE_INTEGER);

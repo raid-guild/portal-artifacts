@@ -102,12 +102,35 @@ for (const { name, contractFulfilled } of [
     await tick(.48);
     await expect(canvas).toHaveAttribute('data-camera', 'culture');
 
-    async function openRetrofit() {
+    const interlock = page.locator('#gardener-interlock');
+    const unit = page.locator('#resonance-unit');
+    async function openInterlock() {
       await click('inspect');
-      await page.getByRole('button', { name: 'Fit Gardener', exact: true }).evaluate((button: HTMLButtonElement) => button.click());
-      await expect(page.locator('#resonance-unit')).toHaveAttribute('data-target', 'gardener');
+      await page.getByRole('button', { name: 'Install cultivation array', exact: true }).evaluate((button: HTMLButtonElement) => button.click());
+      await expect(interlock).toBeVisible();
+      await expect(unit).toHaveCount(0);
+    }
+    async function openRetrofit() {
+      await openInterlock();
+      await click('gardener-confirm');
+      await expect(unit).toHaveAttribute('data-target', 'gardener');
     }
 
+    await openInterlock();
+    await expect(page.locator('#gardener-disconnect')).toBeFocused();
+    await expect(interlock).toContainText('model weights');
+    await expect(interlock).toContainText('suspends retrieval');
+    if (!contractFulfilled) await expect(interlock).toContainText('open Orders at Sirocco');
+    const [exported] = await Promise.all([page.waitForEvent('download'), click('gardener-export')]);
+    const recovery = parseSave(readFileSync((await exported.path())!, 'utf8'));
+    expect(recovery.name).toMatch(/Before Publication$/);
+    expect(Boolean(recovery.journey.fieldLog?.contractFulfilled)).toBe(contractFulfilled);
+    expect(recovery.journey.fieldLog?.chapter?.culture?.gardenerFrom).toBeUndefined();
+    await page.screenshot({ path: info.outputPath('publication-interlock.jpg'), quality: 90, timeout: 60_000 });
+    await (contractFulfilled ? click('gardener-disconnect') : page.keyboard.press('Escape'));
+    await expect(interlock).toHaveCount(0);
+    await expect(canvas).not.toHaveAttribute('data-retrieval', 'film');
+    expect((await saved(page)).journey.fieldLog!.chapter!.culture!.gardenerFrom).toBeUndefined();
     await openRetrofit();
     await page.keyboard.press('Escape');
     expect((await saved(page)).journey.fieldLog!.chapter!.culture!.gardenerFrom).toBeUndefined();
@@ -225,8 +248,14 @@ for (const { name, contractFulfilled } of [
     expect(continued.journey.pose).toEqual(initial.journey.pose);
     expect(continued.journey.fieldLog!.chapter!.culture).toEqual(after);
 
+    await page.keyboard.press('j');
+    await click('survey-contract');
+    const contractPage = page.locator('#contract-page');
+    await expect(contractPage).toContainText('Contract suspended · Enforcement dispatched');
+    if (contractFulfilled) await expect(contractPage).toContainText('Previous retrieval authorization withdrawn.');
+    await page.keyboard.press('Escape');
     await click('inspect');
-    await page.getByRole('button', { name: 'Replay Gardener ending', exact: true })
+    await page.getByRole('button', { name: 'Review transmission', exact: true })
       .evaluate((button: HTMLButtonElement) => button.click());
     await expect(canvas).toHaveAttribute('data-retrieval', 'film');
     if (contractFulfilled) {

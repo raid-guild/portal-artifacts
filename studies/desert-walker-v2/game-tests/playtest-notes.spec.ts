@@ -18,9 +18,12 @@ test('playtest history and official credits work offline', async ({page},info)=>
     const dialog=page.locator('#game-dialog');
     await expect(dialog.locator('details').filter({hasText:'separate vats'})).toContainText('separate vats');
     await expect(dialog.locator('details').filter({hasText:'separate vats'})).toContainText('480 planted footfalls');
-    await expect(dialog.locator('article h3')).toHaveText('Project Graft');
-    await expect(dialog.locator('article')).toContainText('Before Graft');
-    await expect(dialog.locator('article')).toContainText('Witness');
+    await expect(dialog.locator('article h3')).toHaveText('The Crossing Remembered');
+    await expect(dialog.locator('article')).toContainText('Journey Archive');
+    await expect(dialog.locator('article')).toContainText('send the survey report first');
+    const graft = dialog.locator('details').filter({hasText:'9.1 · Project Graft'});
+    await expect(graft).toContainText('Before Graft');
+    await expect(graft).toContainText('Witness');
     await expect(dialog.locator('details').filter({hasText:'9.0 · The Gardener'})).toContainText('Replay the cinematic', {ignoreCase:true});
     await expect(dialog.locator('summary').filter({ hasText: '8.9 · Contract fulfilled' })).toBeVisible();
     await expect(dialog.locator('article')).toHaveAttribute('data-version',await notes.locator('span').innerText());
@@ -40,8 +43,9 @@ test('playtest history and official credits work offline', async ({page},info)=>
   expect(errors).toEqual([]);
 });
 
-test('title counts the two endings independently across saved journeys', async ({ page }) => {
+test('title counts earned endings independently across saved journeys', async ({ page }) => {
   const url = pathToFileURL(resolve('dist-game/Walker-Game.html')).href;
+  const merged = JSON.parse(readFileSync('game-tests/fixtures/Walker-91-Graft.json', 'utf8'));
   const grove = JSON.parse(readFileSync('game-tests/fixtures/Walker-90-Gardener.json', 'utf8'));
   const contract = JSON.parse(readFileSync('game-tests/fixtures/Walker-89-Report.json', 'utf8'));
   contract.journey.fieldLog.contractFulfilled = true;
@@ -52,6 +56,7 @@ test('title counts the two endings independently across saved journeys', async (
     [[contract], 'Contract fulfilled · 1 of 3 endings discovered'],
     [[grove], 'The Gardener · 1 of 3 endings discovered'],
     [[contract, grove], 'Contract fulfilled · The Gardener · 2 of 3 endings discovered'],
+    [[merged], 'Contract fulfilled · The Gardener · Project Graft · 3 of 3 endings discovered'],
   ] as const) {
     await page.evaluate(saved => localStorage.setItem('the-long-crossing.journeys.v1', JSON.stringify(saved)), slots);
     await page.reload();

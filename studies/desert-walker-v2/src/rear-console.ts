@@ -2,7 +2,7 @@ import { Raycaster, Vector2, type Camera } from 'three';
 import { faultIds, type Fault } from './condition';
 import { perimeterAdvice } from './advisory';
 import type { FieldLog } from './discovery';
-import { gardenerReady, graftReady, intakeComparisonAvailable, reportReady } from './research';
+import { contractState, gardenerReady, intakeComparisonAvailable, reportReady } from './research';
 import { acknowledgeFaults, hasUnreadFaults, repairLocations } from './system-status';
 import type { addRearCamera } from './rear-camera';
 import type { createDronePanel } from './drone-panel';
@@ -30,29 +30,30 @@ const roamingSignal = [
 ];
 type RearPage = 'status' | 'objectives' | 'signal';
 
-function gardenerOrder(log: FieldLog) {
-  if (log.chapter?.culture?.gardenerFrom !== undefined) return 'The Gardener · Stamp earned.';
-  if (gardenerReady(log)) return 'Fit Gardener at the culture bench.';
-}
-
 function assignment(log: FieldLog, state: DOMStringMap): string[] | undefined {
   if (state.surveyHold) return [state.surveySite!, state.surveyHold];
   if (state.arrived === 'true' && state.drive === 'walking') {
     return ['Turning away from shore.', 'Steering returns on open sand.'];
   }
-  if (log.contractFulfilled) {
-    return ['Contract fulfilled.', 'Retrieval available on request.',
-      gardenerOrder(log) ?? (state.arrived === 'true' ? 'Close hatch. Unclamp. Press Walk.' : 'Continue survey at discretion.')];
+  const contract = contractState(log);
+  const departure = state.arrived === 'true' ? 'Close hatch. Unclamp. Press Walk.' : undefined;
+  if (contract === 'quarantine') return ['Tyrell · Quarantine ordered.'];
+  if (contract === 'suspended') {
+    return ['Tyrell · Contract suspended.', 'Enforcement dispatched.', departure ?? 'Cultivation system online.'];
+  }
+  if (contract === 'authorized') {
+    return ['Retrieval authorized.', 'Awaiting your request.', departure ?? (gardenerReady(log)
+      ? 'Cultivation array ready to fit.' : 'Continue survey at discretion.')];
   }
   if (reportReady(log)) {
-    const research = gardenerOrder(log) ?? (graftReady(log) ? 'Restricted research filed.'
+    const research = gardenerReady(log) ? 'Cultivation array ready to fit.'
       : intakeComparisonAvailable(log) && !log.chapter?.culture?.intakeCompared ? 'Compare water at culture bench.'
-      : 'See Culture log on clipboard.');
+      : 'See Culture log on clipboard.';
     return ['Intake verified. Report ready.', research,
-      state.arrived === 'true' ? 'Close hatch. Unclamp. Press Walk.' : 'Continue survey at discretion.'];
+      departure ?? 'Continue survey at discretion.'];
   }
   if (state.arrived === 'true') {
-    const checkpoint = state.returnCheckpoint === 'saved' ? 'Return checkpoint in Saved Journeys.'
+    const checkpoint = state.returnCheckpoint === 'saved' ? 'Navigation record secured.'
       : state.returnCheckpoint ? 'Export return checkpoint from Menu.' : 'Press Walk to return inland.';
     return ['File the log by the shore pump.', 'Stabilize and take the stairs.', checkpoint];
   }
@@ -127,14 +128,17 @@ export function createRearConsole(
   const ray = new Raycaster();
   const cursor = new Vector2();
 
-  function canTransmit() {
-    return !!openRetrieval && reportReady(log) && !briefing && active === 'objectives' &&
-      canvas.dataset.camera === 'monitor' && canvas.dataset.arrived === 'true' &&
-      canvas.dataset.drive === 'parked' && canvas.dataset.wreckScene !== 'playing';
+  function reportAction() {
+    if (!openRetrieval || !reportReady(log) || briefing || active !== 'objectives' ||
+        canvas.dataset.camera !== 'monitor' || canvas.dataset.arrived !== 'true' ||
+        canvas.dataset.drive !== 'parked' || canvas.dataset.wreckScene === 'playing') return;
+    const contract = contractState(log);
+    if (contract === 'active') return 'Send report';
+    if (contract === 'authorized') return 'Review retrieval authorization';
   }
 
   reportKey.onclick = () => {
-    if (canTransmit() && !canvas.dataset.retrieval && !document.querySelector('dialog[open]')) openRetrieval?.();
+    if (reportAction() && !canvas.dataset.retrieval && !document.querySelector('dialog[open]')) openRetrieval?.();
   };
 
   function repair(id: Fault) {
@@ -234,7 +238,8 @@ export function createRearConsole(
       const perimeter = perimeterAdvice(canvas.dataset);
       const task = perimeter ? [perimeter.status, perimeter.action, perimeter.bearing] : assignment(log, canvas.dataset);
       const relay = perimeter ? ['Survey Control transmission.', canvas.dataset.perimeter === 'warning' ? 'Automatic turnaround armed.' : '']
-        : log.relayReceived && !reportReady(log) ? ['Ignore plume at 025° from landing.', 'Off course risks termination.'] : [];
+        : log.relayReceived && contractState(log) === 'active' && !reportReady(log)
+          ? ['Ignore plume at 025° from landing.', 'Off course risks termination.'] : [];
       const notice = [...(task ?? []), ...relay].filter(Boolean).join(' ');
       // Treat a changing bearing as instrument data, not another incoming message.
       const order = perimeter?.status ?? notice;
@@ -253,13 +258,13 @@ export function createRearConsole(
         task?.[0] ?? 'Verify water at Sirocco Oasis.',
         task?.[1] ?? 'Hold your assigned course.',
         task?.[2] ?? '',
-        relay[0] ?? 'Awaiting survey control.',
+        relay[0] ?? '',
         relay[1] ?? '',
       ] : undefined;
       const description = lines?.filter(Boolean).join(' ');
-      if (description && objectiveKey.ariaDescription !== description) objectiveKey.ariaDescription = description;
+      if (objectiveKey.ariaDescription !== (description ?? '')) objectiveKey.ariaDescription = description ?? '';
       const orderLight = unread ? reduced ? 1 : .85 + .15 * Math.cos(time * 3.7) : 0;
-      const reportLabel = canTransmit() ? (log.contractFulfilled ? 'Replay retrieval' : 'Send report') : undefined;
+      const reportLabel = reportAction();
       reportKey.hidden = !reportLabel;
       if (reportLabel && reportKey.textContent !== reportLabel) reportKey.textContent = reportLabel;
       const archived = !!openLabRecording && !!log.labRecording && active === 'signal';

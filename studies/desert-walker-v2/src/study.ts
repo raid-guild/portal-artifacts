@@ -29,12 +29,12 @@ import { installLookControls } from './look-controls';
 import { createSurveyRelay } from './survey-relay';
 import { createRoamerCall } from './roamer-call';
 import { createLandingIntro } from './landing-intro';
-import { playGardener, playGraft, playRetrieval } from './retrieval';
+import { playGardener, playGraft, playRetrieval, replayEnding } from './retrieval';
 import { createGraftCampaign } from './graft-campaign';
 import type { GraftFrame } from './graft-drive';
 import { addCultivationRig } from './gardener-rig';
 import { bootGame, type Session } from './game-menu';
-import type { Journey } from './saves';
+import type { Journey, Slot } from './saves';
 import { MAX_WAYPOINTS, WRECK, canWalkPastLandmarks, canWalkPastWreck, landmarkClearance, copyFieldLog, roamingVehicleClearance, wreckVehicleClearance, type FieldLog } from './discovery';
 import { createWreck } from './wreck';
 import { onWormBed } from './worms';
@@ -44,7 +44,7 @@ import { labHazeAt } from './lab-conditions';
 import { createSurveyBoundary, perimeterWarning } from './survey-boundary';
 import { growth } from './harvest';
 import { nextSurvey, surveyKind, visit, withinSite } from './expedition';
-import { devControls, fault } from './condition';
+import { devControls, fault, stormSheltered } from './condition';
 import { nearestBlossoms } from './blossoms';
 import { createArrivalScene, type SurveySite } from './arrival';
 import { createCultureScene } from './culture-scene';
@@ -113,8 +113,10 @@ type View = keyof typeof exteriorViews | 'cockpit';
 
 async function start(saved?: Journey, slotId = '',
   beforeLandfall?: (pose: Journey['pose']) => 'saved' | 'full' | 'unavailable',
-  persist?: () => boolean, beforeGraft?: () => boolean): Promise<Session | undefined> {
+  persist?: () => boolean, beforeGraft?: () => boolean,
+  reportSlot?: () => Slot | undefined, exportBeforePublication?: () => boolean): Promise<Session | undefined> {
   const params = new URLSearchParams(window.location.search);
+  const exporting = params.has('export');
   const shorePreview = !__GAME__ && params.has('shore');
   const dunes = __GAME__ || params.has('dunes') || shorePreview;
   if (!dunes) {
@@ -262,7 +264,7 @@ async function start(saved?: Journey, slotId = '',
 
   function refreshRear(feed?: Parameters<typeof rearCamera.refresh>[0]) {
     rearCamera.refresh(feed);
-    if (params.has('measure') || params.has('export')) canvas.dataset.monitorFeed = feed ? 'drone' : 'rear';
+    if (params.has('measure') || exporting) canvas.dataset.monitorFeed = feed ? 'drone' : 'rear';
   }
 
   const size = bounds.getSize(new THREE.Vector3());
@@ -395,7 +397,7 @@ async function start(saved?: Journey, slotId = '',
           volume: relayVolume, paused: pausedAt !== null || document.hidden || !!arrivalScene?.active || !!cultureShot });
         rearConsole?.update(time, reducedMotion.matches);
       }
-      const localStorm = view === 'outside'
+      const localStorm = view === 'outside' && (!__GAME__ || !stormSheltered(fieldLog))
         ? Number(canvas.dataset.dust) * .92 * (__GAME__ ? 1 - labHaze : 1) : 0;
       effectiveStorm = Math.max(storm, localStorm);
       environment.setAtmosphere(hour, effectiveStorm, headlights, time, camera, __GAME__ && lowForestDetail());
@@ -411,7 +413,7 @@ async function start(saved?: Journey, slotId = '',
       const droneState = drone?.snapshot;
       const useDrone = view === 'monitor' && !!dronePanel?.active && droneState?.phase !== 'docked';
       if (__GAME__ && rearConsole?.active) {
-        if (measure || params.has('export')) canvas.dataset.monitorFeed = canvas.dataset.rearPage;
+        if (measure || exporting) canvas.dataset.monitorFeed = canvas.dataset.rearPage;
         // Force a fresh frame when the console switches back to either camera.
         lastRearSky = '';
         droneFeed = false;
@@ -1213,6 +1215,8 @@ async function start(saved?: Journey, slotId = '',
     }
   }
 
+  let mergedShadowAt = -Infinity;
+  let mergedLandmarksAt = -Infinity;
   function updateMergedTerrain(pose: typeof dunePose, eye: THREE.Camera, distance: number, frame: GraftFrame, film: boolean) {
     const now = performance.now();
     let needsShadows = film;
@@ -1220,8 +1224,9 @@ async function start(saved?: Journey, slotId = '',
       dunePose = pose;
       duneElevation = heightAt(pose.x, pose.z);
       const nextDrive = graft!.driveState;
-        needsShadows = nextDrive === 'walking' || canvas.dataset.drive !== nextDrive ||
-          canvas.dataset.witness === 'unfurling' || canvas.dataset.witness === 'folding';
+      const moving = nextDrive === 'walking' ||
+        canvas.dataset.witness === 'unfurling' || canvas.dataset.witness === 'folding';
+      needsShadows = canvas.dataset.drive !== nextDrive || now - mergedShadowAt >= (moving ? 66 : 500);
       if (canvas.dataset.drive !== nextDrive) canvas.dataset.drive = nextDrive;
       canvas.dataset.travel = (previousDistance + distance).toFixed(4);
       canvas.dataset.heading = THREE.MathUtils.radToDeg(pose.yaw).toFixed(4);
@@ -1232,9 +1237,15 @@ async function start(saved?: Journey, slotId = '',
         arrived = false;
         canvas.dataset.arrived = 'false';
       }
-        needsShadows = instruments!.update(nextDrive, pose, reducedMotion.matches) || needsShadows;
+      instruments!.update(nextDrive, pose, reducedMotion.matches);
+      if (now - mergedLandmarksAt >= 85) {
+        mergedLandmarksAt = now;
+        const { time, reduced } = instruments!.ctx;
+        wreckSite!.update(time, 0, reduced);
+        landmarks?.update(pose, time, 0, fieldLog!, reduced);
+      }
     }
-    const { hour, storm, headlights, time } = instruments!.ctx;
+    const { hour, headlights, time } = instruments!.ctx;
     const c = Math.cos(pose.yaw), s = Math.sin(pose.yaw);
     const contacts = film ? [] : frame.impacts.map((impact, index) => {
       const x = impact.x - travelOrigin.x, z = impact.z - travelOrigin.z;
@@ -1242,9 +1253,12 @@ async function start(saved?: Journey, slotId = '',
         worldZ: pose.z - x * s + z * c, yaw: pose.yaw };
     });
     environment.setPose(pose, travelOrigin, contacts, gameTime(now));
-    environment.setAtmosphere(hour, storm, headlights, time, eye, lowForestDetail());
+    environment.setAtmosphere(hour, 0, headlights, time, eye, lowForestDetail());
     if (!film) quality?.frame(now, graft!.driveState === 'walking');
-    if (needsShadows) renderer.shadowMap.needsUpdate = true;
+    if (needsShadows) {
+      mergedShadowAt = now;
+      renderer.shadowMap.needsUpdate = true;
+    }
   }
 
 
@@ -1293,7 +1307,7 @@ async function start(saved?: Journey, slotId = '',
     });
     const gear = document.getElementById('graft-photos');
     if (gear) attachGraftShutter?.(gear);
-    if (params.has('export')) Reflect.set(window, 'walkerGraft', graft.qa);
+    if (exporting) Reflect.set(window, 'walkerGraft', graft.qa);
     graft.render();
     return graft;
   }
@@ -1499,7 +1513,7 @@ async function start(saved?: Journey, slotId = '',
         () => playRetrieval({
           ctx: instruments!.ctx, renderer, scene, model, reduced: reducedMotion, render,
           initialVolume: canvas.dataset.sound === 'on' ? relayVolume : 0,
-          pause: value => session?.pause(value), persist: () => persist?.() ?? false,
+          pause: value => session?.pause(value), persist: () => persist?.() ?? false, reportSlot,
         }));
       scope = createPeriscope({
         model, canvas, groundHeight, render,
@@ -1587,9 +1601,10 @@ async function start(saved?: Journey, slotId = '',
         return playGardener({
           ctx: instruments!.ctx, renderer, scene, model, reduced: reducedMotion, render,
           initialVolume: canvas.dataset.sound === 'on' ? relayVolume : 0,
-          pause: value => session?.pause(value), persist: () => persist?.() ?? false,
+          pause: value => session?.pause(value), persist: () => persist?.() ?? false, reportSlot,
         });
       },
+      exportBeforePublication: () => exportBeforePublication?.() ?? false,
       beforeGraft: () => beforeGraft?.() ?? false,
       playGraft() {
         const merged = activateGraft();
@@ -1597,7 +1612,7 @@ async function start(saved?: Journey, slotId = '',
         return playGraft({
           ctx: instruments!.ctx, renderer, scene, model, reduced: reducedMotion, render,
           initialVolume: canvas.dataset.sound === 'on' ? relayVolume : 0,
-          pause: value => session?.pause(value), persist: () => persist?.() ?? false,
+          pause: value => session?.pause(value), persist: () => persist?.() ?? false, reportSlot,
           drawGraft: merged.drawFilm,
         });
       },
@@ -2181,7 +2196,7 @@ async function start(saved?: Journey, slotId = '',
     renderer.shadowMap.needsUpdate = true;
     render();
   });
-  if (params.has('export')) {
+  if (exporting) {
     window.walkerModel = model;
     window.walkerHatch = hatch;
     window.walkerDrone = drone;
@@ -2231,7 +2246,8 @@ async function start(saved?: Journey, slotId = '',
           pose: { ...dunePose, yaw: THREE.MathUtils.euclideanModulo(dunePose.yaw + Math.PI, Math.PI * 2) - Math.PI },
           distance: Number(canvas.dataset.travel) || 0,
           throttle, arrived, stable: stabilized, cabinLights,
-          hour, flow, storm: devControls() ? manualStorm ?? storm : storm, headlights, battery: drone!.snapshot.battery,
+          hour, flow, storm: stormSheltered(fieldLog) ? 0 : devControls() ? manualStorm ?? storm : storm,
+          headlights, battery: drone!.snapshot.battery,
           ...instruments!.captureInstruments(),
           prints: environment.capturePrints!(),
           ...(fieldLog ? { fieldLog: copyFieldLog(fieldLog) } : {}),
@@ -2280,6 +2296,14 @@ async function start(saved?: Journey, slotId = '',
           lastTick = now;
           driveFrame = requestAnimationFrame(animateDrive);
         }
+      },
+      replay(ending, snapshot, onExit) {
+        return replayEnding({
+          ctx: instruments!.ctx, renderer, scene, model, reduced: reducedMotion, render,
+          initialVolume: canvas.dataset.sound === 'on' ? relayVolume : 0,
+          pause: value => session?.pause(value), persist: () => false,
+          drawGraft: ending === 'graft' ? graft?.drawFilm : undefined,
+        }, ending, snapshot, onExit);
       },
       sound: setSound,
       graphics(settings) {

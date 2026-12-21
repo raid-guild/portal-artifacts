@@ -121,13 +121,30 @@ body.game #rear-transmit-report:not(:focus-visible) {
 #instrument:has(#graft-warning) {
   border-color: #aa6370;
 }
-#graft-warning {
+.bench-interlock {
   max-width: 34rem;
   line-height: 1.55;
 }
-#graft-warning > p:first-child { margin-top: 0; }
-#graft-warning [role="alert"] { color: #ffc39b; }
+.bench-interlock > p:first-child { margin-top: 0; }
+.bench-interlock [role="alert"] { color: #ffc39b; }
+.bench-interlock-signal, .bench-interlock-detail, .bench-interlock output {
+  font: .82rem/1.4 "Ubuntu Mono", monospace;
+}
+.bench-interlock-signal {
+  color: #e7ab91;
+  letter-spacing: .075em;
+  padding-bottom: .75rem;
+  border-bottom: 1px solid #a3736780;
+}
+.bench-interlock-detail { color: #dcc7b6; }
 #graft-confirm { border-color: #aa6370; color: #ffdfdb; }
+#instrument:has(#gardener-interlock), #gardener-confirm { border-color: #879a72; }
+#gardener-interlock .bench-interlock-signal { color: #cedfb3; border-color: #879a7280; }
+#gardener-confirm, #gardener-interlock output { color: #e0ecc9; }
+#gardener-interlock { margin-inline: auto; max-width: 100%; }
+#gardener-interlock button { min-height: 44px; font-size: 1rem; }
+#gardener-interlock .bench-interlock-detail { font-size: .95rem; }
+#gardener-interlock output:empty { display: none; }
 #retrieval-film[data-ending="graft"] {
   background: linear-gradient(180deg, #1b1220ec, transparent 17%, transparent 77%, #1b1220);
   box-shadow: inset 0 1.8rem #1b1220, inset 0 -1.8rem #1b1220;

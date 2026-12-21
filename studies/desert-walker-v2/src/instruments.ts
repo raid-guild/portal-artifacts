@@ -839,7 +839,7 @@ function createChart(ctx: Voyage) {
         draw(pose);
       },
     } : {}),
-    sample(pose: Point & { yaw: number }, now: number) {
+    sample(pose: Point & { yaw: number }, now: number, recordOnly?: boolean) {
       const previous = points[points.length - 1];
       if (Math.hypot(previous.x - pose.x, previous.z - pose.z) >= interval) {
         points.push({ x: pose.x, z: pose.z });
@@ -849,6 +849,7 @@ function createChart(ctx: Voyage) {
           interval *= 2;
         }
       }
+      if (__GAME__ && recordOnly) return;
       const chartChanged = __GAME__ && (drawnContact !== chartRevision() || drawnWaypoint !== (ctx.fieldLog?.waypoint ?? 'contact'));
       const needsUpdate = dirty || chartChanged || Math.abs(pose.yaw - lastBearing) > .07
         || chart.isConnected && (Math.hypot(pose.x - drawnPose.x, pose.z - drawnPose.z) > .05
@@ -867,6 +868,7 @@ type JourneyInstruments = Pick<Journey, 'radio' | 'route'>;
 type Cab = Module & {
   captureInstruments(): JourneyInstruments;
   restoreInstruments(save: JourneyInstruments): void;
+  recordRoute(): void;
   refreshReceiver(): void;
   markWaypoint?(point: PointToMark): boolean;
 };
@@ -1312,6 +1314,9 @@ export function makeCab(ctx: Voyage) {
           radio: { live: liveMode, tune: tuner.range.valueAsNumber, volume: volume.range.valueAsNumber },
           route: map.captureRoute!(),
         };
+      },
+      recordRoute() {
+        map.sample(ctx.pose, ctx.time, true);
       },
       restoreInstruments(save: JourneyInstruments) {
         tuner.range.value = String(save.radio.tune);

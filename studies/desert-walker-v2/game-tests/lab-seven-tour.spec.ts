@@ -121,6 +121,7 @@ test('Lab 7 · walk from the hatch to the lower bay and back without goggles', a
   await go(-5,-5.7);
   await inspect('Play last transmission');
   await expect(page.locator('#lab-video')).toBeVisible();
+  await expect(page.locator('.lab-video-badge')).toHaveText('LAB 7 / DR. MARA VENN');
   await tick(13);
   await expect(page.locator('#lab-caption')).toContainText('a forest');
   await shot('signal');
@@ -143,6 +144,7 @@ test('Lab 7 · walk from the hatch to the lower bay and back without goggles', a
   await go(6.6,-12.7);
   await go(6.6,-17.4);
   await inspect('Read shutdown record');
+  await expect(page.locator('#lab-shutdown-record')).toContainText('LEVEL HIGH / FLOW 0.00');
   await click('lab-file-shutdown');
   await expect(page.locator('#lab-file-shutdown')).toBeDisabled();
   await escape();

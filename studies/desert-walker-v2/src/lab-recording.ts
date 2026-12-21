@@ -1,5 +1,6 @@
 import portrait from './lab-signal.webp?url';
 import source from './lab-call.mp3?url';
+import { labRecordingSpeaker } from './lab-evidence';
 import { labDuration, labLines } from './lab-lines';
 import type { Voyage } from './voyage';
 import './lab-recording.css';
@@ -29,7 +30,7 @@ export function playLabRecording(ctx: Voyage, duck?: (volume: number) => void) {
   scan.setAttribute('aria-hidden', 'true');
   const badge = document.createElement('span');
   badge.className = 'lab-video-badge';
-  badge.textContent = 'LAB 7 / INTERNAL';
+  badge.textContent = 'LAB 7 / ' + labRecordingSpeaker.toUpperCase();
   const timecode = document.createElement('span');
   timecode.className = 'lab-video-time';
   timecode.setAttribute('aria-hidden', 'true');

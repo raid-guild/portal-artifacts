@@ -3,6 +3,10 @@ import { listSaves, MAX_SAVE_BYTES, MAX_SAVE_NAME, MAX_SAVES, parseSave, removeS
 import { graphicsPresets, isGraphicsPreset, type GraphicsSettings } from './quality';
 import './game-menu.css';
 import { deleteAlbum } from './photos';
+import { decorateTitle } from './expedition-report';
+import { openJourneyArchive } from './journey-archive';
+import { replayJourney } from './archive-replay';
+import type { Ending } from './ending-credits';
 import { oasisX, oasisZ, parkClearance, shorePoint } from './shore';
 
 export type Session = {
@@ -12,10 +16,11 @@ export type Session = {
   sound(value: boolean): void;
   volume(value: number): void;
   graphics(settings: GraphicsSettings): void;
+  replay(ending: Ending, snapshot: Slot, onExit: () => void): boolean;
 };
 
 type Settings = GraphicsSettings & { sound: boolean; volume: number };
-type Page = 'pause' | 'new' | 'saves' | 'settings' | 'controls' | 'notes' | 'credits' | 'rename' | 'delete';
+type Page = 'pause' | 'new' | 'saves' | 'settings' | 'controls' | 'notes' | 'credits' | 'archive' | 'rename' | 'delete';
 
 const settingsKey = 'walker:game-settings:v1';
 const startHour = 15.5;
@@ -120,7 +125,10 @@ function titleWind() {
 
 export type LandfallCheckpoint = (pose: Journey['pose']) => 'saved' | 'full' | 'unavailable';
 
-export function bootGame(start: (restore: Journey | undefined, id: string, checkpoint?: LandfallCheckpoint, persist?: () => boolean, beforeGraft?: () => boolean) => Promise<Session | undefined>) {
+export function bootGame(start: (
+  restore: Journey | undefined, id: string, checkpoint?: LandfallCheckpoint, persist?: () => boolean,
+  beforeGraft?: () => boolean, reportSlot?: () => Slot | undefined, exportBeforePublication?: () => boolean,
+) => Promise<Session | undefined>) {
   const main = document.querySelector('main')!;
   const canvas = document.querySelector<HTMLCanvasElement>('#walker')!;
   const instrument = document.querySelector<HTMLDialogElement>('#instrument')!;
@@ -135,6 +143,8 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
   let page: Page | undefined;
   let lastFocus: HTMLElement | null = null;
   let discardOnExit = false;
+  let replaying = false;
+  let closeArchive: (() => void) | undefined;
   let saves = listSaves();
   let saveError = '';
   let pausedSound = false;
@@ -182,6 +192,7 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
     continueButton,
     newButton,
     button('Saved Journeys', () => show('saves'), 'saved-journeys'),
+    button('Journey Archive', () => show('archive'), 'journey-archive'),
     button('Settings', () => show('settings'), 'game-settings'),
     log,
     button('Credits', () => show('credits'), 'game-credits'),
@@ -212,6 +223,7 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
   function refreshTitle() {
     saves = listSaves();
     const latest = saves[0];
+    decorateTitle(title, latest);
     const hour = latest?.journey.hour ?? startHour;
     storm = latest?.journey.storm ?? 0;
     const night = hour >= 19.5 || hour < 5.5;
@@ -261,8 +273,25 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
     status.hidden = !message;
   }
 
+  function captureSlot() {
+    if (session && active && !replaying) return { ...active, journey: session.capture() };
+    return active;
+  }
+
+  function exportBeforePublication() {
+    try {
+      const slot = captureSlot();
+      if (!slot) return false;
+      const label = ' · Before Publication';
+      exportSlot({ ...slot, name: slot.name.slice(0, MAX_SAVE_NAME - label.length) + label, savedAt: Date.now() });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function saveCurrent(report = false) {
-    if (!session || !active) return false;
+    if (!session || !active || replaying) return false;
     try {
       const next: Slot = { ...active, savedAt: Date.now(), journey: session.capture() };
       writeSave(next);
@@ -278,7 +307,7 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
   }
 
   const saveBeforeLandfall: LandfallCheckpoint = pose => {
-    if (!session || !active) return 'unavailable';
+    if (!session || !active || replaying) return 'unavailable';
     const current = listSaves();
     if ((active.checkpointFor && !active.checkpointKind) ||
         current.some(slot => slot.checkpointFor === active?.id && !slot.checkpointKind)) return 'saved';
@@ -312,7 +341,7 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
   };
 
   function saveBeforeGraft() {
-    if (!session || !active) return false;
+    if (!session || !active || replaying) return false;
     const journey = session.capture();
     if (!journey.fieldLog || journey.fieldLog.grafted) return false;
     const current = listSaves();
@@ -333,20 +362,31 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
     }
   }
 
-  async function embark(slot?: Slot, newName = 'First crossing') {
+  async function embark(slot?: Slot, newName = 'First crossing', ending?: Ending) {
     if (starting || session) return;
+    const restore = ending && slot ? replayJourney(slot, ending) : slot?.journey;
+    if (ending && !restore) {
+      notify('That ending has not been discovered on this journey.');
+      return;
+    }
+    replaying = !!ending;
     starting = true;
     wind.dispose();
+    closeArchive?.();
+    closeArchive = undefined;
     dialog.close();
     titleActions.inert = true;
     title.dataset.loading = 'true';
-    notify(slot ? 'Returning to your Walker…' : 'Preparing the Walker…');
+    notify(ending ? 'Opening the archived cinematic…' : slot ? 'Returning to your Walker…' : 'Preparing the Walker…');
     main.hidden = false;
     try {
       // Give the loading indicator a paint before setting up the WebGL scene.
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       const id = slot?.id ?? slotId();
-      const live = await start(slot?.journey, id, saveBeforeLandfall, () => saveCurrent(), saveBeforeGraft);
+      const live = await start(
+        restore, id, ending ? undefined : saveBeforeLandfall, () => saveCurrent(),
+        ending ? undefined : saveBeforeGraft, captureSlot, ending ? undefined : exportBeforePublication,
+      );
       if (!live) throw new Error('Walker did not initialize.');
       session = live;
       active = slot ?? { version: 1, id, name: newName, savedAt: Date.now(), journey: live.capture() };
@@ -354,7 +394,7 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
       session.volume(settings.volume);
       session.sound(settings.sound);
       document.getElementById('sound')?.addEventListener('click', () => {
-        if (paused) return;
+        if (paused || replaying) return;
         settings.sound = canvas.dataset.sound === 'on';
         storeSettings();
       });
@@ -362,6 +402,10 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
       title.hidden = true;
       document.body.classList.add('game-playing');
       canvas.focus({ preventScroll: true });
+      if (ending && slot) {
+        if (!live.replay(ending, slot, () => returnToArchive(slot))) throw new Error('Cinematic unavailable.');
+        return;
+      }
       live.intro();
       saveCurrent();
       window.setInterval(() => { if (!paused && !document.hidden) saveCurrent(); }, 15_000);
@@ -370,8 +414,9 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
       main.hidden = true;
       title.hidden = false;
       titleActions.inert = false;
-      titleActions.replaceChildren(button('Reload and try again', () => location.reload(), 'retry-journey'));
-      notify('The Walker could not start.');
+      const retry = ending && slot ? () => returnToArchive(slot) : () => location.reload();
+      titleActions.replaceChildren(button(ending ? 'Return to Journey Archive' : 'Reload and try again', retry, 'retry-journey'));
+      notify(ending ? 'The cinematic could not open.' : 'The Walker could not start.');
       document.querySelector<HTMLButtonElement>('#retry-journey')?.focus();
     } finally {
       delete title.dataset.loading;
@@ -380,8 +425,13 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
     }
   }
 
+  function returnToArchive(slot: Slot) {
+    history.replaceState(history.state, '', '#journey-archive=' + encodeURIComponent(slot.id));
+    location.reload();
+  }
+
   function openPause() {
-    if (!session || paused || canvas.dataset.retrieval || document.getElementById('retrieval-confirm-dialog')?.matches('[open]')) return;
+    if (!session || replaying || paused || canvas.dataset.retrieval || document.getElementById('retrieval-confirm-dialog')?.matches('[open]')) return;
     if (instrument.open) document.getElementById('put-down')?.click();
     paused = true;
     pausedSound = canvas.dataset.sound === 'on';
@@ -408,12 +458,16 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
     if (page === 'rename' || page === 'delete') return show('saves');
     if (paused && page === 'pause') return resume();
     if (paused) return show('pause');
+    closeArchive?.();
+    closeArchive = undefined;
     dialog.close();
     page = undefined;
     lastFocus?.focus();
   }
 
-  function show(next: Page, slot?: Slot) {
+  function show(next: Page, slot?: Slot, reopenEnding = false) {
+    closeArchive?.();
+    closeArchive = undefined;
     page = next;
     dialog.dataset.page = next;
     if (!dialog.open) {
@@ -436,6 +490,22 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
         heading.textContent = 'Saved journeys';
         drawSaves();
         break;
+      case 'archive': {
+        heading.textContent = 'Journey Archive';
+        const current = paused ? captureSlot() : undefined;
+        const slots = listSaves();
+        if (current) {
+          const index = slots.findIndex(saved => saved.id === current.id);
+          if (index === -1) slots.unshift(current);
+          else slots[index] = current;
+        }
+        closeArchive = openJourneyArchive(dialogBody, {
+          slots, initial: slot ?? current, newId: slotId, changed: () => refreshTitle(),
+          startOnEndings: reopenEnding,
+          replay: paused ? undefined : (selected, ending) => void embark(selected, selected.name, ending),
+        });
+        break;
+      }
       case 'settings':
         heading.textContent = 'Settings';
         drawSettings();
@@ -477,6 +547,7 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
       button('Export save', () => {
         if (session && active) exportSlot({ ...active, savedAt: Date.now(), journey: session.capture() });
       }, 'export-current-journey'),
+      button('Journey Archive', () => show('archive'), 'pause-archive'),
       button('Settings', () => show('settings'), 'pause-settings'),
       button('Controls', () => show('controls'), 'game-controls'),
       button('Save & Return to Title', () => {
@@ -572,6 +643,7 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
       rowActions.className = 'game-row-actions';
       const actions: [string, string, () => void][] = [
         ['load', 'Load', () => void embark(slot)],
+        ['archive', 'Archive', () => show('archive', slot)],
         ['rename', 'Rename', () => show('rename', slot)],
         ['export', 'Export', () => exportSlot(slot)],
         ['delete', 'Delete', () => show('delete', slot)],
@@ -792,4 +864,11 @@ export function bootGame(start: (restore: Journey | undefined, id: string, check
   });
 
   refreshTitle();
+  const archiveHash = '#journey-archive=';
+  if (location.hash.startsWith(archiveHash)) {
+    const match = saves.find(slot => encodeURIComponent(slot.id) === location.hash.slice(archiveHash.length));
+    history.replaceState(history.state, '', location.pathname + location.search);
+    show('archive', match, true);
+    lastFocus = document.getElementById('journey-archive');
+  }
 }

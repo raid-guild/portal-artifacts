@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { sites } from '../src/chapter';
+import { approachGap, oasisX, oasisZ, parkClearance, shorePoint } from '../src/shore';
 import { load } from './field-trial';
 
 type Measurement = {
@@ -31,6 +34,8 @@ test('the fused Walker travels, steers, extends Witness, and recovers from Frenz
   await tick(.01);
   await expect(canvas).toHaveAttribute('data-grafted', 'true');
   await expect(page.locator('#inspect')).toBeHidden();
+  await expect(page.locator('#fieldwork-actions')).toBeHidden();
+  await expect(page.locator('#field-warning')).toBeHidden();
   await expect(page.locator('#game-menu')).toBeVisible();
   const atStart = await measure(page);
   await click('graft-gallop');
@@ -90,5 +95,32 @@ test('the fused Walker travels, steers, extends Witness, and recovers from Frenz
   const frozen = await measure(page);
   await tick(.09, 10);
   expect((await measure(page)).pose).toEqual(frozen.pose);
+  expect(errors).toEqual([]);
+});
+
+test('Gallop turns away from the lake and clears the Sirocco berth', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('walker:game-settings:v1', JSON.stringify({ quality: 'low', sound: false }));
+  });
+  const slot = JSON.parse(readFileSync('game-tests/fixtures/Walker-91-Graft.json', 'utf8'));
+  const shore = shorePoint(.24, parkClearance + .2);
+  const start = { x: sites.oasis.x + shore.x, z: sites.oasis.z + shore.z, yaw: -.24 };
+  Object.assign(slot.journey, { pose: start, arrived: true });
+  const { click, errors } = await load(page, '91-Graft-Shore', slot);
+  await click('graft-gallop');
+  const gaps = await page.evaluate(({ sitesX, sitesZ, fallbackX, fallbackZ }) => {
+    const graft = Reflect.get(window, 'walkerGraft');
+    const poses = [];
+    for (let sample = 0; sample < 12; sample++) {
+      graft.step(.5);
+      const { x, z } = graft.measure().pose;
+      poses.push([x - sitesX + fallbackX, z - sitesZ + fallbackZ]);
+    }
+    return poses;
+  }, { sitesX: sites.oasis.x, sitesZ: sites.oasis.z, fallbackX: oasisX, fallbackZ: oasisZ });
+  for (const [x, z] of gaps) expect(approachGap(x, z)).toBeGreaterThan(-.005);
+  const end = await measure(page);
+  expect(Math.hypot(end.pose.x - start.x, end.pose.z - start.z)).toBeGreaterThan(4);
+  expect(end.meters).toBeGreaterThan(4);
   expect(errors).toEqual([]);
 });

@@ -1,5 +1,5 @@
 .game:has(#walker[data-grafted]) :is(.view-controls, #drone-panel, #pilot-periscope, #survey-goggles,
-  #inspect, #chronos, #hide-strip, #object-tag, #deck-pad, .drive-control, #drive-readout,
+  #inspect, #fieldwork-actions, #field-warning, #goggles-notice, #chronos, #hide-strip, #object-tag, #deck-pad, .drive-control, #drive-readout,
   #throttle-control, #steering, #switch-warning, #cruise-panel) {
   display: none !important;
 }

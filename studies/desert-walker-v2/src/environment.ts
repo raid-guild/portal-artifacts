@@ -538,7 +538,7 @@ export async function addEnvironment(scene: THREE.Scene, dunes = false, log?: Fi
       if (__GAME__ && night !== undefined) updateLabAtmosphere?.(labHaze, night);
       if (night !== undefined) oasis?.setLight(night, storm, seconds);
       if (__GAME__ && dunes && log?.chapter?.culture?.trail?.length) {
-        cultureTrail().update(trailX, trailZ, reducedTrail?.matches, night, storm);
+        cultureTrail().update(trailX, trailZ, reducedTrail?.matches, night, storm, low && !!log.grafted);
       }
       if (__GAME__ && terrain && log) {
         if (log.graftTrail?.length) {

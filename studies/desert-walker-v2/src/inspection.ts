@@ -30,6 +30,7 @@ type FieldSystems = {
   cultureBlocked(): boolean;
   revealCulture(): boolean;
   playGardener(): boolean;
+  exportBeforePublication(): boolean;
   beforeGraft(): boolean;
   playGraft(): boolean;
   persistCulture(): boolean;
@@ -193,34 +194,60 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
 
   function gardenerAction(): Action | undefined {
     const log = ctx.fieldLog;
-    if (!log) return;
+    if (!log || !field || !resonance) return;
     const fitted = cultureState().gardenerFrom !== undefined;
     if (!fitted && !canFitGardener(log)) return;
+    const ready = () => focusedAtBench() && !field.cultureBlocked() &&
+      ctx.drive === 'parked' && canFitGardener(log);
     return {
-      label: fitted ? 'Replay Gardener ending' : 'Fit Gardener',
+      label: fitted ? 'Review transmission' : 'Install cultivation array',
       run() {
-        if (!focusedAtBench() || !field || field.cultureBlocked()) return;
+        if (!focusedAtBench() || field.cultureBlocked()) return;
         if (fitted) {
           field.playGardener();
           return;
         }
-        if (ctx.drive === 'parking' || !canFitGardener(log)) return;
-        field.tapFieldwork?.();
-        resonance?.openBench('gardener', () => {
-          const culture = log.chapter?.culture;
-          if (!culture || !fitGardener(log)) return;
-          if (!field.persistCulture()) {
-            delete culture.gardenerFrom;
-            warning = 'Could not save the retrofit. Free browser storage and try Fit Gardener again.';
-            base.render();
-            return;
-          }
-          warning = '';
-          benchMessage(isPropagationEnabled(log)
-            ? 'Gardener fitted · Plant on clear sand.' : 'Gardener fitted · Arm Propagation to plant.');
+        if (ctx.drive !== 'parked') {
+          benchMessage('Park before connecting the cultivation array.');
           base.render();
-          field.playGardener();
-        });
+          return;
+        }
+        if (!ready()) return;
+        const template = document.querySelector<HTMLTemplateElement>('#publication-template')!;
+        const consent = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+        consent.querySelector('.bench-interlock-detail')!.textContent = log.contractFulfilled
+          ? 'Survey filed. Export a copy to revisit this choice.'
+          : 'To file first, disconnect and open Orders at Sirocco.';
+        const disconnect = consent.querySelector<HTMLButtonElement>('#gardener-disconnect')!;
+        disconnect.onclick = close;
+        consent.querySelector<HTMLButtonElement>('#gardener-export')!.onclick = () => {
+          if (!ready()) return;
+          consent.querySelector('output')!.value = field.exportBeforePublication()
+            ? 'Download requested. Restore via Saved Journeys.'
+            : 'Could not export a copy. Use Export save from Menu.';
+        };
+        consent.querySelector<HTMLButtonElement>('#gardener-confirm')!.onclick = () => {
+          if (!ready()) return;
+          close();
+          field.tapFieldwork?.();
+          resonance.openBench('gardener', () => {
+            const culture = log.chapter?.culture;
+            if (!ready() || !culture || !fitGardener(log)) return;
+            if (!field.persistCulture()) {
+              delete culture.gardenerFrom;
+              warning = 'Could not save the retrofit. Free browser storage and reconnect the array.';
+              base.render();
+              return;
+            }
+            warning = '';
+            benchMessage(isPropagationEnabled(log)
+              ? 'Cultivation system online · Plant on clear sand.' : 'Cultivation system online · Arm Propagation to plant.');
+            base.render();
+            field.playGardener();
+          });
+        };
+        ctx.panel('Cultivation array', consent);
+        disconnect.focus({ preventScroll: true });
       },
     };
   }
@@ -239,10 +266,15 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
         }
         const consent = document.createElement('section');
         consent.id = 'graft-warning';
+        consent.className = 'bench-interlock';
+        const signal = document.createElement('p');
+        signal.className = 'bench-interlock-signal';
+        signal.textContent = 'BENCH INTERLOCK · MANUAL RELEASE';
         const explanation = document.createElement('p');
-        explanation.textContent = 'You and the Walker will fuse permanently in this journey. The hatch, drone and cabin controls will be lost. You can keep exploring in the merged Walker.';
+        explanation.textContent = 'Further experimentation may have irreversible consequences. Pilot and Walker will fuse permanently when the circuit completes.';
         const backup = document.createElement('p');
-        backup.textContent = 'A separate Before Graft save lets you return to this moment. You can leave the Resonance circuit before it completes.';
+        backup.className = 'bench-interlock-detail';
+        backup.textContent = 'The bench will make a Before Graft recovery save before opening the circuit.';
         const controls = document.createElement('div');
         controls.className = 'game-dialog-actions';
         const cancel = document.createElement('button');
@@ -264,6 +296,7 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
             problem.hidden = false;
             return;
           }
+          benchMessage('Before Graft saved · Recovery copy ready');
           close();
           field.tapFieldwork?.();
           resonance.openBench('graft', () => {
@@ -284,7 +317,7 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
           });
         };
         controls.append(cancel, confirm);
-        consent.append(explanation, backup, problem, controls);
+        consent.append(signal, explanation, backup, problem, controls);
         ctx.panel('Project Graft', consent);
         cancel.focus({ preventScroll: true });
       },
@@ -307,7 +340,7 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     const culture = cultureState();
     const note = focusedAtBench() && reveal === undefined
       ? warning || (culture.shoot && log && ctx.drive !== 'parking'
-        ? benchNote || (canFitGardener(log) ? 'Agricultural trial complete · Fit Gardener.' : propagationStatus(log))
+        ? benchNote || (canFitGardener(log) ? 'Agricultural trial complete · Cultivation array ready.' : propagationStatus(log))
         : benchNote)
       : '';
     bench.setNote(note);
@@ -577,6 +610,16 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     ctx.sound=canvas.dataset.sound==='on';ctx.reduced=reduced;
     if (__GAME__ && field) {
       if (!devControls()) ctx.flow = true;
+      if (ctx.fieldLog?.grafted) {
+        if (canvas.dataset.faults !== undefined || canvas.dataset.stormStage !== 'clear' || ctx.storm) {
+          tickCondition(ctx, true);
+          canvas.dataset.storm = '0';
+          advise?.();
+        }
+        if (ctx.flow) ctx.hour = (ctx.hour + dt / 300) % 24;
+        cab.recordRoute();
+        return false;
+      }
       const worms = field.onWorms();
       if (canvas.dataset.onWorms !== String(worms)) canvas.dataset.onWorms = String(worms);
       tickCondition(ctx, canvas.dataset.stable === 'true', worms);

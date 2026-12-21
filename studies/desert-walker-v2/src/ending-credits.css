@@ -38,14 +38,12 @@
   height: min(66vh, 45rem);
   min-height: 10rem;
   overflow: hidden;
-  background: #161c22 url('./assets/salt-sea.webp') 67% center / cover no-repeat;
+  background: #161c22 var(--expedition-art) 74% center / cover no-repeat;
   border: 1px solid #b8976b77;
   box-shadow: 0 .45rem 2rem #0a0908a0;
 }
-#ending-credit-frame[data-view="1"] #ending-image-slot {
-  background: #161c22 url('./assets/night-watch.webp') 72% center / cover no-repeat;
-}
-#ending-credit-frame[data-view="2"] #ending-image-slot { background-position: 30% center; }
+#ending-credit-frame[data-view="1"] #ending-image-slot { background-position: 88% center; }
+#ending-credit-frame[data-view="2"] #ending-image-slot { background-position: 35% center; }
 #ending-credit-frame[data-photo="true"] #ending-image-slot { background: #111212; }
 #ending-photo {
   display: block;
@@ -104,75 +102,36 @@
 #ending-credits button:focus-visible { outline: 2px solid #ffe0ae; outline-offset: 3px; }
 #ending-completion {
   box-sizing: border-box;
-  display: grid;
-  place-items: center;
   position: relative;
   isolation: isolate;
   min-height: 100%;
-  padding: clamp(1rem, 3.5vw, 2.8rem);
-  background:
-    linear-gradient(0deg, #18120eea, #28190a5c 62%, #17242ac9),
-    url('./assets/salt-sea.webp') 73% center / cover no-repeat;
+  padding: clamp(.5rem, 2.4vw, 1.8rem) clamp(.5rem, 3.5vw, 2.8rem) 0;
+  background: radial-gradient(ellipse at 66% 25%, #533e2e, #211815 65%, #171412);
 }
-#ending-completion-card {
-  box-sizing: border-box;
-  position: relative;
-  width: min(100%, 37rem);
-  padding: clamp(1.2rem, 5.2vw, 3.7rem);
-  text-align: center;
-  background: linear-gradient(158deg, #322820f5, #1f1a17fa 62%);
-  border: 1px solid #be956988;
-  box-shadow: 0 1.7rem 4rem #1c110fc4, inset 0 0 0 5px #b7975a1a;
+#ending-credits[data-ending="gardener"] #ending-completion {
+  background: radial-gradient(ellipse at 66% 25%, #43503a, #242b21 65%, #171b16);
 }
-#ending-completion-seal {
-  position: relative;
-  width: 3rem;
-  height: 3rem;
-  margin: 0 auto .95rem;
-  border: 1px solid #d7a9709e;
-  border-radius: 50%;
-  overflow: hidden;
-  background: radial-gradient(circle at 46% 44%, #f1bd7e 0 15%, transparent 16%),
-    linear-gradient(178deg, #34363a, #6b5042 64%, #bb895e);
+#ending-credits[data-ending="graft"] #ending-completion {
+  background: radial-gradient(ellipse at 66% 25%, #59394e, #2b1c2b 65%, #190f1d);
 }
-#ending-completion-seal::before, #ending-completion-seal::after {
-  content: '';
-  position: absolute;
-  width: 115%;
-  height: 28%;
-  left: -7%;
-  top: 68%;
-  border-block: 1px solid #f4c08787;
-  background: #926346;
-  transform: rotate(-12deg);
-}
-#ending-completion-seal::after { background: #392a23; top: 79%; transform: rotate(13deg); }
-#ending-completion-title {
-  margin: .3rem auto .65rem;
-  font: 770 clamp(2.45rem, 6.2vw, 5.25rem)/.9 var(--game-heading);
-  letter-spacing: -.057em;
-  text-wrap: balance;
-}
-#ending-completion-ordinal, #ending-completion-progress {
-  margin: 0;
-  color: #f0bf8b;
-  font: 700 .88rem/1.3 var(--game-mono);
-}
-#ending-completion-ordinal { text-transform: uppercase; letter-spacing: .18em; }
-#ending-completion-report { margin: 1.15rem auto; color: #dec6a4; line-height: 1.45; }
-#ending-completion-stats {
+#ending-completion-actions {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: .55rem 1.1rem;
-  margin: 0;
-  padding: 1rem 0;
-  border-block: 1px solid #b9916966;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .45rem;
+  width: min(100%, 68rem);
+  box-sizing: border-box;
+  margin: .6rem auto 0;
+  padding: .72rem .68rem max(.75rem, env(safe-area-inset-bottom));
+  background: #251b16f5;
+  border: 1px solid #a3755280;
 }
-#ending-completion-stats div { min-width: 4.2rem; }
-#ending-completion-stats dt { color: #d4ba98; font: .78rem/1.25 var(--game-mono); }
-#ending-completion-stats dd { margin: .18rem 0 0; font: 700 1rem var(--game-heading); }
-#ending-completion-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .55rem; margin-top: 1.15rem; }
+#ending-completion-actions .expedition-download-row { margin-inline-end: auto; }
+#ending-completion-actions .expedition-export-status { color: #eee0c7; }
 #ending-credits #ending-continue { color: #261810; background: #e7ae76; }
 #ending-credits #ending-continue:hover { background: #f8c697; }
 .ending-embers { position: absolute; inset: 0; overflow: hidden; z-index: -1; pointer-events: none; }
@@ -206,68 +165,7 @@
   .ending-embers { display: none; }
   #ending-photo { animation: none; }
 }
-#ending-credits[data-ending="gardener"] #ending-completion {
-  background-image: linear-gradient(0deg, #15180deb, #32351b50 62%, #1f362fc9),
-    url('./assets/salt-sea.webp');
-}
-#ending-credits[data-ending="gardener"] #ending-completion-card {
-  background: linear-gradient(158deg, #343824f5, #22281afa 62%);
-  border-color: #a9b87888;
-}
-#ending-credits[data-ending="gardener"] #ending-completion-seal {
-  background: linear-gradient(170deg, #344738, #272e1f 80%);
-  border-color: #c1cb829e;
-}
-#ending-credits[data-ending="gardener"] #ending-completion-seal::before,
-#ending-credits[data-ending="gardener"] #ending-completion-seal::after {
-  width: 41%;
-  height: 25%;
-  left: 12%;
-  top: 31%;
-  border: 0;
-  border-radius: 5% 86%;
-  background: #bfc980;
-  transform: rotate(19deg);
-}
-#ending-credits[data-ending="gardener"] #ending-completion-seal::after {
-  left: 48%;
-  top: 35%;
-  transform: rotate(-19deg) scaleX(-1);
-}
-#ending-credits[data-ending="gardener"] :is(#ending-completion-ordinal, #ending-completion-progress) {
-  color: #d5dc9c;
-}
-#ending-credits[data-ending="graft"] #ending-completion {
-  background-image: linear-gradient(0deg, #1a1023f5, #40243ea6 62%, #35213eda),
-    url('./assets/salt-sea.webp');
-}
-#ending-credits[data-ending="graft"] #ending-completion-card {
-  background: linear-gradient(155deg, #3b263def, #24192df5 64%);
-  border-color: #c081a18c;
-}
-#ending-credits[data-ending="graft"] #ending-completion-seal {
-  background: #382236;
-  border-color: #f3afa69f;
-}
-#ending-credits[data-ending="graft"] #ending-completion-seal::before {
-  width: 68%;
-  height: 31%;
-  left: 16%;
-  top: 34%;
-  border-radius: 90% 25% 90% 25%;
-  border-color: #f0ab9b;
-  background: #b77685;
-  transform: rotate(13deg);
-}
-#ending-credits[data-ending="graft"] #ending-completion-seal::after {
-  width: 19%;
-  height: 23%;
-  left: 40%;
-  top: 38%;
-  border: 0;
-  border-radius: 50%;
-  background: #3d2038;
-}
-#ending-credits[data-ending="graft"] :is(#ending-completion-ordinal, #ending-completion-progress) {
-  color: #efbabc;
+@media (max-width: 34rem) {
+  #ending-completion-actions { justify-content: flex-start; }
+  #ending-completion-actions .expedition-download-row { width: 100%; }
 }

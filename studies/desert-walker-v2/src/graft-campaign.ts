@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { addExterior } from './exterior';
 import { avoidLandmarks, avoidRoamer, avoidWreck, type FieldLog } from './discovery';
-import { restrictShoreDrive } from './shore';
+import { createGraftShoreAssist } from './graft-shore';
 import { boundaryAt } from './survey-boundary';
 import { heightAt } from './terrain';
 import { addGraftRig } from './graft-rig';
@@ -35,6 +35,26 @@ type Options = {
 };
 const { clamp, smoothstep, damp } = THREE.MathUtils;
 const up = new THREE.Vector3(0, 1, 0);
+const retiredInterior = [
+  'Weathered pilot cab',
+  'Walking deck · lining, furniture and pressure fittings',
+  'Culture bench',
+  'Field specimen cabinet',
+  'Live cockpit instruments',
+  'Rear camera monitor display',
+  'Drone selector key',
+  'Status selector key',
+  'Orders selector key',
+  'Signal selector key',
+  'Color selector key',
+  'Night selector key',
+  'Rear camera zoom dial index',
+  'Circuit board bay',
+  'Wiring bay',
+  'Aft engine inspection bay',
+  'Walkway lamp fill',
+  'Aft compartment lamp fill',
+];
 
 function button(id: string, label: string, onClick: () => void) {
   const control = document.createElement('button');
@@ -47,13 +67,19 @@ function button(id: string, label: string, onClick: () => void) {
 
 export function createGraftCampaign(options: Options) {
   const { canvas, renderer, scene, walker, low, log, reduced } = options;
+  // The merged hull has no accessible cabin. Heart view renders a separate
+  // scene, and the shell, canopy ribs and rear camera mount stay on the hull.
+  for (const name of retiredInterior) {
+    const part = walker.getObjectByName(name);
+    if (part) part.visible = false;
+  }
   const rig = addGraftRig(walker, low);
   const eyes = addGraftEyes(walker, low);
   const witness = addGraftWitness(walker, low);
   const wake = createGraftWake(scene, low);
   const audio = createGraftAudio();
   const pulse = createGraftPulse();
-  const heart = createGraftHeart(low);
+  let heart: ReturnType<typeof createGraftHeart> | undefined;
   const camera = new THREE.PerspectiveCamera(38, 1, .06, 780);
   const nose = new THREE.Vector3();
   const gaze = new THREE.Vector3();
@@ -66,12 +92,15 @@ export function createGraftCampaign(options: Options) {
   let view: View = 'tracking';
   let motion: Motion = 'rest';
   let steer = 0;
+  let manualSteering = false;
   let soundOn = false;
   let pose = { ...options.pose };
   let travelPose = pose;
   let elapsed = 0;
   let lastTime: number | undefined;
   let lastPaint = -Infinity;
+  let lastWitnessPaint = -Infinity;
+  let paintedWitnessExtension = -1;
   let paintRequested = true;
   let filmTime: number | undefined;
   let film: ReturnType<typeof createGraftTransformation> | undefined;
@@ -85,19 +114,32 @@ export function createGraftCampaign(options: Options) {
   const turning = new Map<number, number>();
   let boundaryMessage = '';
   let meters = 0;
+  const shore = createGraftShoreAssist();
+  let sampledPose: Pose | undefined;
+  let groundY = 0;
+  let groundCos = 1;
+  let groundSin = 0;
+
+  function sampleHeading() {
+    groundCos = Math.cos(travelPose.yaw);
+    groundSin = Math.sin(travelPose.yaw);
+    sampledPose = undefined;
+  }
+  sampleHeading();
 
   const terrain = {
-    move(distance: number) {
+    move(distance: number, dt: number) {
       if (filmTime !== undefined) {
         travelPose.x -= Math.cos(travelPose.yaw) * distance;
         travelPose.z += Math.sin(travelPose.yaw) * distance;
+        sampledPose = undefined;
         return distance;
       }
       const edge = boundaryAt(pose);
       const edgeError = Math.atan2(Math.sin(edge.yaw - pose.yaw), Math.cos(edge.yaw - pose.yaw));
       const outward = edge.distance >= 510 && Math.abs(edgeError) > Math.PI * .48;
-      const turn = outward ? Math.sign(edgeError) : steer;
-      const nextYaw = pose.yaw + turn * Math.max(distance * .19, .012);
+      const turn = outward ? Math.sign(edgeError) : shore.turn(pose, steer, manualSteering);
+      const nextYaw = pose.yaw + turn * Math.max(distance * .19, dt * 1.18);
       const heading = (pose.yaw + nextYaw) * .5;
       const progress = outward ? 0 : distance;
       const next = { x: pose.x - Math.cos(heading) * progress, z: pose.z + Math.sin(heading) * progress,
@@ -106,28 +148,31 @@ export function createGraftCampaign(options: Options) {
       if (roamer) avoidRoamer(pose, next, roamer);
       avoidWreck(pose, next);
       avoidLandmarks(pose, next);
-      restrictShoreDrive(pose, next);
-      if (edge.distance > 478) boundaryMessage = 'Storm edge · Turn ' + String(edge.bearing).padStart(3, '0') + '° to return';
+      shore.constrain(pose, next);
+      if (edge.distance > 478) boundaryMessage = 'Basin limit · Turn ' + String(edge.bearing).padStart(3, '0') + '° to return';
       const traveled = Math.hypot(next.x - pose.x, next.z - pose.z);
-      if (outward) boundaryMessage = 'Turning away from the storm edge';
+      if (outward) boundaryMessage = 'Turning back toward the basin';
+      else if (shore.leaving && !manualSteering) boundaryMessage = 'Turning away from the water';
       else if (distance > .01 && traveled < distance * .22) boundaryMessage = 'Path blocked · Steer to turn';
       pose = travelPose = next;
+      sampleHeading();
       meters += traveled;
       return traveled;
     },
     anchor(x: number, z: number, into: THREE.Vector3) {
-      const c = Math.cos(travelPose.yaw), s = Math.sin(travelPose.yaw);
-      return into.set(travelPose.x + x * c + z * s, 0, travelPose.z - x * s + z * c);
+      return into.set(travelPose.x + x * groundCos + z * groundSin, 0, travelPose.z - x * groundSin + z * groundCos);
     },
     relative(anchor: THREE.Vector3, into: THREE.Vector3) {
       const x = anchor.x - travelPose.x, z = anchor.z - travelPose.z;
-      const c = Math.cos(travelPose.yaw), s = Math.sin(travelPose.yaw);
-      return into.set(x * c - z * s, 0, x * s + z * c);
+      return into.set(x * groundCos - z * groundSin, 0, x * groundSin + z * groundCos);
     },
     height(x: number, z: number) {
-      const c = Math.cos(travelPose.yaw), s = Math.sin(travelPose.yaw);
-      return heightAt(travelPose.x + x * c + z * s, travelPose.z - x * s + z * c) -
-        heightAt(travelPose.x, travelPose.z);
+      if (sampledPose !== travelPose) {
+        groundY = heightAt(travelPose.x, travelPose.z);
+        sampledPose = travelPose;
+      }
+      return heightAt(travelPose.x + x * groundCos + z * groundSin,
+        travelPose.z - x * groundSin + z * groundCos) - groundY;
     },
   };
   const drive = createGraftDrive(walker, options.legs, terrain);
@@ -212,6 +257,7 @@ export function createGraftCampaign(options: Options) {
     paintRequested = true;
     if (motion === 'rest') {
       pulse.reset();
+      shore.reset();
       // The live pose is fixed immediately. Re-seating the feet on the
       // sampled ground also clears any pending airborne contacts.
       drive.reset();
@@ -396,12 +442,23 @@ export function createGraftCampaign(options: Options) {
   function draw() {
     const shot = shotView();
     const rhythm = pulse.measure();
-    camera.aspect = Math.max(.25, canvas.clientWidth / Math.max(1, canvas.clientHeight));
-    camera.fov = shot === 'witness' ? 52 : shot === 'eyes' ? 37 : 38;
+    const aspect = Math.max(.25, canvas.clientWidth / Math.max(1, canvas.clientHeight));
+    const fov = shot === 'witness' ? 52 : shot === 'eyes' ? 37 : 38;
+    if (camera.aspect !== aspect || camera.fov !== fov) {
+      camera.aspect = aspect;
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
     if (shot !== 'heart') {
       rig.update(elapsed, frame.phase, 1);
       eyes.update(elapsed, 1, rhythm.beatPhase, rhythm.surge);
-      witness.renderPose(elapsed, rhythm.surge);
+      // The folded Witness has no camera or moving silhouette to follow.
+      // Keep its breathing, but reserve full geometry updates for movement.
+      if (witness.extension > 0 || paintedWitnessExtension > 0 || elapsed - lastWitnessPaint >= .09) {
+        witness.renderPose(elapsed, rhythm.surge);
+        paintedWitnessExtension = witness.extension;
+        lastWitnessPaint = elapsed;
+      }
       wake.draw(elapsed, frame, 1, canvas.height, rhythm.surge);
     }
     if (shot === 'witness') positionWitness();
@@ -418,10 +475,10 @@ export function createGraftCampaign(options: Options) {
         camera.lookAt(gaze);
       }
     }
-    camera.updateProjectionMatrix();
     options.updateTerrain(pose, camera, meters, frameForTerrain, false);
     frameForTerrain = { ...frame, impacts: [] };
     if (shot === 'heart') {
+      heart ??= createGraftHeart(low);
       heart.update(elapsed, rhythm.beatPhase, rhythm.charge / pulseGoal, rhythm.hit, rhythm.surge, camera.aspect, rhythm.bpm);
       renderer.render(heart.scene, heart.camera);
     } else renderer.render(scene, camera);
@@ -439,26 +496,31 @@ export function createGraftCampaign(options: Options) {
   function step(dt: number, audible = false) {
     boundaryMessage = '';
     const contacts: GraftFrame['impacts'] = [];
+    let direction = 0;
+    for (const value of turning.values()) direction += value;
+    const command = clamp(Number(keys.has('a')) - Number(keys.has('d')) + direction, -1, 1);
+    manualSteering = command !== 0;
     for (let remaining = clamp(dt, 0, 45); remaining > .000001;) {
-      const slice = Math.min(remaining, 1 / 96);
+      const slice = Math.min(remaining, 1 / 60);
       elapsed += slice;
       remaining -= slice;
-      const direction = [...turning.values()].reduce((sum, value) => sum + value, 0);
-      const command = clamp(Number(keys.has('a')) - Number(keys.has('d')) + direction, -1, 1);
+      const finalStep = remaining <= .000001;
       steer = damp(steer, command, 6, slice);
       const inside = shotView() === 'heart';
       const beat = pulse.update(slice, inside);
       const rush = pulse.surge;
       if (motion !== 'rest') {
-        frame = drive.update(slice * (1 + rush * .6), motion);
+        frame = drive.update(slice * (1 + rush * .6), motion, finalStep);
         if (frame.speed > .1) rememberTrail();
-        wake.step(elapsed, frame);
-        contacts.push(...frame.impacts);
+        if (frame.impacts.length) {
+          wake.step(elapsed, frame);
+          contacts.push(...frame.impacts);
+        }
       }
       witness.update(slice, elapsed, deployed && !pulse.active, rush, true);
       if (view !== 'witness' && deployed && witness.extension >= .985) view = 'witness';
       if (audible) {
-        audio.update(frame, false, inside, rush);
+        if (finalStep || frame.impacts.length) audio.update(frame, false, inside, rush);
         if (beat && (inside || pulse.active)) audio.pulseBeat(pulse.charge / pulseGoal, rush, pulse.measure().bpm, 1);
       }
     }
@@ -511,24 +573,27 @@ export function createGraftCampaign(options: Options) {
     if (filmTime === undefined) {
       filmTime = 0;
       travelPose = { ...pose };
+      sampleHeading();
       drive.reset();
       wake.reset();
+      heart ??= createGraftHeart(low);
       film = createGraftTransformation({ renderer, scene, walker, heart, eyes, witness, low, reduced: reduced.matches });
       audio.setEnabled(false);
     }
     if (seconds < filmTime) {
       filmTime = 0;
       travelPose = { ...pose };
+      sampleHeading();
       drive.reset();
       wake.reset();
     }
     const from = Math.max(6, filmTime);
     filmTime = seconds;
     for (let dt = seconds - from; dt > .000001;) {
-      const slice = Math.min(dt, 1 / 96);
+      const slice = Math.min(dt, 1 / 60);
       dt -= slice;
-      frame = drive.update(slice * 1.5, 'gallop');
-      wake.step(seconds - dt, frame);
+      frame = drive.update(slice * 1.5, 'gallop', dt <= .000001);
+      if (frame.impacts.length) wake.step(seconds - dt, frame);
     }
     const growth = smoothstep(seconds, 1.8, 3.1);
     rig.update(seconds, frame.phase, growth);
@@ -543,6 +608,8 @@ export function createGraftCampaign(options: Options) {
     film = undefined;
     filmTime = undefined;
     travelPose = pose;
+    sampleHeading();
+    lastWitnessPaint = -Infinity;
     drive.reset();
     wake.reset();
     frame = frameForTerrain = drive.update(0, 'walk');

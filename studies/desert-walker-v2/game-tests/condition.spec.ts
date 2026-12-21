@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -93,6 +94,51 @@ test('Lab 7 clears storms on approach and shelter keeps the weather clock runnin
   expect(voyage.storm).toBe(1);
 });
 
+test('weather remains after Contract Fulfilled and ends when the Gardener is fitted', () => {
+  const saved = parseSave(readFileSync('game-tests/fixtures/Walker-91-Graft.json', 'utf8'));
+  const original = saved.journey.fieldLog!;
+  saved.journey.storm = 1;
+  expect(parseSave(JSON.stringify(saved)).journey.storm).toBe(0);
+  delete original.grafted;
+  delete original.graftTrail;
+  expect(parseSave(JSON.stringify(saved)).journey.storm).toBe(0);
+  const { voyage, log, advance } = crossing(.6);
+  log.chapter = original.chapter;
+  log.journeySeconds = firstStorm + 32;
+  voyage.storm = voyage.manualStorm = 1;
+  advance(25);
+  expect(voyage.storm).toBe(0);
+  expect(voyage.manualStorm).toBe(0);
+  expect(voyage.canvas.dataset.stormStage).toBe('clear');
+  expect(condition(log).faults).toEqual([]);
+
+  const contract = crossing(.6);
+  contract.log.contractFulfilled = true;
+  contract.log.journeySeconds = firstStorm + 490 + 32;
+  contract.advance(25);
+  expect(contract.voyage.storm).toBe(1);
+  expect(contract.voyage.canvas.dataset.stormStage).toBe('peak');
+  expect(condition(contract.log).faults).toEqual(['drone']);
+});
+
+test('Graft ignores human fault state and exposure at the survey perimeter', () => {
+  const { voyage, log, advance } = crossing();
+  log.grafted = true;
+  log.journeySeconds = firstStorm + 32;
+  const status = condition(log);
+  status.faults = ['throttle', 'health'];
+  status.exposure = 1;
+  status.wear = fullThrottleSeconds;
+  voyage.pose = { x: 520, z: 0, yaw: 0 };
+  voyage.storm = voyage.manualStorm = 1;
+  voyage.canvas.dataset.faults = 'throttle health';
+  advance(45, false, true);
+  expect(voyage.storm).toBe(0);
+  expect(voyage.canvas.dataset.faults).toBeUndefined();
+  expect(voyage.canvas.dataset.healthExposure).toBeUndefined();
+  expect(status).toMatchObject({ faults: ['throttle', 'health'], exposure: 1, wear: fullThrottleSeconds });
+});
+
 test('the perimeter storm increases on departure and eases once the return course is set', () => {
   const { voyage, log, advance } = crossing(.6);
   const state = voyage.canvas.dataset;
@@ -151,7 +197,7 @@ test('boundary visibility never turns a natural warning or fading front into a d
 test('the perimeter caption gives the pilot a muted return instruction', () => {
   const state = { perimeter: 'parked', returnBearing: '7' };
   expect(perimeterAdvice(state)?.bearing).toBe('Return bearing 007°.');
-  expect(perimeterCaption(state)).toContain('Press Walk to leave the storm.');
+  expect(perimeterCaption(state)).toContain('Press Walk to return to charted ground.');
   expect(perimeterCaption({ ...state, perimeter: 'turning' })).not.toContain('Press Walk');
   expect(perimeterCaption({ ...state, perimeter: 'turning', drive: 'parked' })).toContain('Press Walk to finish the turn.');
   expect(perimeterCaption({})).toBe('');

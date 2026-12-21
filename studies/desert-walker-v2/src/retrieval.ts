@@ -6,6 +6,9 @@ import { broadcastForestStart, createBroadcastReceiver, executiveStart } from '.
 import { startGardenerScore } from './gardener-score';
 import { startRetrievalScore } from './retrieval-score';
 import { graftCues, graftDuration } from './graft-call';
+import type { Slot } from './saves';
+import { contractState, reportReady } from './research';
+import { hasEnding } from './archive-replay';
 import type { Voyage } from './voyage';
 import './retrieval.css';
 
@@ -19,6 +22,7 @@ type Retrieval = {
   pause: (value: boolean) => void;
   persist: () => boolean;
   render: () => void;
+  reportSlot?: () => Slot | undefined;
 };
 
 let skipFilm: (() => void) | undefined;
@@ -54,23 +58,25 @@ function button(id: string, label: string, act: () => void) {
 export function playRetrieval(options: Retrieval) {
   const { ctx, persist, render } = options;
   const { canvas, fieldLog } = ctx;
-  if (!fieldLog?.chapter?.papers.includes('oasis') || canvas.dataset.arrived !== 'true' ||
+  if (!fieldLog || !reportReady(fieldLog) || canvas.dataset.arrived !== 'true' ||
       canvas.dataset.drive !== 'parked' || canvas.dataset.retrieval || document.querySelector('dialog[open]')) return;
-  const replay = fieldLog.contractFulfilled;
+  const contract = contractState(fieldLog);
+  if (contract !== 'active' && contract !== 'authorized') return;
+  const replay = contract === 'authorized';
   const dialog = document.createElement('dialog');
   dialog.id = 'retrieval-confirm-dialog';
   dialog.className = 'game-dialog';
   const head = document.createElement('div');
   head.className = 'game-dialog-head';
-  const title = text('h2', replay ? 'Replay retrieval' : 'Send survey report');
+  const title = text('h2', replay ? 'Review retrieval authorization' : 'Send survey report');
   title.id = 'retrieval-confirm-title';
   head.append(title);
   dialog.setAttribute('aria-labelledby', title.id);
   const body = document.createElement('div');
   body.className = 'game-dialog-body';
-  const description = text('p', replay ? 'Review the retrieval sequence and your journey credits.'
+  const description = text('p', replay ? 'Review the authorization and the recorded retrieval sequence.'
     : 'Transmit the verified intake reading to Tyrell and request retrieval.');
-  const detail = text('p', 'You can return to this journey after the credits.');
+  const detail = text('p', 'Your Walker remains assigned to you pending departure.');
   dialog.setAttribute('aria-describedby', 'retrieval-confirm-detail');
   detail.id = 'retrieval-confirm-detail';
   const report = text('p', '');
@@ -79,6 +85,10 @@ export function playRetrieval(options: Retrieval) {
   const actions = document.createElement('div');
   actions.className = 'game-dialog-actions';
   function confirm() {
+    if (contractState(fieldLog!) !== contract) {
+      dialog.close();
+      return;
+    }
     if (!replay) {
       fieldLog!.contractFulfilled = true;
       if (!persist()) {
@@ -92,7 +102,7 @@ export function playRetrieval(options: Retrieval) {
     startFilm(options, 'contract');
   }
   const cancel = button('cancel-retrieval', 'Back to Orders', () => dialog.close());
-  actions.append(button('confirm-retrieval', replay ? 'Replay retrieval' : 'Transmit to Tyrell', confirm), cancel);
+  actions.append(button('confirm-retrieval', replay ? 'Review authorization' : 'Transmit to Tyrell', confirm), cancel);
   body.append(description, detail, actions, report);
   dialog.append(head, body);
   dialog.addEventListener('close', () => {
@@ -124,9 +134,17 @@ export function playGraft(options: Retrieval & GraftFilm): boolean {
   return true;
 }
 
+export function replayEnding(options: Retrieval & Partial<GraftFilm>, ending: Ending, slot: Slot, onExit: () => void): boolean {
+  if (!hasEnding(slot, ending) || options.ctx.canvas.dataset.retrieval ||
+      document.querySelector('dialog[open]') || ending === 'graft' && !options.drawGraft) return false;
+  startFilm({ ...options, reportSlot: () => slot }, ending, onExit);
+  return true;
+}
+
 function startFilm(
-  { ctx, renderer, scene, model, reduced, initialVolume, pause, persist, render, drawGraft }: Retrieval & Partial<GraftFilm>,
+  { ctx, renderer, scene, model, reduced, initialVolume, pause, persist, render, drawGraft, reportSlot }: Retrieval & Partial<GraftFilm>,
   ending: Ending,
+  replayExit?: () => void,
 ) {
   const gardener = ending === 'gardener';
   const graft = ending === 'graft';
@@ -180,15 +198,22 @@ function startFilm(
       ...(fieldLog?.chapter?.surveyed ?? []),
       ...(fieldLog?.chapter?.papers ?? []),
     ]).size + Number(!!fieldLog?.seen) + Number(!!fieldLog?.roamerSurveyed);
+    const report = reportSlot?.();
     playEndingCredits(ctx, {
-      distance: (Number(canvas.dataset.travel) || 0) * 1.5,
+      distance: (report?.journey.distance ?? (Number(canvas.dataset.travel) || 0)) * 1.5,
       discoveries,
       specimens: fieldLog?.samples?.length ?? 0,
-    }, continueJourney, () => {
+    }, replayExit ? leaveReplay : continueJourney, () => {
+      if (replayExit) return leaveReplay();
       score.stop();
       persist();
       location.reload();
-    }, ending);
+    }, ending, report, !!replayExit);
+  }
+
+  function leaveReplay() {
+    score.stop();
+    replayExit?.();
   }
 
   function continueJourney() {

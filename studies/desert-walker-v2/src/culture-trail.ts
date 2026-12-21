@@ -249,6 +249,7 @@ export function createCultureTrail(parent: THREE.Object3D, log: FieldLog, surfac
   let lastZ = Infinity;
   let lastCount = 0;
   let lastDiscarded = 0;
+  let previousCompact = false;
   let distant: ReturnType<typeof createDistantTrail> | undefined;
 
   return {
@@ -260,7 +261,7 @@ export function createCultureTrail(parent: THREE.Object3D, log: FieldLog, surfac
       if (near(WRECK, 16) || Object.values(sites).some(p => near(p, p.radius + 2))) return;
       plantContact(log, { worldX, worldZ, yaw, at: log.journeySeconds ?? 0 });
     },
-    update(x: number, z: number, reduced = false, night = 0, storm = 0) {
+    update(x: number, z: number, reduced = false, night = 0, storm = 0, compact = false) {
       const trail = log.chapter?.culture?.trail;
       if (!trail?.length) return;
       const discarded = log.chapter?.culture?.discardedSteps ?? 0;
@@ -272,7 +273,7 @@ export function createCultureTrail(parent: THREE.Object3D, log: FieldLog, surfac
         distant = undefined;
       }
       let selectionChanged = removed;
-      if (removed || trail.length !== lastCount || Math.hypot(x - lastX, z - lastZ) >= 6) {
+      if (removed || compact !== previousCompact || trail.length !== lastCount || Math.hypot(x - lastX, z - lastZ) >= 6) {
         const near: { first: number; distance: number }[] = [];
         for (let first = 0; first < trail.length; first += cultureBatchSteps) {
           let distance = Infinity;
@@ -284,7 +285,8 @@ export function createCultureTrail(parent: THREE.Object3D, log: FieldLog, surfac
           // Keep individual blades close to the floor's highest-resolution grid.
           if (distance <= (batches.has(first) ? 36 : 28)) near.push({ first, distance });
         }
-        const wanted = near.sort((a, b) => a.distance - b.distance).slice(0, 6);
+        // Low-quality Graft renders nearby blades in one batch, with carpet filling every remaining contact.
+        const wanted = near.sort((a, b) => a.distance - b.distance).slice(0, compact ? 1 : 6);
         for (const [first, batch] of batches) {
           if (wanted.some(section => section.first === first)) continue;
           batch.dispose();
@@ -304,6 +306,7 @@ export function createCultureTrail(parent: THREE.Object3D, log: FieldLog, surfac
         lastZ = z;
         lastCount = trail.length;
         lastDiscarded = discarded;
+        previousCompact = compact;
       }
       const shade = 1 - storm * .31;
       material.color.setRGB((1 - night * .75) * shade, (1 - night * .59) * shade, (1 - night * .48) * shade);
