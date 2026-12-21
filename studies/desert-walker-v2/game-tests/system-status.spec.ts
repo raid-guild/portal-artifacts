@@ -202,7 +202,12 @@ test('portrait monitor keys handle repeated taps, small finger motion and cancel
 
 test('physical Orders key displays the live assignment on the CRT and returns to the feed', async ({page}, info) => {
   const slot = JSON.parse(readFileSync('game-tests/fixtures/Walker-7-Wells.json', 'utf8'));
-  slot.journey.fieldLog.relayReceived = true;
+  // Test the dispatch on open sand, away from the flower survey at the Wells.
+  slot.journey.pose = { x: -12, z: 0, yaw: 0 };
+  slot.journey.route = [{ x: 0, z: 0 }, { x: -12, z: 0 }];
+  slot.journey.distance = 12;
+  slot.journey.prints = [];
+  slot.journey.fieldLog = { seen: false, recovered: false, notes: '', relayReceived: true, waypoint: 'oasis' };
   const field = await load(page, '7-Wells', slot);
   await viewRearMonitor(page, field);
   const key = page.locator('#rear-objectives');

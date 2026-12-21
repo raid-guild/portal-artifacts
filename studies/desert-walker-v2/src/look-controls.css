@@ -1,8 +1,18 @@
 #context-wheel {
+  --wheel-left: max(6px, env(safe-area-inset-left));
+  --wheel-right: max(6px, env(safe-area-inset-right));
+  --wheel-top: max(6px, env(safe-area-inset-top));
+  --wheel-bottom: max(6px, env(safe-area-inset-bottom));
+  --wheel-width: min(338px, calc(100dvw - var(--wheel-left) - var(--wheel-right)));
+  --wheel-height: min(280px, calc(100dvh - var(--wheel-top) - var(--wheel-bottom)));
   position: fixed;
+  left: clamp(var(--wheel-left), calc(var(--wheel-x) - var(--wheel-width) / 2),
+    calc(100dvw - var(--wheel-width) - var(--wheel-right)));
+  top: clamp(var(--wheel-top), calc(var(--wheel-y) - var(--wheel-height) / 2),
+    calc(100dvh - var(--wheel-height) - var(--wheel-bottom)));
   z-index: 40;
   width: var(--wheel-width);
-  height: 268px;
+  height: var(--wheel-height);
   isolation: isolate;
   color: #f3e1b7;
 }
@@ -20,7 +30,7 @@
   position: absolute;
   transform: translate(-50%, -50%);
   width: 30%;
-  min-height: 37px;
+  min-height: 42px;
   padding: .35rem .28rem;
   border: 1px solid #9c8557;
   border-radius: 3px;
@@ -30,8 +40,42 @@
   text-wrap: balance;
 }
 #context-wheel button:is(:hover, :focus-visible) { background: #60492b; border-color: #efc16d; }
-#context-wheel .wheel-aim-mode { left: 50%; top: 44%; width: 34%; }
-#context-wheel .wheel-more { left: 50%; top: 61%; min-height: 30px; }
+#context-wheel button:focus-visible { outline: 2px solid #efc16d; outline-offset: 2px; }
+#context-wheel .wheel-aim-mode { left: 50%; top: 34%; width: 30%; }
+#context-wheel .wheel-more { left: 50%; top: 51%; width: 28%; min-height: 36px; }
+#context-wheel .wheel-close { left: 50%; top: 68%; width: 26%; min-height: 36px; }
+body:has(#inspect[aria-expanded='true']) #context-wheel {
+  top: min(calc(max(.65rem, env(safe-area-inset-top)) + 3rem),
+    calc(100dvh - var(--wheel-height) - var(--wheel-bottom)));
+}
+.inspect-hold-label { display: none; }
+@media (any-pointer: coarse) {
+  #context-wheel button { min-height: 44px; }
+  #context-wheel :is(.wheel-more, .wheel-close) { min-height: 44px; }
+  body.game #voyage-nav #inspect {
+    min-height: 44px;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  body.game .inspect-hold-label {
+    display: block;
+    margin-top: .15rem;
+    color: #d5bb8d;
+    font-size: .59rem;
+  }
+}
+@media (min-width: 640px) and (max-height: 540px) and (orientation: landscape) and (any-pointer: coarse) {
+  body.game.quiet .viewport #throttle-control {
+    left: max(.6rem, env(safe-area-inset-left));
+    bottom: calc(.72rem + env(safe-area-inset-bottom));
+  }
+}
+@media (max-height: 330px) {
+  #context-wheel .wheel-aim-mode { top: 31%; }
+  #context-wheel .wheel-more { top: 50%; }
+  #context-wheel .wheel-close { top: 70%; }
+}
 #look-reticle {
   position: absolute;
   pointer-events: none;

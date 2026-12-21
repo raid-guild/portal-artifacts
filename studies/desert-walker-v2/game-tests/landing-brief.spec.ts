@@ -30,6 +30,18 @@ for (const portrait of [false, true]) {
     await expect(walker).toHaveAttribute('data-camera', 'deck');
     await expect(walker).not.toHaveAttribute('data-rear-page', 'objectives');
     await walkToPilotSeat(page);
+    await page.keyboard.press('j');
+    const clipboard = page.locator('#clipboard');
+    await expect(clipboard.locator('#track-waypoint')).toHaveValue('oasis');
+    await expect(clipboard.locator('option[value=contact]')).toHaveCount(0);
+    await expect(clipboard.locator('#clipboard-record')).toContainText('target mark is at the top of the gyro');
+    await expect(clipboard.locator('#clipboard-record')).toContainText('Use Walk / Park to move');
+    await expect(clipboard.locator('#clipboard-record')).toContainText('set your pace with the throttle');
+    await clipboard.locator('#survey-contract').click();
+    await expect(page.locator('#contract-page')).toContainText('use Walk / Park to start and stop');
+    await expect(page.locator('#contract-page')).toContainText('park and stabilize, then open the side hatch');
+    if (portrait) await page.screenshot({ path: info.outputPath('operating-notes-phone.jpg'), quality: 94 });
+    await page.keyboard.press('Escape');
     await page.keyboard.press('w');
     await expect(walker).toHaveAttribute('data-drive', 'walking');
     await page.click('#game-menu');

@@ -2,6 +2,10 @@
 
 [Play The Long Crossing](https://artifacts.raidguild.org/the-long-crossing/) in a standalone browser tab. Journey saves belong to the current browser and origin. Use Saved Journeys to export or import a crossing between the offline and hosted editions.
 
+### 9.3.3 · First crossing
+
+Start a new journey and read the rear monitor. Try holding Inspect on a touch screen or right-clicking in the cabin. Open Settings → Controls to adjust the camera and keys. [Playtest the first crossing](docs/chapter-playtest.md).
+
 ### 9.3.1 · Across the dunes
 
 [Try the two encounters](docs/chapter-playtest.md#931--across-the-dunes) and compare the Gardener trail and Graft gallop with the previous build.

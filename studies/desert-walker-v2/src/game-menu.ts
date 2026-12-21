@@ -8,6 +8,8 @@ import { openJourneyArchive } from './journey-archive';
 import { replayJourney } from './archive-replay';
 import type { Ending } from './ending-credits';
 import { oasisX, oasisZ, parkClearance, shorePoint } from './shore';
+import { clickToLook, controls, keyLabel, lookSettings, resetControls, setClickToLook,
+  setControlBinding, setLookSettings, type Control } from './control-preferences';
 
 export type Session = {
   intro(): void;
@@ -454,7 +456,16 @@ export function bootGame(start: (
     canvas.focus({ preventScroll: true });
   }
 
+  let editingKey: ((event: KeyboardEvent) => boolean) | undefined;
+  let controlsFromSettings = false;
+
   function backFromPage() {
+    if (page === 'controls' && controlsFromSettings) {
+      controlsFromSettings = false;
+      show('settings');
+      document.getElementById('settings-controls')?.focus();
+      return;
+    }
     if (page === 'rename' || page === 'delete') return show('saves');
     if (paused && page === 'pause') return resume();
     if (paused) return show('pause');
@@ -466,6 +477,7 @@ export function bootGame(start: (
   }
 
   function show(next: Page, slot?: Slot, reopenEnding = false) {
+    editingKey = undefined;
     closeArchive?.();
     closeArchive = undefined;
     page = next;
@@ -779,7 +791,10 @@ export function bootGame(start: (
       storeSettings();
     });
     fields.append(soundLabel, sound, volumeLabel, adjust, qualityLabel, quality, fpsLabel, fps);
-    dialogBody.append(fields, fullscreen, button('Controls', () => show('controls'), 'settings-controls'));
+    dialogBody.append(fields, fullscreen, button('Controls', () => {
+      controlsFromSettings = true;
+      show('controls');
+    }, 'settings-controls'));
     if (session) {
       const strip = button(stripToggle.textContent ?? 'Show controls', () => {
         stripToggle.click();
@@ -790,30 +805,153 @@ export function bootGame(start: (
   }
 
   function drawControls() {
+    dialogBody.append(text('h3', 'View'));
+    const fields = document.createElement('div');
+    fields.className = 'game-settings-fields';
+
+    const sensitivity = document.createElement('input');
+    sensitivity.id = 'look-sensitivity';
+    sensitivity.type = 'range';
+    sensitivity.min = '50';
+    sensitivity.max = '200';
+    sensitivity.step = '5';
+    const sensitivityLabel = text('label', 'Look sensitivity');
+    sensitivityLabel.htmlFor = sensitivity.id;
+    const sensitivityValue = text('output', '');
+    sensitivityValue.htmlFor = sensitivity.id;
+    const adjust = document.createElement('div');
+    adjust.className = 'game-volume-adjust';
+    adjust.append(sensitivity, sensitivityValue);
+
+    const invert = document.createElement('input');
+    invert.id = 'look-invert-y';
+    invert.type = 'checkbox';
+    const invertLabel = text('label', 'Invert vertical look');
+    invertLabel.htmlFor = invert.id;
+
+    const capture = document.createElement('input');
+    capture.id = 'look-capture';
+    capture.type = 'checkbox';
+    const captureLabel = text('label', 'Click to look');
+    captureLabel.htmlFor = capture.id;
+    capture.addEventListener('change', () => setClickToLook(capture.checked));
+    const applyLook = () => {
+      setLookSettings({ sensitivity: sensitivity.valueAsNumber, invertY: invert.checked });
+      sensitivityValue.value = sensitivity.value + '%';
+    };
+    invert.addEventListener('change', applyLook);
+    sensitivity.addEventListener('input', applyLook);
+    fields.append(sensitivityLabel, adjust, invertLabel, invert, captureLabel, capture);
+    const captureHelp = text('p', 'Click empty space in the view to capture the mouse. Press Esc to release it.', 'game-note');
+    captureHelp.id = 'look-capture-help';
+    capture.setAttribute('aria-describedby', captureHelp.id);
+    dialogBody.append(fields, captureHelp, text('h3', 'Keyboard'));
+    const keyboard = document.createElement('div');
+    keyboard.className = 'game-keyboard-bindings';
+    const switches = new Map<Control, HTMLButtonElement>();
+    const bindingStatus = text('p', 'Choose a binding to change it.', 'game-note game-binding-status');
+    bindingStatus.id = 'game-binding-status';
+    bindingStatus.setAttribute('role', 'status');
+    let active: Control | undefined;
+    function showBinding(action: Control) {
+      const control = switches.get(action)!;
+      const listening = active === action;
+      control.textContent = listening ? 'Press a key' : keyLabel(action);
+      control.setAttribute('aria-label', controls[action] + ', ' + (listening ? 'press a key' : keyLabel(action)));
+      control.setAttribute('aria-pressed', String(listening));
+    }
+    function finishBinding(message = 'Choose a binding to change it.') {
+      editingKey = undefined;
+      const previous = active;
+      active = undefined;
+      if (previous) showBinding(previous);
+      bindingStatus.textContent = message;
+    }
+    for (const action of Object.keys(controls) as Control[]) {
+      const row = document.createElement('div');
+      const control = button('', () => {
+        if (active === action) {
+          finishBinding('Binding unchanged.');
+          return;
+        }
+        if (active) finishBinding();
+        active = action;
+        showBinding(action);
+        bindingStatus.textContent = 'Press a letter or number. Esc cancels.';
+        editingKey = event => {
+          if (event.key === 'Tab') return false;
+          event.preventDefault();
+          if (event.key === 'Escape') {
+            finishBinding('Binding unchanged.');
+            return true;
+          }
+          if (event.repeat || event.isComposing) return true;
+          if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) {
+            bindingStatus.textContent = 'Use a letter or number by itself.';
+            return true;
+          }
+          const error = setControlBinding(action, event.key.toLowerCase());
+          if (error) bindingStatus.textContent = error;
+          else {
+            finishBinding(controls[action] + ' now uses ' + keyLabel(action) + '.');
+            updateReference();
+          }
+          return true;
+        };
+      }, 'bind-' + action);
+      control.setAttribute('aria-describedby', bindingStatus.id);
+      control.addEventListener('blur', () => { if (active === action) finishBinding(); });
+      row.append(text('span', controls[action]), control);
+      keyboard.append(row);
+      switches.set(action, control);
+    }
+    const reference = document.createElement('details');
+    const summary = text('summary', 'Control reference');
+    const reset = button('Reset controls', () => {
+      resetControls();
+      finishBinding('Default controls restored.');
+      refreshPreferences();
+    }, 'reset-controls');
+    function refreshPreferences() {
+      sensitivity.value = String(lookSettings().sensitivity);
+      sensitivityValue.value = sensitivity.value + '%';
+      invert.checked = lookSettings().invertY;
+      capture.checked = clickToLook();
+      switches.forEach((_, action) => showBinding(action));
+      updateReference();
+    }
+    function updateReference() {
+      reference.replaceChildren(summary, controlReference());
+    }
+    dialogBody.append(keyboard, bindingStatus, reset, reference);
+    refreshPreferences();
+  }
+
+  function controlReference() {
     const definitions = document.createElement('dl');
     definitions.className = 'game-control-reference';
     for (const [control, description] of [
-      ['Drive', 'Use the Walk / Park switch or press W or S. Drag the top of the steering wheel or hold A or D to steer. Q and E adjust the throttle.'],
-      ['Periscope', 'Pull the cockpit handle or press P. Drag or use the arrow keys to look, and scroll or use the zoom buttons. Mark sighting pins the ground under the reticle. Press Escape to stow.'],
-      ['Camera', 'Use the shutter on the drone or scope. Press J and open Photos to caption or download a picture. Photos stay on this device and are separate from exported journey files.'],
+      ['Drive', `Use Walk / Park or press ${keyLabel('w')} or ${keyLabel('s')}. Drag the wheel or hold ${keyLabel('a')} or ${keyLabel('d')} to steer. ${keyLabel('q')} and ${keyLabel('e')} adjust the throttle.`],
+      ['Periscope', `Pull the cockpit handle or press ${keyLabel('p')}. Drag or use the arrow keys to look. Scroll or use the zoom buttons. Mark sighting pins the ground under the reticle.`],
+      ['Camera', 'Use the shutter on the drone or scope. Open Photos on the clipboard to caption or download a picture. Photos stay on this device and are separate from journey saves.'],
       ['Field papers', 'Check both sides of the pilot’s page. File a paper on foot, then open Filed papers on the clipboard to follow its bearings.'],
       ['Wells', 'Park near a bed and run Harvest in Resonance with the Pump House harvester. Collect jar specimens on foot. Regrowth takes 20 minutes of journey time.'],
       ['Samples', 'Look for samples on foot near the wreck and blossoms, or survey them from the rear drone console. The glass case is in the aisle.'],
-      ['Resonance', 'Use the drive unit or press R at the wheel. Charge up to cruise at 4× for one minute. Steering or parking cancels cruise.'],
+      ['Resonance', `Use the drive unit or press ${keyLabel('r')} at the wheel. Charge up to cruise at 4× for one minute. Steering or parking cancels cruise.`],
       ['Repairs', 'Click a fault under the engine cover or either floor grate. You can also choose its circuit in Resonance or use a goggles shortcut. Recover aboard with Resonance or rest on the bunk for 35 seconds while parked. Ease below 90% to cool the drive. Full throttle still causes wear during 4× cruise.'],
-      ['Goggles', 'Recover them with the pilot’s log at Walker 17. Calibrate them with Resonance, then use G to wear or stow them. Take photos on foot or call up the drone.'],
+      ['Goggles', `Recover and calibrate the goggles with Resonance, then press ${keyLabel('g')} to wear or stow them. Take photos on foot or call up the drone.`],
       ['Weather', 'Time passes naturally. When the wind rises, park and stabilize to avoid damage. Stay inside during sandstorms and keep clear of black worm beds.'],
-      ['Look', 'Drag, swipe, or use the arrow keys. Right-click or press Shift+F10 for nearby actions. Enable click-to-look there, then click empty space. Esc releases the cursor.'],
+      ['Look', 'Drag, swipe, or use the arrow keys. For nearby actions, right-click, press Shift+F10 or hold Inspect on a touch screen.'],
       ['Orders', 'Click the rear monitor. A lit ORDERS key signals an update. STATUS shows repairs. Use COLOR and NIGHT beside the zoom dial, then Step back to leave.'],
-      ['Survey clipboard', 'Click the paper chart or press J to check bearings, write notes and revisit discoveries. Investigate a wreck on foot to recover its log.'],
-      ['Explore', 'Stand up to walk with WASD or the touch direction pad. Click the seat to sit.'],
-      ['Interact', 'Click switches and instruments, or use Inspect and I to find nearby actions.'],
+      ['Survey clipboard', `Click the paper chart or press ${keyLabel('j')} to check bearings, write notes and revisit discoveries.`],
+      ['Explore', 'Stand up and use the movement bindings or hold the touch direction pad. Click the seat to sit.'],
+      ['Interact', `Click switches and instruments, or use Inspect or ${keyLabel('i')} to find nearby actions.`],
       ['Menu', 'Use Menu or Escape. Escape closes an open instrument or inspection first.'],
-      ['Control strip', 'Press H or use Show controls in the options menu during a journey.'],
+      ['Control strip', `Press ${keyLabel('h')} or use Show controls in the options menu during a journey.`],
     ]) {
       definitions.append(text('dt', control), text('dd', description));
     }
-    dialogBody.append(definitions);
+    return definitions;
   }
 
   function drawCredits() {
@@ -838,6 +976,10 @@ export function bootGame(start: (
       updateTitleWind();
     }
     if (dialog.open) {
+      if (editingKey?.(event)) {
+        event.stopImmediatePropagation();
+        return;
+      }
       if (event.key === 'Escape') {
         event.preventDefault();
         backFromPage();
