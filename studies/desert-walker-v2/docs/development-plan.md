@@ -4,7 +4,7 @@
 
 **9.3.6 · [Beyond radio range](chapter-playtest.md#936--beyond-radio-range).** Install the hosted crossing as a standalone app. Cache the game and local soundtrack together. Keep live audio on the network and let static carry the player to a local station when the signal drops. Apply updates from the title without interrupting a crossing. Keep the downloaded HTML independent.
 
-**9.3.7 · Release candidate audit.** Observe a first crossing without the guide. Test physical phones, small screens, suspend and resume, long-haul performance, old saves, photo recovery and continued play through all three milestones. Check an offline cold launch after an update. Record actual device and browser versions alongside observations.
+**9.3.7 · [An afternoon at Sirocco](chapter-playtest.md#937--an-afternoon-at-sirocco).** Add the fishing rod at the shore and a companion link in the credits. Observe a first crossing without the guide. Test physical phones, small screens, suspend and resume, long-haul performance, old saves, photo recovery and continued play through all three milestones. Check an offline cold launch after an update. Record actual device and browser versions alongside observations.
 
 **9.3.8 · Launch preparation.** Freeze features, verify the public game and archive, curate spoiler-free stills and the captioned trailer, check credits, support links and social cards. Prepare launch copy and release notes for 1.0.
 

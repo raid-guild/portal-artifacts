@@ -22,8 +22,10 @@ test('playtest history and official credits work offline', async ({page},info)=>
     const dialog=page.locator('#game-dialog');
     await expect(dialog.locator('details').filter({hasText:'separate vats'})).toContainText('separate vats');
     await expect(dialog.locator('details').filter({hasText:'separate vats'})).toContainText('480 planted footfalls');
-    await expect(dialog.locator('article h3')).toHaveText('Beyond radio range');
-    await expect(dialog.locator('article')).toContainText('airplane mode');
+    await expect(dialog.locator('article h3')).toHaveText('An afternoon at Sirocco');
+    await expect(dialog.locator('article')).toContainText('fishing rod');
+    const radio = dialog.locator('details').filter({hasText:'Beyond radio range'});
+    await expect(radio).toContainText('airplane mode');
     await expect(dialog.locator('details').filter({hasText:'9.3.5 · Resonance'})).toContainText('12 charges');
     await expect(dialog.locator('details').filter({hasText:'Before the silence'})).toContainText('Pump House Six');
     await expect(dialog.locator('details').filter({hasText:'First crossing'})).toContainText('On touch, hold Inspect');
@@ -50,6 +52,14 @@ test('playtest history and official credits work offline', async ({page},info)=>
     await expect(beer).toHaveAttribute('href', (await support.getAttribute('href'))!);
     await expect(beer).toHaveAttribute('target', '_blank');
     await expect(dialog).toContainText('Pay what you want');
+    const companion = dialog.locator('.credits-companion');
+    await expect(companion.getByRole('heading')).toHaveText('Elsewhere on AdaCol2');
+    const afternoon = companion.getByRole('link', {name:'The Long Afternoon'});
+    await expect(afternoon).toHaveAttribute('href', 'https://artifacts.raidguild.org/the-long-afternoon/');
+    await expect(afternoon).toHaveAttribute('target', '_blank');
+    await expect(afternoon).toHaveAttribute('rel', 'noopener noreferrer');
+    await afternoon.scrollIntoViewIfNeeded();
+    await expect(afternoon).toBeInViewport({ratio:1});
     const credit=dialog.locator('.guild-credit');
     await expect(credit).toHaveText('Built by RaidGuild');
     expect(await credit.evaluate(el=>getComputedStyle(el,'::before').maskImage)).toContain('data:image/svg+xml');

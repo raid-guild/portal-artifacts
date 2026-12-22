@@ -4,6 +4,14 @@ You’ve been hired to update the survey chart for a failed settlement. Verify s
 
 Open **Walker-Game.html** in a desktop browser with WebGL enabled. Choose **New Journey** for the full crossing. For a shorter session, choose **Saved Journeys → Import save** and load one of the JSON files below. Each is a separate journey. Export any saves you want to keep before moving the game to another browser or location. A plain save leaves photos in this browser. Use **Journey Archive → Export journey with photos** to take the album with you.
 
+## 9.3.7 · An afternoon at Sirocco
+
+1. Reach the oasis or import [Sirocco · Report ready](../game-tests/fixtures/Walker-89-Report.json). Park and stabilize. Take the stairs and find the rod leaning against a palm near the intake. Click it or choose **Spend the afternoon fishing** from Inspect.
+2. Follow the link. The game saves the crossing before opening **The Long Afternoon** in a new tab. Return to the Walker tab and keep exploring. You can also open the companion game from Credits.
+3. Try the rod in airplane mode. Check that it explains why the other game needs a connection and that you can close the panel and carry on.
+4. On a phone, try portrait and landscape, then switch apps and return while walking and while parked. Verify the view, controls and sound after each return. With the game installed, try the offline and update checks below. Record your phone model, browser and any stutters or confusing actions.
+5. For a longer session, try a fresh crossing without the guide. Follow the survey route and note where you pause or get lost. Continue beyond each chapter milestone and verify that you can reopen the journey, its photos and its report.
+
 ## 9.3.6 · Beyond radio range
 
 Open [The Long Crossing](https://artifacts.raidguild.org/the-long-crossing/) directly in a browser. Installation requires a supported browser and a secure connection. The embedded edition and downloaded HTML do not register a service worker.

@@ -9,6 +9,8 @@ import type { Action, Module, Voyage } from './voyage';
 import photoSource from './lab-team.webp?url';
 import { graftObservation, labPhotoInscription, labShutdownNotes } from './lab-evidence';
 import { playLabRecording } from './lab-recording';
+import { afternoonLink } from './afternoon-link';
+import { fishingRodName } from './fishing-rod';
 import './fieldwork.css';
 
 const fieldReach = 4.5;
@@ -164,6 +166,7 @@ export function createFieldwork(ctx: Voyage, access: Access): Module & { openLab
   const papers = fixedSiteIds.filter(id => sites[id].note)
     .map(id => ({ id, anchor: scene.getObjectByName('Field paper ' + id) }));
   const harvester = scene.getObjectByName('Field harvester');
+  const fishingRod = scene.getObjectByName(fishingRodName);
   const labObjects = {
     photo: scene.getObjectByName('Lab team photograph'),
     terminal: scene.getObjectByName('Lab recording terminal'),
@@ -338,6 +341,48 @@ export function createFieldwork(ctx: Voyage, access: Access): Module & { openLab
     { anchor: graftPoint, hitAnchor: labObjects.graft, label: 'Inspect Graft remains', run: inspectGraft },
   ];
 
+  function nearFishingRod() {
+    return !access.blocked() && canvas.dataset.camera === 'outside' && !canvas.dataset.droneRemote &&
+      ctx.drive === 'parked' && reach(fishingRod);
+  }
+
+  function inspectFishingRod() {
+    if (!nearFishingRod()) return;
+    const page = element('article');
+    page.className = 'field-note-sheet';
+    page.id = 'fishing-rod-note';
+    const link = afternoonLink('Open The Long Afternoon');
+    link.id = 'open-the-long-afternoon';
+    const feedback = element('p');
+    feedback.id = 'fishing-rod-status';
+    feedback.setAttribute('role', 'status');
+    function launch(event: MouseEvent) {
+      if (!nearFishingRod()) {
+        event.preventDefault();
+        feedback.textContent = 'Return to the rod to go fishing.';
+      } else if (!navigator.onLine) {
+        event.preventDefault();
+        feedback.textContent = 'Reconnect to open The Long Afternoon.';
+      } else if (!access.persist()) {
+        event.preventDefault();
+        feedback.textContent = 'Could not save your journey. You can export a copy from the pause menu.';
+      } else {
+        feedback.textContent = 'Journey saved.';
+      }
+    }
+    link.onclick = launch;
+    link.onauxclick = event => { if (event.button === 1) launch(event); };
+    link.draggable = false;
+    link.oncontextmenu = event => {
+      event.preventDefault();
+      feedback.textContent = 'Activate the link to save your journey before opening The Long Afternoon.';
+    };
+    page.append(element('small', 'Sirocco Spring'),
+      element('p', 'Your Walker will be here when you return. The Long Afternoon opens in a new tab.'),
+      link, feedback);
+    ctx.panel('Spend the afternoon fishing', page);
+  }
+
   function selectPaper() {
     if (canvas.dataset.camera !== 'outside' || canvas.dataset.droneRemote || ctx.drive !== 'parked') return;
     return papers.find(paper => reach(paper.anchor))?.id;
@@ -502,12 +547,14 @@ export function createFieldwork(ctx: Voyage, access: Access): Module & { openLab
       (propagationBlocked && !!status.dataset.propagation);
   }
 
+  const fishingAction = { label: 'Spend the afternoon fishing', run: inspectFishingRod };
   const vatAction = { label: 'Inspect collection vats', run: showVats };
   const handset = { label: 'Use Resonance handset', run: access.openBunkResonance };
   function actions(): Action[] {
     const list: Action[] = [];
     const id = selectPaper();
     if (id) list.push({ label: 'Read field paper', run: () => readPaper(id) });
+    if (nearFishingRod()) list.push(fishingAction);
     if (toolInReach()) list.push({ label: 'Inspect harvester', run: inspectTool });
     if (canvas.dataset.camera === 'deck' && basin.visible && reach(basin)) list.push(vatAction);
     if (inBunk() && ctx.drive !== 'parking') list.push(handset);
@@ -521,6 +568,7 @@ export function createFieldwork(ctx: Voyage, access: Access): Module & { openLab
     }
     if (canvas.dataset.camera === 'deck' && basin.visible && pointsAt(basin)) return vatAction;
     if (inBunk() && ctx.drive !== 'parking' && pointsAt(mount)) return handset;
+    if (nearFishingRod() && pointsAt(fishingRod)) return fishingAction;
     const id = selectPaper();
     if (id && pointsAt(papers.find(paper => paper.id === id)?.anchor)) return { label: 'Read field paper', run: () => readPaper(id) };
     for (const action of labActions) {

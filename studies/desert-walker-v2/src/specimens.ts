@@ -210,6 +210,11 @@ function makeCabinet(model: THREE.Object3D) {
   }
 
   const lids = new THREE.MeshStandardMaterial({ color: '#b79660', roughness: .55, metalness: .48 });
+  const lid = new THREE.CylinderGeometry(.078, .078, .024, 20).translate(0, .222, 0);
+  const rim = new THREE.TorusGeometry(.071, .006, 5, 24).rotateX(Math.PI / 2).translate(0, .235, 0);
+  const lidGeometry = mergeGeometries([lid, rim])!;
+  lid.dispose();
+  rim.dispose();
   const glass = new THREE.MeshStandardMaterial({
     color: '#b5d4d5', transparent: true, opacity: .21, depthWrite: false,
     roughness: .22, metalness: .17, side: THREE.DoubleSide,
@@ -235,10 +240,7 @@ function makeCabinet(model: THREE.Object3D) {
 
     cylinder(.074, .217, glass, .11, true).renderOrder = 3;
     cylinder(.077, .017, thickGlass, .012).renderOrder = 3;
-    cylinder(.078, .024, lids, .222);
-    const top = new THREE.Mesh(new THREE.TorusGeometry(.071, .006, 5, 24).rotateX(Math.PI / 2), lids);
-    top.position.y = .235;
-    jar.add(top);
+    jar.add(new THREE.Mesh(lidGeometry, lids));
 
     // Interior cut glass and preserving liquid stay visible through the cabinet pane.
     const fluid = new THREE.MeshBasicMaterial({

@@ -1,4 +1,5 @@
 import { supportPass } from './support-pass';
+import { afternoonLink } from './afternoon-link';
 import { connectGamePwa } from './game-pwa';
 import { listSaves, MAX_SAVE_BYTES, MAX_SAVE_NAME, MAX_SAVES, parseSave, removeSave, storageAvailable, writeSave,
   type Journey, type Slot } from './saves';
@@ -990,10 +991,12 @@ export function bootGame(start: (
   function drawCredits() {
     const support = text('p', '');
     support.append(supportPass('Buy the dev a beer'), ' · Pay what you want');
+    const companion = text('section', '', 'credits-companion');
+    companion.append(text('h3', 'Elsewhere on AdaCol2'), afternoonLink());
     dialogBody.append(text('p', 'Built by RaidGuild', 'guild-credit'),
       text('p', 'The Long Crossing is a Desert Walker game.'),
       text('p', 'The Walker, the Sirocco Oasis, and the survey voyage were developed for this project.'),
-      text('p', 'Diesel recording by DAVESTALKER, CC0. Radio announcements by RaidGuild.'), support);
+      text('p', 'Diesel recording by DAVESTALKER, CC0. Radio announcements by RaidGuild.'), companion, support);
   }
 
   dialog.addEventListener('cancel', event => {

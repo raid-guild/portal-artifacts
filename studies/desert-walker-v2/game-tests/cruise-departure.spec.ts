@@ -90,6 +90,7 @@ test('a throttle fault reports the limit and prevents cruise', async ({ page }, 
   await page.screenshot({path: info.outputPath('throttle-warning.jpg'),quality:92});
   await page.keyboard.press('r');
   await expect(page.locator('#resonance-target')).toHaveValue('throttle');
+  await expect(page.locator('#resonance-target option[value=harvest]')).toBeEnabled();
   await expect(page.locator('#resonance-target option[value=cruise]')).toHaveJSProperty('disabled', true);
   expect(errors).toEqual([]);
 });

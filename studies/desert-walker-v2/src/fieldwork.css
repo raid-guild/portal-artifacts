@@ -142,3 +142,24 @@
   color: #36291c;
   background: #c9a675;
 }
+
+#open-the-long-afternoon {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  -webkit-touch-callout: none;
+  padding: .45rem .75rem;
+  color: #fff0d4;
+  background: #58432d;
+  border: 1px solid #765639;
+  border-radius: .25rem;
+}
+
+#open-the-long-afternoon:is(:hover, :focus-visible) {
+  background: #422d1e;
+}
+
+#fishing-rod-status:empty {
+  margin-top: -.8rem;
+}

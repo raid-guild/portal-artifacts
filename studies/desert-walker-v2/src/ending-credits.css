@@ -87,6 +87,20 @@
 #ending-credit-name p { margin: .23rem 0; line-height: 1.35; color: #d9c4a6; }
 #ending-credit-position { margin: 0; color: #d7bd98; font: .9rem var(--game-mono); }
 #ending-credit-position:empty { display: none; }
+#ending-credit-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1rem;
+}
+#ending-credit-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #f4c99b;
+  text-underline-offset: .18em;
+}
+#ending-credit-links a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 #ending-credits button {
   box-sizing: border-box;
   min-height: 2.75rem;

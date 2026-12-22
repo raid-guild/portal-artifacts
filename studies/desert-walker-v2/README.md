@@ -2,6 +2,10 @@
 
 [Play The Long Crossing](https://artifacts.raidguild.org/the-long-crossing/) in a standalone browser tab. Journey saves belong to the current browser and origin. Use Saved Journeys to export or import a crossing between the offline and hosted editions.
 
+### 9.3.7 · An afternoon at Sirocco
+
+At the oasis, walk to the palm by the intake and look for the fishing rod. The rod saves your crossing before opening the companion fishing game, The Long Afternoon. [Release candidate playtest](docs/chapter-playtest.md#937--an-afternoon-at-sirocco)
+
 ### 9.3.6 · Beyond radio range
 
 [Install and test offline play](docs/chapter-playtest.md#936--beyond-radio-range). Open the hosted game directly and wait for offline readiness. Live radio needs a connection and falls back to bundled music on signal loss. Use Journey Archive to transfer photos and saves across storage contexts.

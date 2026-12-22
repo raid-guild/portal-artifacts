@@ -5,6 +5,7 @@ import { oasisX, oasisZ } from './shore';
 import { addCamps } from './camps';
 import { makeShoreArt } from './shore-art';
 import { addRetrievalAirship } from './sirocco-airship';
+import { addFishingRod } from './fishing-rod';
 
 export { oasisX, oasisZ } from './shore';
 
@@ -32,6 +33,7 @@ export async function createOasis() {
   mesh.add(balloon, coast);
   const shore = makeShoreArt(coast);
   const lightCamps = addCamps(coast);
+  if (__GAME__) addFishingRod(coast);
   const retrieval = __GAME__ ? addRetrievalAirship(balloon, coast) : undefined;
   // The low-detail basket begins below the envelope. Keep it at range and
   // replace it with the detailed retrieval gondola on the local approach.

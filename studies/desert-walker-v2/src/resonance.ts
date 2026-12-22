@@ -240,7 +240,8 @@ export function createResonance(ctx: Voyage, earn: () => void, field: {
     const calibration = !!bench;
     if (session || !available(remote, calibration) || !ctx.fieldLog || bench && !canUse(bench.task)) return;
     const log = ctx.fieldLog;
-    const defaultTask = (): Task => canHarvest() ? 'harvest' : systems.find(canUse) ?? 'cruise';
+    const defaultTask = (): Task => canUse('throttle') ? 'throttle'
+      : canHarvest() ? 'harvest' : systems.find(canUse) ?? 'cruise';
     let task: Circuit = bench?.task ?? (target !== undefined && canUse(target) ? target : defaultTask());
     const root = document.createElement('section');
     root.id = 'resonance-unit';
@@ -354,7 +355,7 @@ export function createResonance(ctx: Voyage, earn: () => void, field: {
       lastOptions = signature;
       const faults = systems.filter(canUse);
       const previousTask = task;
-      if (!canUse(task)) task = ready ? 'harvest' : faults[0] ?? 'cruise';
+      if (!canUse(task)) task = defaultTask();
       const cruise = new Option(block ? 'Cruise charge · ' + block : 'Cruise charge', 'cruise');
       cruise.disabled = !!block;
       selector.replaceChildren(cruise);
