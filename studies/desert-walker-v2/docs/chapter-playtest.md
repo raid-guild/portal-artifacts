@@ -258,7 +258,7 @@ Right-click the view or press **Shift+F10** for nearby actions. To look around w
 ## First trip
 
 1. Open the clipboard with **J**. Check **Contract** and select a bearing. Bring the marker to the top of the gyro with **A / D**. The Walk switch or **W** starts the engine. At departure throttle, allow about 45 minutes for a direct crossing to Sirocco. The sky and weather keep moving.
-2. Use **P** to check the horizon. **R** opens Resonance. Charge the drive for a burst of 4× cruise. Steer to drop back to ordinary speed. Keep an eye on weather and faults.
+2. Use **P** to check the horizon. **R** opens Resonance. Charge the drive for a burst of 4× cruise. Steer to adjust your bearing while cruise stays active. Keep an eye on weather and faults.
 3. On a first approach, let the Walker park. You can take a photo during the flyby or skip it with **Esc**. If your drone is already out, it returns first. Step back from the monitor, get up from the bunk or stow the periscope when prompted. A storm or a damaged drone can delay launch. Check Status, repair the drone if needed and wait aboard with the hatch closed.
 4. Stand up, stabilize beside the hatch and open it. Click or tap the steps to descend. Use **W A S D** or the touch arrows to walk, and drag to look. If you lose sight of the stairs, open **Inspect** and choose **Face the stairs**. Walk up to the steps and click or tap them to climb aboard. Filing a paper, taking a tool and bringing back a sample are separate choices. Check the clipboard and the cabinet when you return.
 5. At Sirocco, look for the small intake pump on the shore. File its log to complete the survey, then find your report under **Contract**. You can still explore on foot.

@@ -23,6 +23,7 @@ import { createPhotos } from './photos';
 import { createCruise, forwardGap } from './cruise';
 import { createPeriscope } from './periscope';
 import { createQuality } from './quality';
+import { trackTravelWakeLock } from './travel-wake-lock';
 import { createAmbience } from './ambience';
 import { inspection } from './inspection';
 import { installLookControls } from './look-controls';
@@ -544,6 +545,8 @@ async function start(saved?: Journey, slotId = '',
   let cabinLights = true;
   let nearHatch = false;
   let drive: 'parked' | 'walking' | 'parking' = 'parked';
+  const syncTravelWakeLock = __GAME__ ? trackTravelWakeLock(() =>
+    pausedAt === null && (graft?.driveState ?? drive) === 'walking') : undefined;
   let arrived = false;
   let landfallRecorded = false;
   let elapsed = 0;
@@ -591,7 +594,6 @@ async function start(saved?: Journey, slotId = '',
     turnRight.setAttribute('aria-pressed', String(right));
     const held = Number(left) - Number(right);
     requestedSteer = __GAME__ ? THREE.MathUtils.clamp(held + (wheelDrag?.value ?? 0), -1, 1) : held;
-    if (__GAME__ && requestedSteer) cruise?.cancel();
   }
 
   function stopWheelDrag() {
@@ -739,7 +741,7 @@ async function start(saved?: Journey, slotId = '',
         const clearance = Math.min(survey.clearance, boundaryGap,
           knownWreck ? forwardGap(dunePose, WRECK, wreckSteeringRange) : Infinity,
           passing ? surveyDistance(passing) - roamingVehicleClearance - 6 : Infinity);
-        travelSeconds = cruise.advance(frameSeconds, approach, clearance, pace * cadenceAt(1), !!steer || !!wheelDrag || !!boundary?.turn);
+        travelSeconds = cruise.advance(frameSeconds, approach, clearance, pace * cadenceAt(1), !!boundary?.turn);
         const extra = travelSeconds - frameSeconds;
         if (instruments?.ctx.flow) instruments.ctx.hour = (instruments.ctx.hour + extra / 300) % 24;
         fieldLog.journeySeconds = (fieldLog.journeySeconds ?? 0) + extra;
@@ -748,6 +750,8 @@ async function start(saved?: Journey, slotId = '',
         landmarks?.updateRoamer(dunePose, instruments.ctx.storm, fieldLog, reducedMotion.matches, instruments.ctx.hour,
           !protectedSignal(instruments.ctx));
       }
+      // Cruise advances the gait faster while keeping steering at the normal turn rate.
+      const playerSteer = travelSeconds > frameSeconds ? steer * frameSeconds / travelSeconds : steer;
       const blend = 1 - Math.exp(-travelSeconds / .45);
       const next = elapsed + target * travelSeconds + (cadence - target) * .45 * blend;
       cadence += (target - cadence) * blend;
@@ -781,7 +785,7 @@ async function start(saved?: Journey, slotId = '',
           : __GAME__ && boundary?.turn ? boundary.turn
           : __GAME__ && passing && passingGap <= 0 ? steerAround(steer, passing, roamingVehicleClearance + 1)
           : __GAME__ && yardId && yardGap <= 0 ? steerAround(steer, sites[yardId], landmarkClearance(yardId) + .5)
-          : __GAME__ && !firstWreck && wreckGap <= 0 ? steerAround(steer, WRECK, wreckVehicleClearance + .5) : steer;
+          : __GAME__ && !firstWreck && wreckGap <= 0 ? steerAround(steer, WRECK, wreckVehicleClearance + .5) : playerSteer;
         if (__GAME__ && yardGap > 0 && wreckGap > 0 && passingGap > 0) avoidanceSteer = 0;
         const step = Math.max(.45, stopGap / (pace * 1.6));
         const limit = __GAME__ && boundary
@@ -954,6 +958,7 @@ async function start(saved?: Journey, slotId = '',
     stride.disabled = stabilized || drive !== 'parked';
     stand.disabled = drive === 'parking' || !dunes && drive !== 'parked';
     canvas.dataset.drive = drive;
+    syncTravelWakeLock?.();
     if (__GAME__) ambience.setDriving?.(drive === 'walking');
     const courseHold = dunes && !outside && deck.isActive() && drive === 'walking';
     if (dunes) canvas.dataset.autopilot = courseHold ? 'on' : 'off';
@@ -1247,7 +1252,10 @@ async function start(saved?: Journey, slotId = '',
       const moving = nextDrive === 'walking' ||
         canvas.dataset.witness === 'unfurling' || canvas.dataset.witness === 'folding';
       needsShadows = reveal || canvas.dataset.drive !== nextDrive || now - mergedShadowAt >= (moving ? 66 : 500);
-      if (canvas.dataset.drive !== nextDrive) canvas.dataset.drive = nextDrive;
+      if (canvas.dataset.drive !== nextDrive) {
+        canvas.dataset.drive = nextDrive;
+        syncTravelWakeLock?.();
+      }
       canvas.dataset.travel = (previousDistance + distance).toFixed(4);
       canvas.dataset.heading = THREE.MathUtils.radToDeg(pose.yaw).toFixed(4);
       canvas.dataset.worldX = (pose.x * 1.5).toFixed(4);
@@ -1332,6 +1340,7 @@ async function start(saved?: Journey, slotId = '',
       paused: () => pausedAt !== null,
       sound: () => canvas.dataset.sound === 'on',
     });
+    syncTravelWakeLock?.();
     const gear = document.getElementById('graft-photos');
     if (gear) attachGraftShutter?.(gear);
     if (exporting) Reflect.set(window, 'walkerGraft', graft.qa);
@@ -2144,6 +2153,7 @@ async function start(saved?: Journey, slotId = '',
     }
   }, { capture: true });
   document.addEventListener('visibilitychange', () => {
+    syncTravelWakeLock?.();
     if (__GAME__ && pausedAt !== null) return;
     if (document.hidden) {
       if (__GAME__) relay?.pause();
@@ -2294,6 +2304,7 @@ async function start(saved?: Journey, slotId = '',
         const now = performance.now();
         if (value) {
           pausedAt = now;
+          syncTravelWakeLock?.();
           instruments!.stopResonance();
           cultureScene?.pause();
           scope?.stow();
@@ -2319,6 +2330,7 @@ async function start(saved?: Journey, slotId = '',
         const delay = now - pausedAt!;
         pausedDuration += delay;
         pausedAt = null;
+        syncTravelWakeLock?.();
         drone!.resumeClock!(now, delay);
         instruments!.resetTimer();
         ambience.pause!(false);

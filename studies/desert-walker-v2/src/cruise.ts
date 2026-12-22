@@ -59,11 +59,11 @@ export function createCruise(canvas: HTMLCanvasElement, log: FieldLog) {
       else refresh();
     },
     cancel,
-    advance(dt: number, approachGap: number, clearanceGap: number, topSpeed: number, turning: boolean) {
+    advance(dt: number, approachGap: number, clearanceGap: number, topSpeed: number, perimeterTurn: boolean) {
       if (!walking || !log.cruiseSeconds || block || dt <= 0) return dt;
       // Brake for a first approach. Traversing an already surveyed site takes
       // normal time and leaves the earned charge untouched until clear.
-      if (turning) { cancel(); return dt; }
+      if (perimeterTurn) { cancel(); return dt; }
       if (approachGap <= approachBuffer) { brake(); return dt; }
       const safeTime = Math.max(0, Math.min(approachGap, clearanceGap) - approachBuffer) / (topSpeed * cruiseFactor);
       const usable = Math.min(dt, log.cruiseSeconds, safeTime);

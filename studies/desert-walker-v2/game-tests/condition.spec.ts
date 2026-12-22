@@ -70,6 +70,26 @@ test('storms recur and cause one fault per event unless parked on stabilizers', 
   expect(radioStormInterference(0, 3)).toBe(0);
 });
 
+test('dense dust injures an exposed pilot between fronts without damaging the Walker', () => {
+  const { voyage, log, advance } = crossing(.6);
+  voyage.drive = 'parked';
+  voyage.canvas.dataset.dust = '1';
+  advance(10);
+  expect(condition(log).exposure).toBe(0);
+  voyage.canvas.dataset.camera = 'outside';
+  advance(9);
+  expect(condition(log).exposure).toBeCloseTo(.9);
+  expect(fault(log, 'health')).toBe(false);
+  advance(1);
+  expect(voyage.storm).toBe(0);
+  expect(condition(log).faults).toEqual(['health']);
+  voyage.canvas.dataset.dust = '0';
+  advance(10);
+  expect(fault(log, 'health')).toBe(true);
+  expect(repair(log, 'health')).toBe(true);
+  expect(condition(log).exposure).toBe(0);
+});
+
 test('Lab 7 clears storms on approach and shelter keeps the weather clock running', () => {
   const { voyage, log, advance } = crossing(.6);
   const { x, z } = sites.lab;

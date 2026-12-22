@@ -54,7 +54,7 @@ async function installClock(page: Page) {
   }, milliseconds);
 }
 
-test('the dash drive socket charges fourfold cruise and restores steering', async ({ page }, info) => {
+test('the dash drive socket charges fourfold cruise that stays on while steering', async ({ page }, info) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -120,10 +120,12 @@ test('the dash drive socket charges fourfold cruise and restores steering', asyn
   await page.keyboard.press('w');
   await tick(2000);
   await expect(walker).toHaveAttribute('data-cruise', 'active');
+  const heading = Number(await walker.getAttribute('data-heading'));
   await page.keyboard.down('a');
   await tick(750);
   await page.keyboard.up('a');
-  await expect(walker).toHaveAttribute('data-cruise', 'idle');
+  expect(Number(await walker.getAttribute('data-heading'))).toBeGreaterThan(heading);
+  await expect(walker).toHaveAttribute('data-cruise', 'active');
   await expect(walker).toHaveAttribute('data-drive', 'walking');
   expect(errors).toEqual([]);
 });

@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { load } from './field-trial';
+import { readFileSync } from 'node:fs';
+import { parseSave } from '../src/saves';
 
 test('an approaching front grounds flight, jams the scope and clears while parked',async({page},info)=>{
   const {canvas,refresh,errors}=await load(page,'752-Storm');
@@ -54,6 +56,35 @@ test('storm damage locks both monitor and drive, with individual tasks',async({p
   await expect(page.locator('#drone-launch')).toBeDisabled();
   await expect(page.locator('[data-drone-view]').first()).toBeDisabled();
   await expect(canvas).toHaveAttribute('data-drone-phase','docked');
+  expect(errors).toEqual([]);
+});
+
+test('walking beyond the Walker into dense dust injures the pilot on a clear day', async ({ page }) => {
+  const slot = parseSave(readFileSync('game-tests/fixtures/Walker-752-Storm.json', 'utf8'));
+  slot.journey.pose = { x: 0, z: 0, yaw: 0 };
+  slot.journey.fieldLog!.journeySeconds = 0;
+  const { canvas, tick, click, refresh, errors } = await load(page, 'outside-dust', slot);
+  if (await canvas.getAttribute('data-stable') !== 'true') await click('stabilize');
+  await click('stand');
+  await tick(.4);
+  await page.keyboard.down('w');
+  await tick(.22, 11);
+  await page.keyboard.up('w');
+  await tick(.1);
+  await click('hatch-toggle');
+  await tick(5);
+  await click('descend');
+  await tick(4);
+  await expect(canvas).toHaveAttribute('data-camera', 'outside');
+  await expect(canvas).toHaveAttribute('data-health-exposure', '0');
+  await page.keyboard.down('s');
+  await tick(.22, 65);
+  await page.keyboard.up('s');
+  await expect.poll(async () => Number(await canvas.getAttribute('data-dust'))).toBeGreaterThan(.95);
+  await expect(canvas).toHaveAttribute('data-storm-stage', 'clear');
+  await refresh(11);
+  await expect(canvas).toHaveAttribute('data-faults', 'health');
+  await expect(page.locator('#exposure-edge')).toBeVisible();
   expect(errors).toEqual([]);
 });
 

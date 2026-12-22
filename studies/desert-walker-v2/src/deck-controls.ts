@@ -63,6 +63,7 @@ export function setupDeck(
   const board = document.querySelector<HTMLButtonElement>('#board')!;
   const findStairs = document.querySelector<HTMLButtonElement>('#find-stairs')!;
   const pad = document.querySelector<HTMLDivElement>('#deck-pad')!;
+  const runToggle = __GAME__ ? pad.querySelector<HTMLButtonElement>('#run-toggle')! : null;
   const portButtons = [...windows.querySelectorAll<HTMLButtonElement>('[data-port]')];
   const direction = new Vector3();
   const eye = new Vector3();
@@ -82,6 +83,8 @@ export function setupDeck(
   const movement = new Set<string>();
   const heldMovement = __GAME__ ? heldControls(movement) : undefined;
   const touchMovement = new Map<number, string>();
+  let shiftHeld = false;
+  let touchRun = false;
   const walkingHint = () => matchMedia('(pointer: coarse)').matches
     ? 'Hold the arrows to walk · Drag the view to turn'
     : (__GAME__ ? keyLabel('w') + keyLabel('a') + keyLabel('s') + keyLabel('d') : 'WASD') + ' to walk · Drag or use arrow keys to turn';
@@ -186,6 +189,7 @@ export function setupDeck(
     stand.hidden = mode !== 'seated';
     sit.hidden = mode !== 'walking' || x > -1.90;
     pad.hidden = !canWalk();
+    if (runToggle) runToggle.hidden = mode !== 'outside';
     leaveWindow.hidden = !inspecting();
     leaveWindow.textContent = __GAME__ && openingBrief ? 'Step back · Pilot seat ahead'
       : mode === 'bunk' ? 'Get up' : mode === 'service' ? 'Close engine cover' : 'Step back';
@@ -305,6 +309,11 @@ export function setupDeck(
     movement.clear();
     if (__GAME__) heldMovement!.clear();
     touchMovement.clear();
+    shiftHeld = false;
+    if (touchRun) {
+      touchRun = false;
+      runToggle!.setAttribute('aria-pressed', 'false');
+    }
     if (frame !== null) cancelAnimationFrame(frame);
     frame = previousTime = null;
   }
@@ -332,10 +341,11 @@ export function setupDeck(
     const forward = Number(inputHeld('w')) - Number(inputHeld('s'));
     const strafe = Number(inputHeld('d')) - Number(inputHeld('a'));
     // Use short collision steps even when a frame takes longer to draw.
-    const substeps = Math.max(1, Math.ceil(seconds / .07));
+    const travelTime = __GAME__ && mode === 'outside' && (shiftHeld || touchRun) ? seconds * 1.7 : seconds;
+    const substeps = Math.max(1, Math.ceil(travelTime / .07));
     for (let step = 0; step < substeps; step++) {
       ({ x, z } = mode === 'outside'
-        ? walkOutside(x, z, forward, strafe, yaw, seconds / substeps *
+        ? walkOutside(x, z, forward, strafe, yaw, travelTime / substeps *
           (__GAME__ && canvas.dataset.faults?.includes('health') ? .72 : 1), obstacles, shore(),
           outsideClear, wreck())
         : walk(x, z, forward, strafe, yaw, seconds / substeps, plan.obstacles));
@@ -759,9 +769,16 @@ export function setupDeck(
     }
   }
 
+  if (runToggle) runToggle.onclick = () => {
+    if (mode !== 'outside' || !canWalk()) return;
+    touchRun = !touchRun;
+    runToggle.setAttribute('aria-pressed', String(touchRun));
+  };
+
   window.addEventListener('keydown', (event) => {
     if (__GAME__ && canvas.dataset.droneRemote === 'true') return;
     if ((__GAME__ ? textEntry(event) : event.target instanceof HTMLInputElement) || event.metaKey || event.altKey || event.ctrlKey) return;
+    if (__GAME__ && event.key === 'Shift' && mode === 'outside' && canWalk()) shiftHeld = true;
     const key = __GAME__ ? controlKey(event) : event.key.toLowerCase();
     if (key === 'escape') {
       if (mode === 'outside') faceStairs();
@@ -773,9 +790,15 @@ export function setupDeck(
     else movement.add(key);
     queueMovement();
   });
-  if (__GAME__) window.addEventListener('keyup', event => heldMovement!.release(event));
+  if (__GAME__) window.addEventListener('keyup', event => {
+    if (event.key === 'Shift') shiftHeld = event.shiftKey;
+    heldMovement!.release(event);
+  });
   else window.addEventListener('keyup', (event) => movement.delete(event.key.toLowerCase()));
   window.addEventListener('blur', stopInput);
+  if (__GAME__) document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopInput();
+  });
 
   return {
     hit,
