@@ -4,7 +4,7 @@ const hz = note => 440 * 2 ** ((note - 69) / 12);
 const clamp = x => Math.min(1, Math.max(0, x));
 const ease = x => { const y = clamp(x); return y * y * (3 - 2 * y); };
 
-export function composeScore(rate, frames) {
+export function composeScore(rate, frames, montageBeats) {
   const out = new Float32Array(frames * 2);
   let seed = 103195;
   const noise = () => {
@@ -180,16 +180,18 @@ export function composeScore(rate, frames) {
     if (grit < .7) echoedGuitar(at, midi, length, gain * .23, pan, bend, grit);
   }
 
-  for (let t = 54.95, i = 0; t < 70.31; i++) {
+  for (let t = montageBeats?.[0] ?? 54.95, i = 0; t < 70.31; i++) {
     const energy = (t - 54.95) / 15.36;
     synth(t, .39 - energy * .14, i % 4 === 3 ? 27 : 26, .18 + energy * .145, .015, .22 + energy * .52, .018);
     if (energy > .21) {
       synth(t + .137, .245, i % 3 === 2 ? 63 : 62, .086 + energy * .045, -.48, .16 + energy * .66, .012);
       synth(t + .221, .205, i % 3 === 1 ? 69 : 65, .077 + energy * .061, .53, .21 + energy * .57, .012);
     }
-    pulse(t, i % 2 ? -.16 : .20, .11 + energy * .20);
-    if (i % 2 || energy > .74) pulse(t + .133, i % 2 ? -.42 : .39, .096 + energy * .065, true);
-    t += 1.29 - .91 * energy;
+    if (!montageBeats) {
+      pulse(t, i % 2 ? -.16 : .20, .11 + energy * .20);
+      if (i % 2 || energy > .74) pulse(t + .133, i % 2 ? -.42 : .39, .096 + energy * .065, true);
+    }
+    t = montageBeats ? montageBeats[i + 1] ?? 70.31 : t + 1.29 - .91 * energy;
   }
 
   // The standalone score remains silent here. The picture mix carries the heart.

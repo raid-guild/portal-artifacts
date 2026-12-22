@@ -1,21 +1,28 @@
-# The Long Crossing · Please Disregard the Smoke
+# The Long Crossing · Signal Break
 
-The 82-second launch edit runs at 24 fps. It uses 26 moving shots, the in-game radio recordings and an original dark synth score. This directory is separate from the published game. No Remotion dependency or trailer footage is downloaded when someone plays.
+[Download the final launch trailer](./The-Long-Crossing.mp4) · 82 seconds · 1280 × 720 · 24 fps · stereo · optional English captions
 
-## Render
+The opening uses four excerpts from Orbital Light’s “An Answer in the Dark”. At 45 seconds the sunset collapses into a scanline. Radio static gives way to the smoke advisory, a dark synth score and a double heartbeat that climbs from 96 to 134 BPM. Three short wipes lead into the discoveries. The title lands at 76 seconds.
+
+The trailer lives outside the hosted game. Playing the game does not load the film, its footage or Remotion.
+
+## Rebuild the final cut
 
 Use Node 20+, FFmpeg, FFprobe and Chrome. From this directory run
 
 ```sh
 npm ci
-bash audio/mix.sh
+bash audio/signal-break.sh audio/orbital public/mix.wav
 npm run media
-npm run render -- --overwrite
+TRAILER_OUTPUT="$PWD/picture.mp4" npm run render -- --muted --overwrite
+ffmpeg -i picture.mp4 -i public/mix.wav -i audio/captions.srt \
+  -map 0:v:0 -map 1:a:0 -map 2:s:0 -c:v copy -c:a aac -b:a 288k \
+  -c:s mov_text -metadata:s:s:0 language=eng -metadata:s:s:0 title=English \
+  -disposition:s:0 0 -metadata title="The Long Crossing — Signal Break" \
+  -movflags +faststart -t 82 Signal-Break.mp4
 ```
 
-The output is The-Long-Crossing-Cinematic.mp4. Set TRAILER_CHROME for a custom browser executable. For previews use npm run studio. The composition retains the original LongCrossingAnimatic identifier. Production enforces the shot durations and widescreen framing. The studio can also use JPEG references during assembly.
-
-The edit is in src/timeline.json. The music drops at 45 seconds, the pilot turns at 52 and the discovery sequence accelerates from 55 to 70.625. The final heartbeat leads into the sunset and title. See audio/README.md for score-only export and optional alternate music. English captions are in audio/captions.srt.
+Use `npm run studio` after building the audio. Set `TRAILER_CHROME` for a custom Chrome executable. The edit lives in `src/timeline.json` and `src/animatic.tsx`. The bundled 46-second stem excerpts cover the full opening. Only the earlier full-length Orbital alternate requires the original untrimmed files. See [audio notes](audio/README.md) for details.
 
 ## Capture
 

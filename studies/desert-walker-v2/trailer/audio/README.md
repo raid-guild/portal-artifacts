@@ -16,3 +16,29 @@ The alternate uses the four original procedural stems from Orbital Light’s “
 ```sh
 bash audio/orbital-alternate.sh /path/to/orbit-lab-teaser/audio Orbital-Alternate.mp3
 ```
+
+## Signal Break launch mix
+
+The opening uses the Orbital Light stems with space for the diesel startup
+and heavier footfalls. Chopped radio static and a detuned bass pulse arrive
+at 44.9 seconds. The bass continues under Tyrell's warning and carries into
+the next synth build, with short air effects at 60.5, 64 and 67 seconds.
+The score rises by 2.5 dB between the early transmissions, with space around
+the engine start. The dark synth gets another 3.5 dB of gain after the smoke
+reveal. A heavy double heartbeat enters on the first synth beat after the
+smoke reveal at 45.525 seconds. The 42 Hz first beat and shorter 50 Hz second
+beat each get their own brief pocket in the music. Both beats layer their
+deep fundamental with a rounded cluster of low harmonics so the double
+thump stays audible on compact speakers. The rhythm starts at
+96 beats per minute and reaches 134 during the montage. The exposed heartbeat
+over black leads into the final rise and a brief return of the static. The
+bass impact lands on the title at 76 seconds.
+
+```sh
+bash audio/signal-break.sh audio/orbital Signal-Break-v6.wav
+```
+
+The script builds an 82-second stereo WAV at 48 kHz. Dialogue, game effects and
+captions come from the existing trailer mix.
+Set `CROSSING_HEARTBEAT_WAV` to export the isolated heartbeat or
+`CROSSING_MUTE_HEARTBEAT=1` to compare the mix with the heartbeat muted.

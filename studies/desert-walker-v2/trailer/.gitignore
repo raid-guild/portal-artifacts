@@ -4,3 +4,5 @@ public/shots/*.jpg
 *.mp4
 !public/shots/*.mp4
 *.partial
+
+!The-Long-Crossing.mp4
