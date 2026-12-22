@@ -203,12 +203,14 @@ button[aria-pressed="true"] { background: var(--active); border-color: var(--act
 .graft-pulse-instruction { color: #e9bcaf; font-size: .81rem; margin-top: .15rem !important; }
 .graft-pips { display: flex; gap: .28rem; margin-top: .46rem; }
 .graft-pips i {
-  width: .88rem;
+  width: .48rem;
   height: .3rem;
   display: block;
   border-radius: .11rem;
   background: #593640;
 }
+.graft-pips i:nth-child(7) { margin-left: .12rem; }
+.graft-pulse[data-sync] .graft-pips i[data-hit] { background: #ffdaba; box-shadow: 0 0 8px #ffdaba9b; }
 .graft-pips i[data-hit] { background: #f1ac8e; box-shadow: 0 0 8px #e08a6c88; }
 .graft-camera { flex-wrap: wrap; }
 @media (max-width: 825px) {

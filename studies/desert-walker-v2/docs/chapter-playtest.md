@@ -4,6 +4,15 @@ You’ve been hired to update the survey chart for a failed settlement. Verify s
 
 Open **Walker-Game.html** in a desktop browser with WebGL enabled. Choose **New Journey** for the full crossing. For a shorter session, choose **Saved Journeys → Import save** and load one of the JSON files below. Each is a separate journey. Export any saves you want to keep before moving the game to another browser or location. A plain save leaves photos in this browser. Use **Journey Archive → Export journey with photos** to take the album with you.
 
+## 9.3.5 · Resonance
+
+Tap the instrument, use **Strike** or press **Space** as the marker crosses the cyan gate. Each turn takes one input. Fill 12 charges to finish. Perfect adds two, Good adds one and a miss costs one. Six consecutive Perfects give a special discharge with the same reward. Changing circuits starts a fresh attempt.
+
+- [Five circuits](../game-tests/fixtures/Walker-935-Circuits.json) — Press **R** while parked. Try the uneven periscope repair, the slowing pulse of Pilot health and the quick Harvest turns. Compare Cruise with Propagation. Reopen the panel between tasks.
+- [First culture](../game-tests/fixtures/Walker-8-Lab.json) — Stand up and find the glass dishes opposite the hatch. Observe both specimens and calibrate the culture.
+- [Before the choice](../game-tests/fixtures/Walker-91-Choice.json) — Use the culture bench to start Project Graft. Finishing this circuit changes the journey permanently.
+- [After the merge](../game-tests/fixtures/Walker-91-Graft.json) — Select **Heart**. Tap **Pulse** or press **Space** once on the first thump of each pair. A full meter triggers Frenzy.
+
 ## 9.3.4 · Before the silence
 
 Import each save separately. For the last two, press **W** and let the automatic survey play. Park and stabilize before opening the side hatch.
@@ -88,7 +97,7 @@ On a regular crossing, fit the Gardener, file the Lab 7 transfer and shutdown re
 
 - **W** walks, **G** gallops, **S** parks. Steer with **A** and **D**, or use the controls on screen.
 - **Eyes** gives you a close-up of the face. **Tracking** follows the body. The pilot and Walker now share one body, so there is no cabin walk or separate drone.
-- In **Heart**, tap **Pulse** or press **Space** on the first thump of each pair. Five hits trigger Frenzy. Try it on a clear stretch.
+- In **Heart**, tap **Pulse** or press **Space** on the first thump of each pair. Fill 12 charges to trigger Frenzy. Try it on a clear stretch.
 - Cross your old forest, then look back. Save and reload to check the trail. Only the most recent 512 trail points are retained.
 
 **Feedback wanted** — Could you see where the Witness came from? Was it easy to steer while looking behind you? Could you find the heartbeat by ear?
@@ -195,7 +204,7 @@ For a short playtest, import [Walker-8-Lab.json](../game-tests/fixtures/Walker-8
 
 1. Stand up and walk about two metres down the aisle. Look to your right for the lit shelf between the specimen case and the bunk, opposite the hatch. Select **Culture bench**. Nearby controls are also available through **Inspect**.
 2. Touch the sand in each dish in either order. Watch what changes. Open **J → Culture log** to check the pencil sketch.
-3. Use the switch beside the dishes to **Calibrate culture**. Strike at the center of the Resonance pulse. Assist widens the timing window. You can leave and retry without losing the observations.
+3. Use the switch beside the dishes to **Calibrate culture**. Strike at the center of the Resonance pulse. You can leave and retry without losing the observations.
 4. The first successful calibration saves the result before the close-up. **Esc** or **Skip scene** returns to the bench. Reduced motion gives you a still view. Reimport the original lab save for a fresh experiment.
 
 ### 8.3.1 · Propagation

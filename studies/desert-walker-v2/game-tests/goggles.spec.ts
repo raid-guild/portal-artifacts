@@ -1,3 +1,4 @@
+import { chargeResonance } from './resonance-strikes';
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -54,15 +55,7 @@ test('surveyor goggles calibrate, persist, and share the working drone and photo
   await page.keyboard.press('Escape');
   await expect(walker).toHaveAttribute('data-goggles', 'broken');
   await page.keyboard.press('g');
-  await page.locator('#resonance-assist').check();
-  await page.locator('#resonance-strike').focus();
-  await tick(725);
-  await page.keyboard.press('Space');
-  for (let i = 0; i < 2; i++) {
-    await tick(725);
-    await tick(725);
-    await page.keyboard.press('Space');
-  }
+  await chargeResonance(page, seconds => tick(seconds * 1000));
   await expect(unit).toHaveAttribute('data-state', 'charged');
   await tick(950);
   await expect(unit).toHaveCount(0);

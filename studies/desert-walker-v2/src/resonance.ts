@@ -11,14 +11,69 @@ import { bedInReach, collectHarvest, harvestTarget, nearbyBed, ripe } from './ha
 import { condition, fault, repair, type Fault } from './condition';
 import { armPropagation, canCalibrate, canPropagate, isPropagationEnabled, propagationPauseReason, propagationStatus } from './culture';
 import { canFitGardener, canInstallGraft } from './research';
-import { createResonanceArt, type ResonanceCue } from './resonance-art.js';
+import { createResonanceArt, type ResonanceCue, type ResonanceMode } from './resonance-art.js';
 import { createResonanceAudio } from './resonance-audio.js';
 
-const maximumCharge = 6;
-const initialPeriod = 1.45;
+import {
+  resonanceGoal, resonanceSyncStreak, resonancePerfectWindow, resonanceGoodWindow,
+  resonanceCharge, type ResonanceVerdict,
+} from './resonance-rules';
+
+const variations: Record<ResonanceMode, {
+  cue: string;
+  period(cycle: number, chain: number, charge: number): number;
+}> = {
+  cruise: {
+    cue: 'Success speeds up the next turn.',
+    period: (_, chain) => Math.max(.89, 1.45 - chain * .11),
+  },
+  repair: {
+    cue: 'The uneven rhythm settles as charge builds.',
+    period: (cycle, _, charge) => 1.35 + [.39, -.29, .22, -.11][cycle % 4] * (1 - charge / resonanceGoal),
+  },
+  healing: {
+    cue: 'The pulse slows as charge builds.',
+    period: (_, __, charge) => 1.22 + charge * .0475,
+  },
+  harvest: {
+    cue: 'Three quick turns, then a longer breath.',
+    period: cycle => [1.03, .91, .84, 1.7][cycle % 4],
+  },
+  research: {
+    cue: 'A slow, measured turn at a steady tempo.',
+    period: () => 1.82,
+  },
+  propagation: {
+    cue: 'A steady wave of faster and slower turns.',
+    period: cycle => 1.44 + Math.sin(cycle * .84) * .26,
+  },
+  graft: {
+    cue: 'The pulse quickens as charge builds.',
+    period: (cycle, _, charge) => Math.max(.72, 1.32 - charge * .052 + (cycle % 2 ? -.10 : .03)),
+  },
+};
 type Task = 'cruise' | 'harvest' | 'propagation' | Fault;
 type BenchCircuit = 'culture' | 'propagation' | 'gardener' | 'graft';
 type Circuit = Task | BenchCircuit;
+
+function variationFor(circuit: Circuit): ResonanceMode {
+  switch (circuit) {
+    case 'cruise':
+    case 'harvest':
+    case 'propagation':
+    case 'graft':
+      return circuit;
+    case 'culture':
+      return 'research';
+    case 'gardener':
+      return 'propagation';
+    case 'health':
+      return 'healing';
+    default:
+      return 'repair';
+  }
+}
+
 const repairTargets = {
   throttle: { name: 'Throttle', success: 'Throttle restored' },
   scope: { name: 'Periscope', success: 'Periscope restored' },
@@ -114,7 +169,6 @@ export function createResonance(ctx: Voyage, earn: () => void, field: {
   toast.hidden = true;
   ctx.canvas.parentElement!.append(toast);
   let focus = false;
-  let assist = false;
 
   function available(remote = false, calibration = false) {
     const { camera, drive, wreckScene, periscope } = ctx.canvas.dataset;
@@ -199,11 +253,17 @@ export function createResonance(ctx: Voyage, earn: () => void, field: {
       <div class="resonance-status">
         <div class="resonance-meter">
           <label for="resonance-charge">Cruise charge</label>
-          <meter id="resonance-charge" min="0" max="${maximumCharge}" value="0"></meter>
-          <output id="resonance-charge-text">0 / ${maximumCharge}</output>
+          <meter id="resonance-charge" min="0" max="${resonanceGoal}" value="0"></meter>
+          <output id="resonance-charge-text">0 / ${resonanceGoal}</output>
+          <p class="resonance-rhythm"></p>
         </div>
         <div class="resonance-settings">
-          <label><input type="checkbox" id="resonance-assist"> Assist</label>
+          <div class="resonance-sync" role="group">
+            <span>Perfect Sync</span>
+            <div class="resonance-sync-lights" aria-hidden="true">
+              ${'<i></i>'.repeat(resonanceSyncStreak)}
+            </div>
+          </div>
           <button type="button" id="resonance-focus" aria-pressed="false">Focus</button>
         </div>
       </div>
@@ -225,12 +285,15 @@ export function createResonance(ctx: Voyage, earn: () => void, field: {
     const trigger = root.querySelector<HTMLButtonElement>('#resonance-strike')!;
     const mark = root.querySelector<HTMLButtonElement>('#mark-harvest-well')!;
     const filter = root.querySelector<HTMLButtonElement>('#resonance-focus')!;
-    const aid = root.querySelector<HTMLInputElement>('#resonance-assist')!;
+    const syncGauge = root.querySelector<HTMLDivElement>('.resonance-sync')!;
+    const syncLights = [...syncGauge.querySelectorAll('i')];
     const meter = root.querySelector<HTMLMeterElement>('#resonance-charge')!;
     const amount = root.querySelector<HTMLOutputElement>('#resonance-charge-text')!;
     const hint = root.querySelector<HTMLParagraphElement>('.resonance-help')!;
     const verdict = root.querySelector<HTMLParagraphElement>('.resonance-verdict')!;
-    aid.checked = assist;
+    const rhythm = root.querySelector<HTMLParagraphElement>('.resonance-rhythm')!;
+    const status = root.querySelector<HTMLElement>('.resonance-status')!;
+    const controls = root.querySelector<HTMLElement>('.resonance-controls')!;
     filter.setAttribute('aria-pressed', String(focus));
     const art = createResonanceArt(glass);
     const audio = createResonanceAudio();
@@ -240,10 +303,12 @@ export function createResonance(ctx: Voyage, earn: () => void, field: {
     let time = 0;
     let visualTime = 0;
     let cycleStart = 0;
-    let period = initialPeriod;
+    let variation = variationFor(task);
+    let period = variations[variation].period(0, 0, 0);
     let cycle = 0;
     let charge = 0;
     let chain = 0;
+    let perfectChain = 0;
     let decided = false;
     let state: 'idle' | 'charging' | 'charged' = 'idle';
     let sweepBed: WellId | undefined;
@@ -253,6 +318,8 @@ export function createResonance(ctx: Voyage, earn: () => void, field: {
     let width = 0;
     let height = 0;
     let pixelRatio = 0;
+    let safeTop = 0;
+    let safeBottom = 0;
 
     function taskLabel() {
       root.dataset.target = task;
@@ -260,6 +327,7 @@ export function createResonance(ctx: Voyage, earn: () => void, field: {
         : task === 'graft' ? 'Graft charge' : task === 'gardener' ? 'Gardener charge' : task === 'cruise' ? 'Cruise charge'
         : task === 'harvest' ? 'Harvester charge' : 'Repair charge';
       trigger.disabled = !canUse(task);
+      rhythm.textContent = variations[variation].cue;
       const block = cruiseBlock();
       hint.textContent = trigger.disabled && task === 'propagation' ? propagationStatus(log)
         : trigger.disabled ? (block === 'Sandstorm' ? 'Wait for the storm to ease.'
@@ -327,53 +395,70 @@ export function createResonance(ctx: Voyage, earn: () => void, field: {
       const nextWidth = Math.round(box.width);
       const nextHeight = Math.round(box.height);
       const nextRatio = Math.min(1.5, devicePixelRatio || 1);
-      if (!nextWidth || !nextHeight || (width === nextWidth && height === nextHeight && pixelRatio === nextRatio)) return;
+      const nextTop = Math.round(status.getBoundingClientRect().bottom - box.top) + 6;
+      const nextBottom = Math.round(controls.getBoundingClientRect().top - box.top) - 6;
+      if (!nextWidth || !nextHeight || (width === nextWidth && height === nextHeight &&
+          pixelRatio === nextRatio && safeTop === nextTop && safeBottom === nextBottom)) return;
       width = nextWidth;
       height = nextHeight;
       pixelRatio = nextRatio;
-      art.resize(width, height, pixelRatio);
+      safeTop = nextTop;
+      safeBottom = nextBottom;
+      art.resize(width, height, pixelRatio, { top: safeTop, bottom: safeBottom });
       paint(0);
     }
 
     function cue(kind: ResonanceCue) {
-      art.pulse(kind, chain);
-      audio.cue(kind, chain);
+      const count = kind === 'perfect' || kind === 'sync' ? perfectChain : chain;
+      art.pulse(kind, count);
+      audio.cue(kind, count);
     }
 
-    function signal(kind: 'perfect' | 'good' | 'miss', message: string) {
+    function paintCharge() {
+      root.dataset.charge = String(charge);
+      root.dataset.perfectChain = String(perfectChain);
+      root.dataset.decided = String(decided);
+      meter.value = charge;
+      amount.value = charge + ' / ' + resonanceGoal;
+      syncGauge.setAttribute('aria-label', 'Perfect Sync · ' + perfectChain + ' of ' + resonanceSyncStreak + ' consecutive Perfects');
+      syncLights.forEach((light, index) => light.classList.toggle('lit', index < perfectChain));
+    }
+
+    function signal(kind: ResonanceVerdict, message: string) {
       decided = true;
       chain = kind === 'miss' ? 0 : chain + 1;
-      charge = Math.max(0, Math.min(maximumCharge, charge + (kind === 'perfect' ? 2 : kind === 'good' ? 1 : -1)));
-      root.dataset.charge = String(charge);
-      meter.value = charge;
-      amount.value = charge + ' / ' + maximumCharge;
-      if (charge === maximumCharge) {
+      perfectChain = kind === 'perfect' ? perfectChain + 1 : 0;
+      charge = resonanceCharge(charge, kind);
+      paintCharge();
+      if (charge === resonanceGoal) {
+        const synced = perfectChain >= resonanceSyncStreak;
         state = 'charged';
         root.dataset.state = state;
-        completeAt = time + (ctx.reduced ? .4 : .85);
-        verdict.dataset.kind = 'discharge';
-        verdict.textContent = task === 'culture' ? 'Culture calibrated' : task === 'propagation' ? 'Propagation calibrated'
+        completeAt = time + (ctx.reduced ? .4 : synced ? 1.32 : .85);
+        const result = synced ? 'sync' : 'discharge';
+        root.dataset.result = verdict.dataset.kind = result;
+        const outcome = task === 'culture' ? 'Culture calibrated' : task === 'propagation' ? 'Propagation calibrated'
           : task === 'graft' ? 'Pulse synchronized' : task === 'gardener' ? 'Gardener calibrated'
           : task === 'cruise' ? (canUse(task) ? '4× cruise charged' : 'Cruise unavailable')
             : task === 'harvest' ? 'Harvester charged' : repairTargets[task].success;
+        verdict.textContent = synced ? 'Perfect Sync · ' + outcome : outcome;
         trigger.disabled = true;
         selector.disabled = true;
         mark.disabled = true;
-        hint.hidden = true;
-        cue('discharge');
+        cue(result);
       } else {
-        verdict.dataset.kind = kind;
-        verdict.textContent = message;
+        root.dataset.result = verdict.dataset.kind = kind;
+        verdict.textContent = kind === 'perfect' && perfectChain > 1 ? 'Perfect ×' + perfectChain : message;
         cue(kind);
       }
     }
 
-    function goodWindow() {
-      return assist ? .33 : .15;
-    }
-
-    function perfectWindow() {
-      return assist ? .15 : .058;
+    function nextCycle() {
+      cycleStart += period;
+      cycle++;
+      period = variations[variation].period(cycle, chain, charge);
+      decided = false;
+      root.dataset.decided = 'false';
     }
 
     function advance(now: number) {
@@ -383,24 +468,28 @@ export function createResonance(ctx: Voyage, earn: () => void, field: {
       visualTime += dt;
       time += dt;
       if (state !== 'charging') return dt;
-      if (!decided && time - cycleStart > period / 2 + goodWindow()) signal('miss', 'Missed');
-      if (time >= cycleStart + period) {
-        cycleStart = Math.max(cycleStart + period, time - initialPeriod / 4);
-        cycle++;
-        period = assist ? initialPeriod : Math.max(1, initialPeriod - chain * .065);
-        decided = false;
+      if (time - cycleStart > period * 4) {
+        if (!decided) signal('miss', 'Missed');
+        nextCycle();
+        cycleStart = time;
       }
+      while (time >= cycleStart + period) {
+        if (!decided) signal('miss', 'Missed');
+        nextCycle();
+      }
+      if (!decided && time - cycleStart > period / 2 + resonanceGoodWindow) signal('miss', 'Missed');
       return dt;
     }
 
     function paint(dt: number) {
-      const phase = state === 'idle' ? (.24 + time / initialPeriod) % 1
+      const phase = state === 'idle' ? (.24 + time / period) % 1
         : state === 'charged' ? .5 : Math.min(1, (time - cycleStart) / period);
-      root.dataset.phase = phase.toFixed(5);
+      root.dataset.phase = phase.toFixed(6);
+      root.dataset.period = String(period);
       const display = {
-        time: visualTime, dt: Math.min(.06, dt), phase, period, cycle, chain, charge: charge / maximumCharge,
+        time: visualTime, dt: Math.min(.06, dt), phase, period, cycle, chain, charge: charge / resonanceGoal,
         running: state === 'charging', paused: document.hidden, reduced: ctx.reduced,
-        perfectWindow: perfectWindow(), goodWindow: goodWindow(), focus,
+        perfectWindow: resonancePerfectWindow, goodWindow: resonanceGoodWindow, focus,
       };
       art.draw(display);
       audio.update(display);
@@ -458,16 +547,20 @@ export function createResonance(ctx: Voyage, earn: () => void, field: {
       sweepBed = task === 'harvest' ? canHarvest() : undefined;
       state = canUse(task) ? 'charging' : 'idle';
       lastTime = performance.now();
-      time = cycleStart = cycle = charge = chain = 0;
-      period = initialPeriod;
+      time = cycleStart = cycle = charge = chain = perfectChain = 0;
+      variation = variationFor(task);
+      art.setMode(variation);
+      audio.setMode(variation);
+      period = variations[variation].period(0, 0, 0);
       decided = false;
       root.dataset.state = state;
-      root.dataset.charge = '0';
-      meter.value = 0;
-      amount.value = '0 / ' + maximumCharge;
+      root.dataset.variation = variation;
+      delete root.dataset.result;
       verdict.textContent = '';
       delete verdict.dataset.kind;
+      paintCharge();
       taskLabel();
+      paint(0);
     }
 
     function strike() {
@@ -477,9 +570,9 @@ export function createResonance(ctx: Voyage, earn: () => void, field: {
       if (decided) return;
       const offset = time - cycleStart - period / 2;
       const error = Math.abs(offset);
-      if (error <= perfectWindow()) signal('perfect', 'Perfect lock');
-      else if (error <= goodWindow()) signal('good', 'Lock');
-      else signal('miss', offset < 0 ? 'Too early' : 'Too late');
+      if (error <= resonancePerfectWindow) signal('perfect', 'Perfect');
+      else if (error <= resonanceGoodWindow) signal('good', 'Good');
+      else signal('miss', offset < 0 ? 'Miss · Too early' : 'Miss · Too late');
     }
 
     selector.onchange = () => {
@@ -501,11 +594,11 @@ export function createResonance(ctx: Voyage, earn: () => void, field: {
         strike();
       }
     });
-    aid.onchange = () => { assist = aid.checked; };
     filter.onclick = () => {
       focus = !focus;
       root.dataset.focus = String(focus);
       filter.setAttribute('aria-pressed', String(focus));
+      if (!trigger.disabled) trigger.focus({ preventScroll: true });
       paint(0);
     };
 
@@ -526,6 +619,8 @@ export function createResonance(ctx: Voyage, earn: () => void, field: {
     session = { root, remote, calibration, strike, dispose, sync() { syncAudio(); syncOptions(); } };
     ctx.panel('Resonance', root);
     resizing.observe(glass);
+    resizing.observe(status);
+    resizing.observe(controls);
     removal.observe(dialog, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
     document.addEventListener('visibilitychange', () => {
       lastTime = performance.now();

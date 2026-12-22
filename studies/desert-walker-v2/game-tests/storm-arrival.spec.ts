@@ -1,3 +1,4 @@
+import { chargeResonance } from './resonance-strikes';
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -83,13 +84,7 @@ test('a grounded drone leaves the survey pending until Resonance repairs it', as
   await expect(page.locator('#orders-message')).toContainText('Repair the drone with Resonance');
   await page.keyboard.press('r');
   await page.selectOption('#resonance-target', 'drone');
-  await page.check('#resonance-assist');
-  await page.locator('#resonance-strike').focus();
-  for (let i = 0; i < 3; i++) {
-    if (i) await advance(.725);
-    await advance(.725);
-    await page.keyboard.press('Space');
-  }
+  await chargeResonance(page, advance);
   await advance(1);
   await expect(page.locator('#walker')).toHaveAttribute('data-faults', '');
   await advance(.1, 3);

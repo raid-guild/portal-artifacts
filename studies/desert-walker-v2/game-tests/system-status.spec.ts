@@ -1,3 +1,4 @@
+import { chargeResonance } from './resonance-strikes';
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { load } from './field-trial';
@@ -115,13 +116,7 @@ test('rear monitor shows the live fault list on the CRT and opens the selected R
   await expect(page.locator('#resonance-target')).toHaveValue('drone');
   await expect(page.locator('#resonance-unit')).toHaveAttribute('data-state', 'charging');
   await expect(page.getByRole('button', { name: 'Engage', exact: true })).toHaveCount(0);
-  await page.check('#resonance-assist');
-  await page.locator('#resonance-strike').focus();
-  for (let strike = 0; strike < 3; strike++) {
-    if (strike > 0) await tick(.725);
-    await tick(.725);
-    await page.keyboard.press('Space');
-  }
+  await chargeResonance(page, tick);
   await tick(1);
   await expect(rear).toHaveAccessibleName('Status · 2 faults');
   await expect(hud).toHaveAttribute('aria-label', 'Status · 2 faults');

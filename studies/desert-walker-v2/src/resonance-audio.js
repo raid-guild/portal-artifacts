@@ -1,9 +1,18 @@
 /* Resonance sound synthesis. The audio graph is created on the first gesture. */
 export function createResonanceAudio() {
   const floor = 0.0001;
-  const scale = [0, 2, 3, 7, 9, 12, 14, 15, 19];
+  const modes = {
+    cruise: { rotor: 43.65, bed: .042, color: 350, root: 293.665, intervals: [0, 2, 7, 9, 12], brightness: .8, space: .52 },
+    repair: { rotor: 49, bed: .029, color: 510, root: 246.94, intervals: [0, 5, 7, 12], brightness: 1, space: .21 },
+    healing: { rotor: 36.71, bed: .020, color: 205, root: 220, intervals: [0, 3, 7, 12], brightness: .24, space: .36 },
+    harvest: { rotor: 46.25, bed: .032, color: 310, root: 261.63, intervals: [0, 3, 5, 10, 12], brightness: .51, space: .23 },
+    research: { rotor: 55, bed: .023, color: 560, root: 329.63, intervals: [0, 4, 7, 11, 12], brightness: .72, space: .79 },
+    propagation: { rotor: 41.20, bed: .031, color: 370, root: 261.63, intervals: [0, 4, 7, 9, 12], brightness: .33, space: .64 },
+    graft: { rotor: 32.70, bed: .036, color: 255, root: 196, intervals: [0, 1, 6, 8, 12], brightness: .53, space: .43 },
+  };
   const active = new Set();
   let context, output, hits, bed, bedFilter, lowRotor, brightRotor, wet, motorNoise;
+  let verb, impulse, mode = "cruise", profile = modes.cruise;
   let noise, volume = .5, muted = false, paused = false, running = false, suspension;
   let lastPhase = -1, anticipationPlayed = false, lockPlayed = false;
   let lastBedUpdate = -Infinity, style = "";
@@ -67,9 +76,8 @@ export function createResonanceAudio() {
     hits.connect(output);
     wet = context.createGain();
     wet.gain.value = .22;
-    const verb = context.createConvolver();
-    verb.buffer = makeNoise();
-    wet.connect(verb).connect(hits);
+    impulse = makeNoise();
+    connectReverb();
 
     bed = context.createGain();
     bed.gain.value = floor;
@@ -118,6 +126,16 @@ export function createResonanceAudio() {
     [lowRotor, brightRotor, motorNoise, vibrato, flutter].forEach(source => source.start());
   }
 
+  function connectReverb() {
+    if (verb) {
+      wet.disconnect(verb);
+      verb.disconnect();
+    }
+    verb = context.createConvolver();
+    verb.buffer = impulse;
+    wet.connect(verb).connect(hits);
+  }
+
   function unlock() {
     const Audio = window.AudioContext || window.webkitAudioContext;
     if (!Audio) return;
@@ -153,11 +171,7 @@ export function createResonanceAudio() {
     if (active.size >= 48) {
       const oldest = active.values().next().value;
       active.delete(oldest);
-      try {
-        oldest.gain.gain.cancelScheduledValues(context.currentTime);
-        oldest.gain.gain.setTargetAtTime(floor, context.currentTime, .004);
-        oldest.source.stop(context.currentTime + .02);
-      } catch {}
+      releaseVoice(oldest);
     }
     active.add(voice);
     source.onended = () => {
@@ -166,6 +180,18 @@ export function createResonanceAudio() {
     };
     source.start(time);
     source.stop(time + length + .025);
+  }
+
+  function releaseVoice(voice) {
+    const now = context.currentTime;
+    const volume = voice.gain.gain;
+    if (typeof volume.cancelAndHoldAtTime === "function") {
+      volume.cancelAndHoldAtTime(now);
+    } else {
+      volume.cancelScheduledValues(now);
+    }
+    volume.setTargetAtTime(0, now, .003);
+    try { voice.source.stop(now + .015); } catch {}
   }
 
   function tone(time, length, hz, level, {
@@ -208,11 +234,58 @@ export function createResonanceAudio() {
     playVoice(source, [source, filter, gain], gain, time, length, pan, send);
   }
 
+  function heartbeat(time, strength, tense) {
+    // A short midrange resonance follows the fundamental on each hit so the
+    // pair stays audible on phone speakers.
+    const separation = tense ? .115 : .148;
+    const fundamental = tense ? 49 : 55;
+    tone(time, .15, fundamental * 1.26, strength, { end: fundamental, attack: .009 });
+    tone(time, .102, 218, strength * .53, { end: 158, type: "triangle", attack: .008 });
+    texture(time, .075, 310, strength * .50, { end: 176, q: .60, attack: .008 });
+    tone(time + separation, .114, fundamental * 1.39, strength * .83,
+      { end: fundamental * 1.10, attack: .007 });
+    tone(time + separation, .084, 271, strength * .39,
+      { end: 184, type: "triangle", attack: .006 });
+    texture(time + separation, .064, 382, strength * .39, { end: 208, q: .62 });
+  }
+
   function beat(time, lock) {
+    switch (mode) {
+      case "repair":
+        if (lock) {
+          tone(time, .073, 620, .08, { end: 236, fm: 120 });
+          texture(time, .056, 2420, .17, { end: 870, q: 2 });
+        } else {
+          texture(time, .072, 920, .10, { end: 2800, q: 2, pan: -.26 });
+        }
+        return;
+      case "healing":
+      case "graft":
+        if (lock) heartbeat(time, mode === "graft" ? .24 : .20, mode === "graft");
+        else texture(time, .10, 580, .038, { end: 272, q: .8, attack: .028, send: .10 });
+        return;
+      case "harvest":
+        if (lock) {
+          tone(time, .139, 136, .17, { end: 67, type: "triangle" });
+          texture(time, .14, 1660, .20, { end: 275, q: 1.5 });
+        } else {
+          texture(time, .113, 330, .085, { end: 2400, attack: .093, q: 1.4, pan: -.2 });
+        }
+        return;
+      case "research":
+        tone(time, lock ? .18 : .083, lock ? 1318.51 : 659.25, lock ? .12 : .061,
+          { fm: lock ? 135 : 45, ratio: 2, pan: lock ? .09 : -.23, send: .43 });
+        return;
+      case "propagation":
+        tone(time, lock ? .20 : .10, lock ? 523.25 : 392, lock ? .12 : .065,
+          { type: "triangle", attack: .011, pan: lock ? .18 : -.24, send: .56 });
+        if (lock) texture(time, .15, 1680, .071, { end: 910, q: .6, attack: .017, send: .28 });
+        return;
+    }
     if (lock) {
       // The lock marker is a brief relay and a high harmonic with no sustained pitch.
-      texture(time, .045, 2600, .075, { end: 1450, q: 1.3, pan: .12 });
-      tone(time, .065, 1046.5, .028, { fm: 370, send: .12 });
+      texture(time, .045, 2600, .11, { end: 1450, q: 1.3, pan: .12 });
+      tone(time, .065, 1046.5, .062, { fm: 370, send: .12 });
     } else {
       tone(time, .074, 733, .036, { end: 871, fm: 210, pan: -.19, send: .2 });
       texture(time, .028, 4200, .027, { q: 1.7, pan: -.22 });
@@ -220,22 +293,30 @@ export function createResonanceAudio() {
   }
 
   function success(time, perfect, chain) {
-    const step = scale[Math.max(0, Math.min(scale.length - 1, (chain || 1) - 1))];
-    const note = 293.665 * 2 ** (step / 12);
-    tone(time, perfect ? .23 : .17, perfect ? 131 : 102, perfect ? .38 : .24,
-      { end: perfect ? 51 : 65, attack: .003 });
-    texture(time, .095, perfect ? 3850 : 1950, perfect ? .24 : .14,
-      { end: 1100, q: .6, send: .32, pan: -.26 });
+    const { root, intervals, brightness, space } = profile;
+    const step = intervals[Math.max(0, Math.min(intervals.length - 1, chain - 1))];
+    const note = root * 2 ** (step / 12);
+    const organic = mode === "healing" || mode === "graft";
+    if (!organic) {
+      tone(time, perfect ? .23 : .17, 102 + brightness * 29, perfect ? .31 : .20,
+        { end: 70 - brightness * 18, attack: .004 });
+    }
+    texture(time, .095, 640 + brightness * (perfect ? 3200 : 1750), perfect ? .19 : .12,
+      { end: 410 + brightness * 690, q: .63, send: space * .55, pan: -.22 });
     tone(time + .009, .36, note, perfect ? .23 : .17,
-      { fm: perfect ? 490 : 220, ratio: 2.003, pan: -.15, send: .58 });
+      { fm: (perfect ? 500 : 225) * brightness, ratio: 2.003, pan: -.15, send: space });
     tone(time + .028, .29, note * 2, perfect ? .12 : .065,
-      { fm: 290, ratio: 1.503, pan: .25, send: .4 });
+      { fm: 290 * brightness, ratio: 1.503, pan: .25, send: space * .80 });
+    if (perfect && chain === 3) {
+      tone(time + .09, .4, root, .19, { end: root * 2, attack: .016, send: space });
+    }
     if (perfect) {
       tone(time + .046, .33, note * 1.5, .13,
-        { fm: 255, pan: .34, send: .83 });
+        { fm: 255 * brightness, pan: .34, send: space });
       tone(time + .094, .27, note * 3, .061,
-        { fm: 430, pan: -.47, send: .77 });
-      texture(time + .025, .15, 6420, .069, { end: 3190, q: 2, pan: .58, send: .56 });
+        { fm: 430 * brightness, pan: -.47, send: space });
+      texture(time + .025, .15, 990 + brightness * 5000, .055,
+        { end: 530 + brightness * 2750, q: 2, pan: .58, send: space });
     }
   }
 
@@ -247,7 +328,7 @@ export function createResonanceAudio() {
     texture(impact, .41, 6800, .36, { end: 310, q: .75, send: .64 });
     texture(impact + .012, .29, 4200, .15, { end: 740, pan: -.74, send: .6 });
     texture(impact + .026, .25, 6600, .16, { end: 1340, pan: .74, send: .6 });
-    const notes = [293.665, 440, 587.33, 698.46, 880, 1174.66];
+    const notes = [1, 1.5, 2, 2.4, 3, 4].map(ratio => profile.root * ratio);
     notes.forEach((hz, index) => {
       tone(impact + index * .049, .31, hz, .14 - index * .013, {
         fm: 420, ratio: 2.01, pan: (index % 2 ? 1 : -1) * .56, send: .83
@@ -259,15 +340,41 @@ export function createResonanceAudio() {
     tone(impact + .34, .31, 1760, .074, { fm: 500, pan: .46, send: .8 });
   }
 
+  function perfectSync(time) {
+    // A short climb gives way to a single wide, pitched impact and ringing
+    // chord. The ordinary discharge uses a slower arpeggio.
+    const { root, brightness, space } = profile;
+    texture(time, .166, 470, .37, { end: 4620, q: 1.1, attack: .153, send: .31 });
+    for (const [index, ratio] of [1, 1.5, 2, 3].entries()) {
+      tone(time + index * .031, .114, root * ratio, .15,
+        { fm: 105 + brightness * 180, pan: index % 2 ? .35 : -.35, send: .26 });
+    }
+    const impact = time + .182;
+    tone(impact, .69, 89, .58, { end: 43, attack: .007 });
+    tone(impact, .21, 208, .30, { end: 74, type: "triangle", attack: .005 });
+    texture(impact, .44, 6500, .34, { end: 650, q: .63, send: .7 });
+    for (const [index, ratio] of [1, 1.5, 2, 2.5, 3, 4].entries()) {
+      tone(impact + index * .006, .46 + .037 * index, root * ratio, .17 - index * .015, {
+        type: index < 2 ? "triangle" : "sine", attack: .009,
+        fm: brightness * (140 + index * 36), ratio: 2,
+        pan: (index % 2 ? 1 : -1) * (.2 + index * .10), send: .34 + space * .59
+      });
+    }
+    for (const [index, ratio] of [3, 4, 5, 6].entries()) {
+      tone(impact + .16 + index * .049, .31, root * ratio, .065,
+        { fm: brightness * 235, pan: index % 2 ? -.76 : .76, send: .65 });
+    }
+  }
+
   function cue(kind, chain = 0) {
     if (!context || paused || muted) return;
     const time = context.currentTime + .009;
     switch (kind) {
       case "start":
-        tone(time, .20, 103, .24, { end: 54, fm: 215 });
-        texture(time, .086, 1420, .18, { end: 740, q: 1.12, pan: -.14 });
-        tone(time + .06, .31, 293.665, .13, { fm: 300, pan: -.3, send: .53 });
-        tone(time + .12, .35, 440, .115, { fm: 215, pan: .34, send: .66 });
+        tone(time, .20, profile.rotor * 2.3, .24, { end: profile.rotor * 1.26, fm: 215 * profile.brightness });
+        texture(time, .086, 630 + 800 * profile.brightness, .15, { end: 540, q: 1.12, pan: -.14 });
+        tone(time + .06, .31, profile.root, .13, { fm: 300 * profile.brightness, pan: -.3, send: profile.space });
+        tone(time + .12, .35, profile.root * 1.5, .115, { fm: 215 * profile.brightness, pan: .34, send: profile.space });
         break;
       case "perfect":
       case "good":
@@ -280,6 +387,9 @@ export function createResonanceAudio() {
       case "discharge":
         discharge(time);
         break;
+      case "sync":
+        perfectSync(time);
+        break;
       case "ready":
       case "tick":
         beat(time, kind === "tick");
@@ -289,12 +399,32 @@ export function createResonanceAudio() {
 
   function setMuted(value) {
     muted = Boolean(value);
-    if (output) smooth(output.gain, muted || paused ? 0 : .71 * volume, context.currentTime, .009);
+    if (!output) return;
+    smooth(output.gain, muted || paused ? 0 : .71 * volume, context.currentTime, .009);
+    if (muted) {
+      for (const voice of active) releaseVoice(voice);
+      connectReverb();
+    }
   }
 
   function setVolume(value) {
     volume = Math.max(0, Math.min(1, value));
     if (output) smooth(output.gain, muted || paused ? 0 : .71 * volume, context.currentTime, .02);
+  }
+
+  function setMode(id) {
+    mode = Object.hasOwn(modes, id) ? id : "cruise";
+    profile = modes[mode];
+    lastPhase = -1;
+    anticipationPlayed = lockPlayed = running = false;
+    lastBedUpdate = -Infinity;
+    if (!context) return;
+    for (const voice of active) releaseVoice(voice);
+    connectReverb();
+    const now = context.currentTime;
+    smooth(bed.gain, .009, now, .025);
+    smooth(lowRotor.frequency, profile.rotor, now, .035);
+    smooth(brightRotor.frequency, 2 * profile.rotor, now, .035);
   }
 
   function setPaused(value) {
@@ -308,12 +438,9 @@ export function createResonanceAudio() {
         if (paused && context.state === "running") context.suspend().catch(() => {});
       }, 72);
       // Clear scheduled hit tails and any predicted beat while pausing.
-      for (const voice of active) {
-        voice.gain.gain.cancelScheduledValues(context.currentTime);
-        voice.gain.gain.setTargetAtTime(floor, context.currentTime, .01);
-        try { voice.source.stop(context.currentTime + .056); } catch {}
-      }
-      anticipationPlayed = lastPhase >= .5 - .115;
+      for (const voice of active) releaseVoice(voice);
+      connectReverb();
+      anticipationPlayed = true;
       lockPlayed = lastPhase >= .5;
     } else {
       context.resume().catch(() => {});
@@ -334,10 +461,11 @@ export function createResonanceAudio() {
     if (nextStyle !== style || now - lastBedUpdate > .065) {
       style = nextStyle;
       lastBedUpdate = now;
-      smooth(bed.gain, running ? .042 + charge * .025 : .012, now, .09);
-      smooth(bedFilter.frequency, running ? 350 + 350 * charge : 260, now, .11);
-      smooth(lowRotor.frequency, 43.65 + charge * 3, now, .12);
-      smooth(brightRotor.frequency, (43.65 + charge * 3) * 2 + Math.min(chain, 10) * .09, now, .12);
+      const rotor = profile.rotor + charge * (mode === "graft" || mode === "cruise" ? 3 : 1);
+      smooth(bed.gain, running ? profile.bed + charge * .024 : profile.bed * .25, now, .09);
+      smooth(bedFilter.frequency, running ? profile.color + 350 * charge : profile.color * .7, now, .11);
+      smooth(lowRotor.frequency, rotor, now, .12);
+      smooth(brightRotor.frequency, rotor * 2 + Math.min(chain, 10) * .09, now, .12);
     }
 
     if (!running) return;
@@ -361,5 +489,5 @@ export function createResonanceAudio() {
     if (closing && closing.state !== "closed") closing.close().catch(() => {});
   }
 
-  return { unlock, setMuted, setVolume, setPaused, cue, update, dispose };
+  return { unlock, setMode, setMuted, setVolume, setPaused, cue, update, dispose };
 }

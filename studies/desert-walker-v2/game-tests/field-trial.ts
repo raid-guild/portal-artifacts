@@ -1,3 +1,4 @@
+import { chargeResonance } from './resonance-strikes';
 import { expect, type Page } from '@playwright/test';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
@@ -43,17 +44,13 @@ export async function openHarvest(page: Page) {
   const unit = page.locator('#resonance-unit');
   await expect(unit).toBeVisible();
   await expect(unit).toHaveAttribute('data-target', 'harvest');
+  await expect(unit).toHaveAttribute('data-variation', 'harvest');
   await expect(page.locator('#resonance-target')).toHaveValue('harvest');
   return unit;
 }
 
-export async function strikeHarvest(page: Page, tick: Awaited<ReturnType<typeof clock>>, strikes = 3) {
-  await page.locator('#resonance-assist').check({force:true});
-  await page.locator('#resonance-strike').focus();
-  for (let i = 0; i < strikes; i++) {
-    await tick(.725, i ? 2 : 1);
-    await page.keyboard.press('Space');
-  }
+export async function strikeHarvest(page: Page, tick: Awaited<ReturnType<typeof clock>>, strikes?: number) {
+  await chargeResonance(page, tick, strikes);
 }
 
 export async function harvestBed(page: Page, tick: Awaited<ReturnType<typeof clock>>, vat: 'red' | 'black') {

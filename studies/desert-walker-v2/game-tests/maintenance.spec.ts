@@ -1,3 +1,4 @@
+import { chargeResonance } from './resonance-strikes';
 import { expect, test } from '@playwright/test';
 import { load } from './field-trial';
 
@@ -45,13 +46,7 @@ test('an open bay selects its own repair, closes and goes dark after service', a
     const again=await aim(name);
     await page.mouse.click(again.x,again.y);
     await expect(target).toHaveValue(id);
-    await page.check('#resonance-assist');
-    await page.locator('#resonance-strike').focus();
-    for(let i=0;i<3;i++){
-      if(i)await tick(.725);
-      await tick(.725);
-      await page.keyboard.press('Space');
-    }
+    await chargeResonance(page, tick);
     await tick(1);
     await expect(canvas).toHaveAttribute('data-maintenance-faults','');
     await expect(canvas).not.toHaveAttribute('data-faults', new RegExp(id));

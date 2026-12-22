@@ -1,11 +1,14 @@
-// Simulation time keeps the heartbeat, timing window and cinematic in sync when
-// playback pauses, slows, or steps frame by frame.
+import { resonanceCharge, resonanceGoal, resonanceGoodWindow, resonancePerfectWindow, resonanceSyncStreak, type ResonanceVerdict } from './resonance-rules';
+
+// Simulation time keeps the heartbeat, timing window and cinematic in sync
+// when playback pauses, slows, or steps frame by frame.
 export type PulseStage = 'ready' | 'contraction' | 'face' | 'release' | 'frenzy' | 'recovery';
-export type PulseStrike = 'hit' | 'miss' | 'ignored';
-export const pulseWindow = .155;
-export const pulseGoal = 5;
+export type PulseStrike = ResonanceVerdict | 'ignored';
+export const pulseWindow = resonanceGoodWindow;
+export const pulseGoal = resonanceGoal;
 const restingBpm = 68;
-const tempoStep = 12.5;
+const maximumChargeTempo = 50;
+const timingEpsilon = 1e-7;
 
 // Keep the valve closure distinct as Pulse accelerates, with a longer rest
 // after it so the first thump remains the player's timing cue.
@@ -26,22 +29,50 @@ export function createGraftPulse() {
   let nextBeatAt = .64;
   let lastScoredBeat = -1;
   let strikeAt = -Infinity;
-  let activityAt = -Infinity;
   let triggeredAt = -Infinity;
   let outcome: PulseStrike = 'ignored';
+  let attempted = false;
+  let perfectChain = 0;
 
   function bpm() {
-    return restingBpm + Math.min(pulseGoal - 1, charge) * tempoStep + 28 * surge;
+    return restingBpm + Math.min(1, charge / (pulseGoal - 1)) * maximumChargeTempo + 28 * surge;
+  }
+
+  function clearCharge() {
+    charge = perfectChain = 0;
+    attempted = false;
+    outcome = 'ignored';
+    strikeAt = -Infinity;
   }
 
   function reset() {
-    time = charge = surge = beat = 0;
+    time = surge = beat = 0;
     stage = 'ready';
     lastBeatAt = -.24;
     nextBeatAt = .64;
     lastScoredBeat = -1;
-    strikeAt = activityAt = triggeredAt = -Infinity;
-    outcome = 'ignored';
+    triggeredAt = -Infinity;
+    clearCharge();
+  }
+
+  function score(candidate: number, verdict: ResonanceVerdict) {
+    attempted = true;
+    lastScoredBeat = candidate;
+    strikeAt = time;
+    outcome = verdict;
+    perfectChain = verdict === 'perfect' ? perfectChain + 1 : 0;
+    charge = resonanceCharge(charge, verdict);
+    if (charge === pulseGoal) {
+      triggeredAt = time;
+      stage = 'contraction';
+    }
+    return verdict;
+  }
+
+  function expireBeat() {
+    if (stage === 'ready' && attempted && beat > lastScoredBeat && time - lastBeatAt > pulseWindow + timingEpsilon) {
+      score(beat, 'miss');
+    }
   }
 
   function update(dt: number, inHeart: boolean) {
@@ -55,51 +86,43 @@ export function createGraftPulse() {
       else if (elapsed < 11.1) stage = 'recovery';
       else {
         stage = 'ready';
-        charge = 0;
-        outcome = 'ignored';
+        clearCharge();
       }
       surge = ease((elapsed - .28) / 1.45) * (1 - ease((elapsed - 9.2) / 1.9));
     }
 
-    if (time + 1e-7 < nextBeatAt) return false;
-    lastBeatAt = nextBeatAt;
-    beat++;
-    // Let a held charge fade gently after the player stops playing or walks
-    // away from Heart View. A single missed beat never ends the run.
-    if (stage === 'ready' && time - activityAt > 2.4 && charge > 0) charge--;
-    nextBeatAt += 60 / (inHeart || stage !== 'ready' ? bpm() : restingBpm);
-    return true;
+    if (!inHeart && stage === 'ready' && attempted) clearCharge();
+    let advanced = false;
+    while (time + timingEpsilon >= nextBeatAt) {
+      expireBeat();
+      lastBeatAt = nextBeatAt;
+      beat++;
+      nextBeatAt += 60 / (inHeart || stage !== 'ready' ? bpm() : restingBpm);
+      advanced = true;
+    }
+    expireBeat();
+    return advanced;
   }
 
   function strike(): PulseStrike {
-    if (stage !== 'ready' || time - strikeAt < .17) return 'ignored';
+    if (stage !== 'ready') return 'ignored';
     const after = time - lastBeatAt;
     const before = nextBeatAt - time;
     const candidate = before < after ? beat + 1 : beat;
     if (candidate <= lastScoredBeat) return 'ignored';
-    strikeAt = time;
-    if (Math.min(before, after) > pulseWindow) {
-      outcome = 'miss';
-      return outcome;
-    }
-    lastScoredBeat = candidate;
-    activityAt = time;
-    charge++;
-    outcome = 'hit';
-    if (charge === pulseGoal) {
-      triggeredAt = time;
-      stage = 'contraction';
-    }
-    return outcome;
+    const error = Math.min(before, after);
+    return score(candidate, error <= resonancePerfectWindow + timingEpsilon ? 'perfect'
+      : error <= pulseWindow + timingEpsilon ? 'good' : 'miss');
   }
 
   function measure() {
     const period = nextBeatAt - lastBeatAt;
+    const hit = outcome === 'perfect' || outcome === 'good' ? Math.max(0, 1 - (time - strikeAt) / .36) : 0;
     return {
-      stage, charge, surge, outcome, bpm: 60 / period,
+      stage, charge, surge, outcome, bpm: 60 / period, perfectChain,
+      perfectSync: stage !== 'ready' && perfectChain >= resonanceSyncStreak,
       beatPhase: Math.max(0, Math.min(1, (time - lastBeatAt) / period)),
-      hit: outcome === 'hit' ? Math.max(0, 1 - (time - strikeAt) / .36) : 0,
-      miss: outcome === 'miss' ? Math.max(0, 1 - (time - strikeAt) / .38) : 0,
+      hit, miss: outcome === 'miss' ? Math.max(0, 1 - (time - strikeAt) / .38) : 0,
       nextBeatSeconds: Math.max(0, nextBeatAt - time),
       stageTime: stage === 'ready' ? 0 : time - triggeredAt,
     };

@@ -31,6 +31,8 @@ async function openHeart(page, mode) {
   assert.equal(stats.stage, 'ready');
   assert.equal(stats.playing, false);
   assert.equal(stats.charge, 0);
+  assert.equal(await page.locator('.graft-pips > i').count(), 12);
+  assert.equal(await page.locator('.graft-pips').getAttribute('aria-valuemax'), '12');
 }
 
 try {
@@ -60,7 +62,7 @@ try {
       const miss = g.strike();
       const detail = document.getElementById('graft-detail');
       const before = location.href;
-      const hits = Array.from({ length: 5 }, () => {
+      const hits = Array.from({ length: 6 }, () => {
         g.step(g.measure().nextBeatSeconds);
         const hit = g.strike();
         assertDetailLock();
@@ -91,9 +93,10 @@ try {
       }
     });
     assert.equal(changed.miss, 'miss');
-    assert.deepEqual(changed.hits, [1, 2, 3, 4, 5].map(i => ['hit', 'ignored', i]));
+    assert.deepEqual(changed.hits, [2, 4, 6, 8, 10, 12].map(i => ['perfect', 'ignored', i]));
     assert.equal(changed.contraction.stage, 'contraction');
     assert.equal(changed.contraction.view, 'heart');
+    assert.equal(changed.contraction.perfectSync, true);
     assert.equal(changed.face.stage, 'face');
     assert.equal(changed.face.view, 'face');
     assert.equal(changed.release.stage, 'release');
@@ -113,7 +116,7 @@ try {
     await page.getByRole('button', { name: 'Heart', exact: true }).click();
     await page.waitForFunction(() => window.graft.measure().view === 'heart');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'graft-canvas');
-    console.log('Desktop Pulse controls, five beats, camera cuts, speed, recovery and replay passed.');
+    console.log('Desktop Pulse controls, twelve charges, camera cuts, speed, recovery and replay passed.');
   });
 
   await withPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async page => {

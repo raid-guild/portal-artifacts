@@ -547,7 +547,7 @@ export function createGraftHeart(low: boolean) {
 
   const camera = new THREE.PerspectiveCamera(56, 1, .045, 36);
   const look = new THREE.Vector3();
-  function update(time: number, phase: number, charge: number, hit: number, surge: number, aspect: number, bpm = 68) {
+  function update(time: number, phase: number, charge: number, hit: number, surge: number, aspect: number, bpm = 68, perfectSync = false) {
     const tension = Math.exp(-Math.min(phase + .02, 1.02 - phase) * 18);
     const sinceDub = phase * 60 / bpm - dubDelay(bpm);
     const kick = .46 * Math.exp(-Math.abs(sinceDub) * (sinceDub < 0 ? 48 : 23));
@@ -559,9 +559,10 @@ export function createGraftHeart(low: boolean) {
     heart.rotation.z = pressure * .022;
     atria[1].rotation.x = -.32 - pressure * .084;
     muscle.emissiveIntensity = .075 + pressure * (.06 + charge * .15) + surge * .24;
-    network.emissiveIntensity = .10 + pressure * .22 + hit * .24 + surge * .34;
+    const syncLight = perfectSync ? hit : 0;
+    network.emissiveIntensity = .10 + pressure * .22 + charge * .24 + hit * .36 + surge * .34 + syncLight * .65;
     glow.emissiveIntensity = .17 + pressure * (.3 + charge * .44) + surge * .54;
-    roots.emissiveIntensity = .16 + pressure * (.23 + charge * .15) + surge * .44;
+    roots.emissiveIntensity = .16 + pressure * (.23 + charge * .15) + surge * .44 + hit * charge * .15 + syncLight * .35;
     warm.intensity = 1.75 + pressure * (.38 + .8 * charge) + surge * 1.4;
     for (const lamp of stockLights) lamp.intensity = 1.47 - pressure * (.22 + charge * .25);
     needle.rotation.x = -.72 + pressure * 1.91 + charge * .44;

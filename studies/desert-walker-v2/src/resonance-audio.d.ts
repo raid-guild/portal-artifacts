@@ -1,6 +1,7 @@
-import type { ResonanceCue, ResonanceFrame } from './resonance-art.js';
+import type { ResonanceCue, ResonanceFrame, ResonanceMode } from './resonance-art.js';
 export function createResonanceAudio(): {
   unlock(): void;
+  setMode(mode: ResonanceMode): void;
   setMuted(muted: boolean): void;
   setVolume(volume: number): void;
   setPaused(paused: boolean): void;

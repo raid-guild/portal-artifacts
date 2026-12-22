@@ -201,7 +201,11 @@ export function createGraftCampaign(options: Options) {
   beats.setAttribute('aria-label', 'Pulse charge');
   beats.setAttribute('aria-valuemin', '0');
   beats.setAttribute('aria-valuemax', String(pulseGoal));
+  const pips = Array.from({ length: pulseGoal }, () => document.createElement('i'));
+  for (const pip of pips) pip.setAttribute('aria-hidden', 'true');
+  beats.append(...pips);
   const pulseHelp = document.createElement('span');
+  pulseHelp.setAttribute('role', 'status');
   pulseHelp.id = 'graft-beat-help';
   pulseRow.append(strikeButton, beats, pulseHelp);
   const movement = document.createElement('div');
@@ -282,8 +286,8 @@ export function createGraftCampaign(options: Options) {
   function strike() {
     if (options.paused() || view !== 'heart' || document.querySelector('dialog[open]')) return 'ignored';
     const outcome = pulse.strike();
-    if (outcome === 'hit') {
-      audio.accent(pulse.active, pulse.charge / pulseGoal);
+    if (outcome === 'perfect' || outcome === 'good') {
+      audio.accent(pulse.active, pulse.charge / pulseGoal, pulse.measure().perfectSync);
       if (pulse.active) motion = 'gallop';
     }
     return outcome;
@@ -437,13 +441,19 @@ export function createGraftCampaign(options: Options) {
     const soundLabel = soundOn ? 'Sound on' : 'Sound off';
     if (sound.textContent !== soundLabel) sound.textContent = soundLabel;
     if (!pulseRow.hidden) {
-      beats.setAttribute('aria-valuenow', String(rhythm.charge));
-      const bar = '●'.repeat(rhythm.charge) + '○'.repeat(pulseGoal - rhythm.charge);
-      if (beats.textContent !== bar) beats.textContent = bar;
+      const reading = String(rhythm.charge);
+      if (beats.getAttribute('aria-valuenow') !== reading) {
+        beats.setAttribute('aria-valuenow', reading);
+        for (const [index, pip] of pips.entries()) pip.toggleAttribute('data-hit', index < rhythm.charge);
+      }
+      pulseRow.toggleAttribute('data-sync', rhythm.perfectSync);
+      strikeButton.setAttribute('aria-disabled', String(pulse.active));
       strikeButton.style.setProperty('--graft-beat', rhythm.beatPhase.toFixed(3) + 'turn');
       strikeButton.style.setProperty('--graft-hit', String(Math.max(
         1 - rhythm.nextBeatSeconds / pulseWindow, 1 - rhythm.beatPhase * 4, rhythm.hit, 0)));
-      const help = rhythm.miss ? 'Find the next thump' : 'Space or tap on the first thump';
+      const help = rhythm.perfectSync ? 'Perfect Sync' : pulse.active ? 'Pulse locked' :
+        rhythm.hit && rhythm.outcome === 'perfect' ? 'Perfect' :
+        rhythm.hit ? 'Good' : rhythm.miss ? 'Find the next thump' : 'Space or tap on the first thump';
       if (pulseHelp.textContent !== help) pulseHelp.textContent = help;
     }
   }
@@ -488,7 +498,7 @@ export function createGraftCampaign(options: Options) {
     frameForTerrain = { ...frame, impacts: [] };
     if (shot === 'heart') {
       heart ??= createGraftHeart(low);
-      heart.update(elapsed, rhythm.beatPhase, rhythm.charge / pulseGoal, rhythm.hit, rhythm.surge, camera.aspect, rhythm.bpm);
+      heart.update(elapsed, rhythm.beatPhase, rhythm.charge / pulseGoal, rhythm.hit, rhythm.surge, camera.aspect, rhythm.bpm, rhythm.perfectSync);
       renderer.render(heart.scene, heart.camera);
     } else renderer.render(scene, camera);
     updatePanel(shot);

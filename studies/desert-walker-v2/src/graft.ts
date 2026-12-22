@@ -24,7 +24,10 @@ const vignette = document.querySelector<HTMLElement>('#graft-vignette')!;
 const pulsePanel = document.querySelector<HTMLElement>('#graft-pulse')!;
 const pulseFeedback = document.querySelector<HTMLElement>('#graft-pulse-feedback')!;
 const pulseMeter = pulsePanel.querySelector<HTMLElement>('[role="meter"]')!;
-const pips = Array.from(pulseMeter.querySelectorAll('i'));
+const pips = Array.from({ length: pulseGoal }, () => document.createElement('i'));
+pulseMeter.setAttribute('aria-valuemax', String(pulseGoal));
+for (const pip of pips) pip.setAttribute('aria-hidden', 'true');
+pulseMeter.append(...pips);
 const phasePanel = document.querySelector<HTMLElement>('#graft-phase')!;
 const phaseLabel = document.querySelector<HTMLElement>('#graft-stage-label')!;
 const phaseDetail = document.querySelector<HTMLElement>('#graft-stage-detail')!;
@@ -51,7 +54,7 @@ type Metrics = {
   time: number; phase: number; speed: number; distance: number; impacts: number;
   mode: GraftPace; intensity: number; rate: number; playing: boolean; view: View; low: boolean;
   beatPhase: number; bpm: number; charge: number; surge: number; stage: PulseStage; stageTime: number;
-  nextBeatSeconds: number; effectiveSpeed: number;
+  nextBeatSeconds: number; effectiveSpeed: number; perfectSync: boolean;
 };
 
 type GraftStudy = {
@@ -138,7 +141,7 @@ async function start() {
     const shot = currentView(rhythm.stage);
     const rush = rhythm.surge;
     if (shot === 'heart') {
-      heart.update(time, rhythm.beatPhase, rhythm.charge / pulseGoal, rhythm.hit, rush, aspect, rhythm.bpm);
+      heart.update(time, rhythm.beatPhase, rhythm.charge / pulseGoal, rhythm.hit, rush, aspect, rhythm.bpm, rhythm.perfectSync);
       renderer.render(heart.scene, heart.camera);
     } else {
       world.update(frame.distance);
@@ -192,7 +195,7 @@ async function start() {
       impacts, mode, intensity, rate, playing, view: shot, low,
       beatPhase: rhythm.beatPhase, bpm: rhythm.bpm, charge: rhythm.charge,
       surge: rush, stage: rhythm.stage, stageTime: rhythm.stageTime, nextBeatSeconds: rhythm.nextBeatSeconds,
-      effectiveSpeed: frame.speed * (1 + rush * .6),
+      effectiveSpeed: frame.speed * (1 + rush * .6), perfectSync: rhythm.perfectSync,
     };
     needsRender = false;
   }
@@ -220,7 +223,7 @@ async function start() {
   }
 
   const phaseWords: Partial<Record<PulseStage, [string, string]>> = {
-    contraction: ['Synchronized', 'Five beats'],
+    contraction: ['Synchronized', 'Pulse locked'],
     face: ['Frenzy', ''],
     release: ['Frenzy', ''],
     frenzy: ['Frenzy', ''],
@@ -235,7 +238,7 @@ async function start() {
       for (const control of cameras) control.setAttribute('aria-pressed', String(control.dataset.view === shot));
       strikeButton.setAttribute('aria-disabled', String(rhythm.stage !== 'ready'));
       const words = phaseWords[rhythm.stage];
-      phaseLabel.textContent = words?.[0] ?? '';
+      phaseLabel.textContent = rhythm.stage === 'contraction' && rhythm.perfectSync ? 'Perfect Sync' : words?.[0] ?? '';
       phaseDetail.textContent = words?.[1] ?? '';
       reportedView = shot;
       reportedStage = rhythm.stage;
@@ -259,13 +262,14 @@ async function start() {
       pips.forEach((pip, index) => pip.toggleAttribute('data-hit', index < rhythm.charge));
       reportedCharge = rhythm.charge;
     }
+    pulsePanel.toggleAttribute('data-sync', rhythm.perfectSync);
     strikeButton.style.setProperty('--beat-phase', rhythm.beatPhase.toFixed(3) + 'turn');
     const onBeat = Math.max(1 - rhythm.beatPhase * 3, 1 - rhythm.nextBeatSeconds / pulseWindow, 0);
     strikeButton.style.setProperty('--beat-open', onBeat.toFixed(3));
     strikeButton.style.setProperty('--beat-hit', rhythm.hit.toFixed(3));
     const message = !playing && rhythm.stage === 'ready' ? 'Play to begin' :
-      rhythm.stage === 'contraction' ? 'Pulse locked' :
-      rhythm.hit > 0 ? 'In sync' : rhythm.miss > 0 ? 'Find the next beat' : 'Strike on the beat';
+      rhythm.stage === 'contraction' ? rhythm.perfectSync ? 'Perfect Sync' : 'Pulse locked' :
+      rhythm.hit > 0 ? rhythm.outcome === 'perfect' ? 'Perfect' : 'Good' : rhythm.miss > 0 ? 'Find the next beat' : 'Strike on the beat';
     if (pulseFeedback.textContent !== message) pulseFeedback.textContent = message;
   }
 
@@ -298,14 +302,15 @@ async function start() {
       return 'ignored';
     }
     const outcome = pulse.strike();
-    if (outcome === 'hit' && pulse.active) {
+    const struck = outcome === 'perfect' || outcome === 'good';
+    if (struck && pulse.active) {
       hasFrenzied = true;
       setMode('gallop');
       setIntensity(1, true);
       setView('gallop', false);
       manualCamera = false;
     }
-    if (outcome === 'hit' && playing) audio.accent(pulse.charge === pulseGoal, pulse.charge / pulseGoal);
+    if (struck && playing) audio.accent(pulse.active, pulse.charge / pulseGoal, pulse.measure().perfectSync);
     needsRender = true;
     return outcome;
   }

@@ -71,8 +71,8 @@ export function createGraftAudio() {
     pulseBeat(charge: number, surge: number, bpm: number, rate: number) {
       if (enabled) graph?.pulseBeat(charge, surge, bpm, rate);
     },
-    accent(frenzy: boolean, charge: number) {
-      if (enabled) graph?.accent(frenzy, charge);
+    accent(frenzy: boolean, charge: number, perfectSync = false) {
+      if (enabled) graph?.accent(frenzy, charge, perfectSync);
     },
   };
 }
@@ -212,13 +212,17 @@ function buildAudio(context: AudioContext) {
     noise(dub, 405, .31 * weight, .085, master, 'bandpass', 2);
   }
 
-  function accent(frenzy: boolean, charge: number) {
+  function accent(frenzy: boolean, charge: number, perfectSync = false) {
     const t = context.currentTime + .008;
     if (frenzy) {
       voice(t, 118, 32, .64, .48, 'triangle', master);
       voice(t + .04, 245, 78, .32, .7, 'sawtooth', master);
       noise(t + .28, 900, .69, .62, master, 'bandpass', 1.9);
       noise(t + .75, 590, .86, .95, master);
+      if (perfectSync) {
+        voice(t + .10, 66, 37, .34, .62, 'sine', master);
+        voice(t + .21, 91, 44, .26, .63, 'triangle', master);
+      }
     } else {
       voice(t, 132 + 75 * charge, 72 + 25 * charge, .27, .115, 'triangle', master);
       noise(t, 1010 + 370 * charge, .31, .096, master);

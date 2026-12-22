@@ -23,7 +23,7 @@
   --resonance-cyan: #81eee3;
   position: relative;
   isolation: isolate;
-  min-height: min(65dvh, 535px);
+  min-height: clamp(345px, 65dvh, 535px);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -65,7 +65,7 @@
 .resonance-meter {
   display: grid;
   grid-template-columns: auto auto;
-  gap: .2rem .65rem;
+  gap: .2rem .55rem;
   align-items: center;
   min-width: 0;
   padding: .48rem .68rem;
@@ -76,6 +76,14 @@
 .resonance-meter label {
   grid-column: 1 / -1;
   color: var(--resonance-brass);
+}
+
+.resonance-rhythm {
+  grid-column: 1 / -1;
+  max-width: 25ch;
+  margin: .15rem 0 0;
+  font-size: .72rem;
+  color: #e4c9a5;
 }
 
 #resonance-charge {
@@ -111,21 +119,38 @@
   gap: .3rem .55rem;
 }
 
-.resonance-settings label {
-  display: inline-flex;
-  gap: .3rem;
-  align-items: center;
-  min-height: 2.65rem;
-  padding: 0 .5rem;
-  color: #f7dfba;
-  background: #201710c2;
-  border: 1px solid #a67f4a70;
-  pointer-events: auto;
+.resonance-sync {
+  min-width: 0;
+  padding: .35rem .5rem;
+  border: 1px solid #6aa69f70;
+  background: #171d1cde;
+  color: var(--resonance-cyan);
+  font-size: .72rem;
 }
 
-.resonance-settings input {
-  margin: 0;
-  accent-color: var(--resonance-brass);
+.resonance-sync-lights {
+  display: flex;
+  justify-content: space-between;
+  gap: .3rem;
+  margin: .25rem 0 .15rem;
+}
+
+.resonance-sync-lights i {
+  width: .33rem;
+  height: .33rem;
+  border: 1px solid #69afa4;
+  background: #253837;
+  transform: rotate(45deg);
+}
+
+.resonance-sync-lights i:nth-child(4) {
+  margin-inline-start: .15rem;
+}
+
+.resonance-sync-lights i.lit {
+  border-color: #dafff9;
+  background: var(--resonance-cyan);
+  box-shadow: 0 0 .4rem #69e6d9b3;
 }
 
 #resonance-unit button {
@@ -159,8 +184,17 @@
   text-shadow: 0 2px 8px #0c0806;
 }
 
-.resonance-verdict:is([data-kind="perfect"], [data-kind="discharge"]) {
+.resonance-verdict:is([data-kind="perfect"], [data-kind="discharge"], [data-kind="sync"]) {
   color: var(--resonance-cyan);
+}
+
+.resonance-verdict[data-kind="sync"] {
+  letter-spacing: .04em;
+  text-shadow: 0 0 .65rem #73ebda92, 0 2px .5rem #0c0806;
+}
+
+#resonance-unit[data-state="charged"] .resonance-help {
+  visibility: hidden;
 }
 
 .resonance-verdict[data-kind="miss"] {
@@ -211,10 +245,14 @@
 
 @media (max-width: 450px) {
   #resonance-unit {
-    min-height: min(70dvh, 520px);
+    min-height: clamp(360px, 70dvh, 520px);
   }
   .resonance-status {
     padding: .65rem .45rem;
+  }
+  .resonance-settings {
+    flex-direction: column;
+    align-items: flex-end;
   }
   .resonance-controls {
     padding-inline: .5rem;
