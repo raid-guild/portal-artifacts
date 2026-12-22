@@ -146,13 +146,13 @@ test('landing call plays, pauses in a hidden tab and stops on skip', async ({ pa
   const intro = page.locator('#landing-intro');
   const data = page.locator('html');
   await expect(intro).toBeVisible({ timeout: 60000 });
-  const tick = await clock(page);
-  await page.setViewportSize({ width: 1152, height: 821 });
-  await tick(1);
+  // The transmission starts on the first render after audio decoding. Wait
+  // for that real frame before taking control of the animation clock.
   await expect(data).toHaveAttribute('data-call-starts', '1');
   const firstOffset = Number(await data.getAttribute('data-call-offset'));
   expect(firstOffset).toBeLessThan(3);
-  await tick(5.4);
+  const tick = await clock(page);
+  await tick(6.4 - firstOffset);
   const caption = page.locator('#landing-caption');
   await expect(caption).toContainText('model X19');
   await page.evaluate(() => {

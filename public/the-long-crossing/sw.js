@@ -1,4 +1,4 @@
-const RELEASE = "949e33a3cf49ca4727e9";
+const RELEASE = "e8b87ce6c2c493d50ece";
 const PATHS = [
   "index.html",
   "manifest.webmanifest",
@@ -19,8 +19,8 @@ const PATHS = [
   "assets/gardener-call-BjwP-L9_.mp3",
   "assets/graft-call-VvCdPUV5.mp3",
   "assets/horizon-DIk_7ypq.png",
-  "assets/index-mZgwKHa3.js",
-  "assets/index-zzRWCmkS.css",
+  "assets/index-BifUUWSv.css",
+  "assets/index-imCUrY5T.js",
   "assets/lab-call-BubVqzF0.mp3",
   "assets/lab-signal-B_4DSUIl.webp",
   "assets/lab-team-CISFNX-e.webp",

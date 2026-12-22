@@ -47,6 +47,8 @@ test('storm holds the greenhouse survey until the sky clears',async ({page},info
   await page.screenshot({path:info.outputPath('storm-hold.jpg'),quality:90});
   await tick(90);
   await page.setViewportSize({width:1024,height:768});
+  // Resize is asynchronous. Let the parked renderer update the weather before stepping the survey frame.
+  await expect(canvas).toHaveAttribute('data-storm-stage', 'clear');
   await tick(.1,3);
   await expect(scene).toHaveAttribute('data-site','greenhouse');
   await expect(scene).toBeVisible();

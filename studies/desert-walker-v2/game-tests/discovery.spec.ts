@@ -1087,10 +1087,15 @@ for(const site of ['flowers','oasis']) {
     await page.click('#continue-journey');
     await expect(canvas).toHaveAttribute('data-ready','true',{timeout:60000});
     const again=await clock(page);
+    if (site === 'oasis') {
+      await expect(canvas).toHaveAttribute('data-arrived','true');
+      await expect(canvas).toHaveAttribute('data-drive','parked');
+    }
     await page.keyboard.press('w');
     await again(45);
     await expect(canvas).not.toHaveAttribute('data-wreck-scene','playing');
-    await expect(canvas).toHaveAttribute('data-drive',site==='flowers'?'walking':'parked');
+    // A deliberate Walk command leaves the berth without repeating the flyby.
+    await expect(canvas).toHaveAttribute('data-drive','walking');
   });
 }
 
