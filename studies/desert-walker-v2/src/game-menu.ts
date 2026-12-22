@@ -971,7 +971,7 @@ export function bootGame(start: (
       ['Field papers', 'Check both sides of the pilot’s page. File a paper on foot, then open Filed papers on the clipboard to follow its bearings.'],
       ['Wells', 'Park near a bed and run Harvest in Resonance with the Pump House harvester. Collect jar specimens on foot. Regrowth takes 20 minutes of journey time.'],
       ['Samples', 'Look for samples on foot near the wreck and blossoms, or survey them from the rear drone console. The glass case is in the aisle.'],
-      ['Resonance', `Use the drive unit or press ${keyLabel('r')} at the wheel. Charge up to cruise at 4× for one minute. Steering or parking cancels cruise.`],
+      ['Resonance', `Use the drive unit or ${keyLabel('r')} for 60 seconds of 4× cruise. Park to cancel.`],
       ['Repairs', 'Click a fault under the engine cover or either floor grate. You can also choose its circuit in Resonance or use a goggles shortcut. Recover aboard with Resonance or rest on the bunk for 35 seconds while parked. Ease below 90% to cool the drive. Full throttle still causes wear during 4× cruise.'],
       ['Goggles', `Recover and calibrate the goggles with Resonance, then press ${keyLabel('g')} to wear or stow them. Take photos on foot or call up the drone.`],
       ['Weather', 'Time passes naturally. When the wind rises, park and stabilize to avoid damage. Stay inside during sandstorms and keep clear of black worm beds.'],

@@ -101,7 +101,8 @@ export function tickCondition(ctx: Voyage, stable: boolean, onWorms = false) {
   const openStorm = sheltered ? (ctx.manualStorm = 0)
     : manualEnvironment ? ctx.manualStorm ??= ctx.storm : progression(age);
   const status = condition(log);
-  const localStorm = openStorm * (1 - labHazeAt(ctx.pose));
+  const stormScale = 1 - labHazeAt(ctx.pose);
+  const localStorm = openStorm * stormScale;
   const edgeStorm = !sheltered && (typeof __GAME__ === 'undefined' || __GAME__) && ctx.pose
     ? boundaryAt(ctx.pose).storm : 0;
   const recovering = canvas.dataset.perimeter === 'parked' || canvas.dataset.perimeter === 'returning';
@@ -126,17 +127,19 @@ export function tickCondition(ctx: Voyage, stable: boolean, onWorms = false) {
   }
   const exposed = canvas.dataset.camera === 'outside' || canvas.dataset.camera === 'stairs';
   if (!fault(log, 'health')) {
+    const denseDust = !sheltered && canvas.dataset.camera === 'outside' &&
+      Number(canvas.dataset.dust) * .92 * stormScale > peakThreshold;
     const risk = onWorms && exposed ? 1 / healthWormSeconds
-      : exposed && localStorm > peakThreshold ? 1 / healthWindSeconds
+      : exposed && (denseDust || localStorm > peakThreshold) ? 1 / healthWindSeconds
         : -.25;
-    status.exposure = Math.min(1, Math.max(0, status.exposure + (risk > 0 && !onWorms ? windySeconds : dt) * risk));
+    status.exposure = Math.min(1, Math.max(0, status.exposure + (risk > 0 && !onWorms && !denseDust ? windySeconds : dt) * risk));
     if (status.exposure >= 1 - 1e-6) {
       status.exposure = 1;
       status.faults.push('health');
     }
   }
   const strike = event < 0 && manualEnvironment ? 0 : event;
-  // The perimeter sets visibility and interference. Only a passing weather front causes damage.
+  // Only passing weather fronts damage Walker systems.
   if (localStorm <= .50 || stable && ctx.drive === 'parked') status.stormRisk = 0;
   else if (localStorm > peakThreshold && strike > status.lastStrike) {
     status.stormRisk = Math.min(stormDamageSeconds, status.stormRisk + windySeconds * localStorm * (walking ? 1 + .5 * ctx.throttle : 1));
