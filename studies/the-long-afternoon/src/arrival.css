@@ -1,0 +1,176 @@
+/* The masthead is outlined in Venture Beyond, with the Crossing's
+   two-line measure and a single diamond for the choice to stay. */
+#arrival {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  isolation: isolate;
+  overflow: hidden;
+  color: #392014;
+  background: linear-gradient(#c6e2c1, #ffe0a3 38%, #ffca91 59%, #dc8c50);
+  font-family: ui-monospace, 'Courier New', monospace;
+  transition: opacity 1.8s cubic-bezier(0.44, 0, 0.26, 1);
+}
+#vista {
+  position: absolute;
+  width: max(100vw, 177.68dvh);
+  aspect-ratio: 1672/941;
+  left: 56%;
+  top: 53%;
+  transform: translate(-56%, -53%);
+  z-index: -1;
+  opacity: 0;
+  transition: opacity 0.52s ease-out;
+}
+#vista.painted {
+  opacity: 1;
+}
+#vista img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#invitation {
+  position: absolute;
+  top: max(env(safe-area-inset-top), 9dvh);
+  left: max(5.1vw, env(safe-area-inset-left));
+  transition: opacity 0.64s ease-in;
+}
+#invitation h1 {
+  margin: 0;
+  width: min(46vw, 88dvh);
+  line-height: 0;
+}
+#invitation h1 svg {
+  width: 100%;
+  height: auto;
+  fill: currentColor;
+  stroke: none;
+}
+#invitation p {
+  font:
+    500 clamp(15px, min(1.5vw, 2.71dvh), 26px)/1.38 system-ui,
+    sans-serif;
+  letter-spacing: -0.022em;
+  margin: clamp(14px, 3.65dvh, 46px) 0 0 0.1em;
+}
+#arrival button {
+  background: none;
+  box-shadow: none;
+  border: none;
+  border-radius: 3px;
+  backdrop-filter: none;
+  color: inherit;
+  outline-color: currentColor;
+  touch-action: manipulation;
+}
+#arrival button:hover:not(:focus-visible) {
+  outline: none;
+}
+#begin {
+  margin: clamp(6px, 2.25dvh, 30px) 0 0;
+  font-family: inherit;
+  font-weight: bold;
+  font-size: clamp(17px, min(1.7vw, 3.15dvh), 29px);
+  letter-spacing: -0.045em;
+  gap: 0.72em;
+  transition: transform 0.26s ease;
+}
+#begin::before {
+  content: '';
+  width: 0.39em;
+  height: 0.39em;
+  background: currentColor;
+  transform: rotate(45deg);
+  margin-left: 0.2em;
+}
+#begin:is(:hover, :focus-visible) {
+  transform: translateX(0.28em);
+}
+#begin:disabled {
+  cursor: default;
+}
+#begin[aria-busy='true']::before {
+  animation: glimmer 1.55s ease-in-out infinite;
+}
+@keyframes glimmer {
+  50% {
+    opacity: 0.2;
+  }
+}
+#arrival #initialSound {
+  position: absolute;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  right: max(3vw, env(safe-area-inset-right));
+  color: #fff4d6;
+  background: #2818108f;
+  border-radius: 50%;
+  border: 1px solid #ffefd561;
+  transition: opacity 0.45s;
+}
+#arrival #initialSound:hover {
+  background: #281810c9;
+}
+#arrival.leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+#arrival.leaving :is(#invitation, #initialSound) {
+  opacity: 0;
+  pointer-events: none;
+}
+main[inert] {
+  visibility: hidden;
+}
+main.arriving nav {
+  opacity: 0;
+  transition: none;
+}
+@media (max-aspect-ratio: 11/10) {
+  #invitation {
+    left: 6vw;
+    top: max(8dvh, env(safe-area-inset-top));
+  }
+  #invitation h1 {
+    width: min(83vw, 75dvh);
+  }
+  #invitation p {
+    font-size: clamp(15px, min(4.1vw, 2.5dvh), 22px);
+    margin-top: 3.25dvh;
+  }
+  #begin {
+    margin-top: 1.6dvh;
+    font-size: clamp(18px, 3.6vw, 23px);
+  }
+  #arrival #initialSound {
+    right: 5vw;
+  }
+}
+@media (max-height: 480px) {
+  #invitation {
+    top: max(5dvh, env(safe-area-inset-top));
+  }
+  #invitation h1 {
+    width: min(72dvh, 48vw);
+  }
+  #invitation p {
+    font-size: clamp(12px, 3.45dvh, 15px);
+    margin: 2.1dvh 0 0;
+  }
+  #begin {
+    font-size: 16px;
+    margin-top: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #arrival,
+  #invitation,
+  #vista,
+  #begin,
+  #arrival #initialSound {
+    transition: none;
+  }
+  #begin[aria-busy='true']::before {
+    animation: none;
+  }
+}

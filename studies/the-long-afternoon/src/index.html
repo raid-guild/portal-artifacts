@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>The Long Afternoon</title>
+<meta name="description" content="Sit under the palms at Sirocco Spring. Listen to the breeze and watch the fish drift past your line.">
+<link rel="canonical" href="https://artifacts.raidguild.org/the-long-afternoon/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="RaidGuild Artifacts">
+<meta property="og:title" content="The Long Afternoon">
+<meta property="og:description" content="Sit under the palms at Sirocco Spring. Listen to the breeze and watch the fish drift past your line.">
+<meta property="og:url" content="https://artifacts.raidguild.org/the-long-afternoon/">
+<meta property="og:image" content="https://artifacts.raidguild.org/the-long-afternoon/artifact-social-v5.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A traveler in a teal bucket hat fishing beside a desert spring.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="The Long Afternoon">
+<meta name="twitter:description" content="A quiet day fishing at Sirocco Spring.">
+<meta name="twitter:image" content="https://artifacts.raidguild.org/the-long-afternoon/artifact-social-v5.jpg">
+<meta name="twitter:image:alt" content="A traveler in a teal bucket hat fishing beside a desert spring.">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#071e29;color:ivory;overflow:hidden}
+main, canvas{position:absolute;inset:0;width:100%;height:100%}
+main{isolation:isolate;touch-action:manipulation;overflow:hidden}
+/*CONTROLS*/
+/*ARRIVAL*/
+</style>
+</head>
+<body>
+<section id="arrival" aria-labelledby="afternoon">
+  <div id="vista" aria-hidden="true"><img id="springArt" alt=""><canvas width="1672" height="941" id="convoy"></canvas></div>
+  <div id="invitation">
+    <h1 id="afternoon" aria-label="The Long Afternoon"><!--WORDMARK--></h1>
+    <p>They’ve got a desert to cross.<br>You’ve got all afternoon.</p>
+    <button id="begin" aria-keyshortcuts="Enter Space">Go fishing</button>
+  </div>
+  <button id="initialSound" title="Start with sound (M)" aria-label="Start with sound" aria-keyshortcuts="M" aria-pressed="true">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 9h4l5-4v14l-5-4H2Z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M15 9q3 3 0 6m3-9q6 6 0 12"/></svg>
+  </button>
+</section>
+<main inert class="arriving" aria-label="The Long Afternoon">
+<canvas id="pool" aria-hidden="true"></canvas>
+<canvas id="life" role="img" aria-label="A traveler in a teal bucket hat rests against a sandstone boulder at Sirocco Spring. Fish drift in clear water beneath the float. Tap R to reel the line all the way in before each cast. Aim with the left and right arrows. Hold C to build power and release to cast. Press W to walk up the dune or return. Press N to nap or wake, T for lighting, M for sound, P to pause or resume and F for fullscreen, and question mark for controls."></canvas>
+<nav aria-label="Scene controls">
+  <div id="utilities" class="rail">
+    <div id="mix">
+      <button id="listen" aria-pressed="false" aria-label="Sound" title="Sound (M)" aria-keyshortcuts="M">
+        <svg viewBox="0 0 24 24"><path id="speakerIcon" d="M2 9h4l5-4v14l-5-4H2Z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M15 9q3 3 0 6m3-9q6 6 0 12"/></svg>
+      </button>
+      <input hidden id="vol" type="range" aria-label="Volume" min="0" max="100" value="64">
+    </div>
+    <div id="clock">
+      <button id="lighting" aria-label="Lighting, Local time" aria-expanded="false" aria-controls="hours" aria-keyshortcuts="T" title="Change light (T)">
+        <svg viewBox="0 0 24 24"><g id="sunIcon"><circle cx="12" cy="12" r="4.5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></g></svg><span>Local time</span>
+        <svg viewBox="0 0 16 16"><path d="m3 6 5 5 5-5"/></svg>
+      </button>
+      <div id="hours" class="rail" role="group" aria-label="Choose lighting" hidden></div>
+    </div>
+    <button id="full" title="Fullscreen (F)" aria-label="Fullscreen" aria-pressed="false" aria-keyshortcuts="F">
+      <svg viewBox="0 0 24 24"><path id="fullIcon" class="off" d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><path class="on" d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/></svg>
+    </button>
+    <button id="help" title="Controls (?)" aria-label="Controls" aria-haspopup="dialog" aria-controls="guide" aria-keyshortcuts="Shift+/ H">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.7"/><path d="M9 9a3.1 3.1 0 1 1 4.3 2.9c-1.1.5-1.3 1-1.3 2.1M12 17h.02"/></svg>
+    </button>
+  </div>
+  <div id="dock">
+    <div id="pausedStatus" class="rail" role="status" hidden>Paused · Press P to resume</div>
+    <div id="tackle" class="rail" role="group" aria-label="Fishing">
+      <div id="hint" role="status" aria-live="polite"></div>
+      <button id="left" title="Aim left (←)" aria-label="Aim left" aria-keyshortcuts="ArrowLeft A"><svg viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></svg></button>
+      <button id="reel" title="Reel in one turn (R)" aria-label="Reel in" aria-keyshortcuts="R">
+        <svg aria-hidden="true" viewBox="0 0 28 28">
+          <circle class="track" cx="14" cy="14" r="12"/>
+          <circle id="lineOut" cx="14" cy="14" r="12" pathLength="1" transform="rotate(-90 14 14)"/>
+          <g id="crank">
+            <circle cx="14" cy="14" r="2.6"/>
+            <path d="m16 12 3-3"/>
+            <circle cx="19.6" cy="8.4" r="1.75" fill="currentColor"/>
+            <path d="M7 11a7.6 7.6 0 0 1 4-4m-4 10a7.6 7.6 0 0 0 4 4m6 0a7.6 7.6 0 0 0 4-4"/>
+          </g>
+        </svg>
+      </button>
+      <button id="cast" disabled hidden title="Hold to build power, release to cast (C)" aria-label="Hold to cast" aria-keyshortcuts="C">
+        <svg aria-hidden="true" viewBox="0 0 28 28">
+          <g id="rodIcon">
+            <path d="M3 25 9 15Q15 5 24 6v8"/>
+            <path d="m3 25 4.6-7.6" stroke-width="3"/>
+            <circle cx="11.5" cy="18.2" r="3"/>
+            <path d="M24 13.5q4 5 0 6.5-4-1.5 0-6.5Z" fill="currentColor"/>
+          </g>
+        </svg>
+      </button>
+      <button id="right" title="Aim right (→)" aria-label="Aim right" aria-keyshortcuts="ArrowRight D"><svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></button>
+    </div>
+    <button id="walk" class="rail" aria-label="Walk up the dune" aria-keyshortcuts="W" title="Walk up the dune (W)">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path id="duneIcon" class="off" d="M1 18Q7 15 12 6Q16 14 23 18H1M12 6Q11 14 16 18M2 13Q5 12 7 9L8 10"/><path class="on" d="m10 5-7 7 7 7m-7-7h18"/></svg>
+    </button>
+  </div>
+</nav>
+<dialog id="guide" aria-labelledby="guideName">
+  <header>
+    <svg aria-hidden="true" viewBox="0 0 44 44">
+      <path d="M18 22q-15 1-15 5t18 5 19-4-13-6M15 36q9 2 17-.3" stroke="#7ec7be"/>
+      <g transform="rotate(14 22 21)">
+        <path d="M22 3v14M22 25v3" stroke="#ffe9b9" stroke-width="2.8"/>
+        <ellipse cx="22" cy="19" rx="6" ry="8" fill="#fff0cc" stroke="none"/>
+        <path d="M16 19a6 8 0 0 1 12 0Z" fill="#ff8249" stroke="none"/>
+      </g>
+    </svg>
+    <h2 id="guideName">Controls</h2>
+    <button id="closeGuide" aria-label="Close controls" title="Close (Esc)"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+  </header>
+  <dl>
+    <dt><svg aria-hidden="true" viewBox="0 0 28 28"><circle cx="14" cy="14" r="12"/><use href="#crank"/></svg>Reel in <kbd>R</kbd></dt>
+    <dd>One tap per turn. Reel all the way in to cast.</dd>
+    <dt><svg aria-hidden="true" viewBox="0 0 28 28"><use href="#rodIcon"/></svg>Cast <kbd>C</kbd></dt>
+    <dd>Hold for power, then release. You can also hold and drag on the water.</dd>
+    <dt><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 6-6 6 6 6m8-12 6 6-6 6"/></svg>Aim <span><kbd>←</kbd> <kbd>→</kbd></span></dt>
+    <dd>Use the arrows to aim or gently nudge the float after a cast.</dd>
+  </dl>
+  <div id="shortcuts">
+    <div><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#duneIcon"/></svg>Dune / bank <kbd>W</kbd></div>
+    <div><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20.5 14.5A9 9 0 0 1 9.5 3.4a9 9 0 1 0 11 11.1ZM17 3v6m-3-3h6"/></svg>Nap / wake <kbd>N</kbd></div>
+    <div><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#sunIcon"/></svg>Light <kbd>T</kbd></div>
+    <div><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#speakerIcon"/><path d="M15 9q3 3 0 6m3-9q6 6 0 12"/></svg>Sound <kbd>M</kbd></div>
+    <div><svg aria-hidden="true" viewBox="0 0 24 24"><path stroke-width="3" d="M8 5v14m8-14v14"/></svg>Pause <kbd>P</kbd></div>
+    <div id="fullShortcut"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#fullIcon"/></svg>Fullscreen <kbd>F</kbd></div>
+  </div>
+  <p>Fish sometimes nibble. They always swim free.</p>
+</dialog>
+</main>
+<img hidden alt="" id="ridge">
+<img hidden alt="" id="lookout">
+<img hidden alt="" id="bank">
+<img hidden alt="" id="cel">
+<img hidden alt="" id="aerostat">
+<img hidden alt="" id="resting">
+<script>
+'use strict';
+/*SCRIPT*/
+</script>
+<script>showVista('TITLE_IMAGE')</script>
+<script>prepareBank('BANK_IMAGE','REST_IMAGE','CEL_IMAGE','BALLOON_IMAGE')</script>
+<script>prepareRidge('RIDGE_IMAGE','LOOKOUT_IMAGE')</script>
+</body></html>

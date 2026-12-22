@@ -1,0 +1,5 @@
+# Resting on the rock
+
+Built-in ImageGen, reference 05-rock.png
+
+Precise object edit to a transparent animation cel, same exact 1774x887 framing. ONLY inpaint the unwanted bare ARM AT FAR RIGHT of the picture, the one draped over the rock. Remove that entire exposed arm, elbow, forearm, hand and fingers and their shadow. His right arm is completely hidden from view behind his body and behind the red cape, as if reaching forward on the far side of his torso. The red cape covers the far shoulder. Show just the uninterrupted bare sandstone rock to the right of the red cape. No skin whatsoever to the right of the red cape. Preserve the rock as his backrest. Keep EXACTLY ONE VISIBLE ARM, the existing arm and hand in the middle holding the little fishing pole grip by the knee, completely unchanged. Preserve the rest of the source pixel for pixel, same scale, hat, boots, legs, anatomy, silhouette, expression, gear, lighting, line work, colors, transparent alpha everywhere outside the subject. No background, no additional objects.
