@@ -107,7 +107,9 @@ function enforceOutputBudgets(game: boolean): Plugin {
   const offlineBudget = 5_000;
   // Sirocco rod geometry and the save-before-fishing handoff use the remaining 3 KB plus 2 KB.
   const fishingBudget = 2_000;
-  const limits = { ...outputBudgets, javascript: outputBudgets.javascript + (game ? 36_000 + 30_000 + 16_000 + 56_000 + 30_000 + 48_000 + 16_000 + 3_000 + 4_000 + 24_000 + 5_000 + 24_000 + 8_000 + 5_000 + 8_000 + 64_000 + 12_000 + 12_000 + 8_000 + 28_000 + 32_000 + 35_000 + 84_000 + archiveBudget + quietBudget + fossilBudget + operatorBudget + colonyBudget + resonanceBudget + offlineBudget + fishingBudget : 0) };
+  // Outdoor running controls, input reset and movement help.
+  const runningBudget = 1_000;
+  const limits = { ...outputBudgets, javascript: outputBudgets.javascript + (game ? 36_000 + 30_000 + 16_000 + 56_000 + 30_000 + 48_000 + 16_000 + 3_000 + 4_000 + 24_000 + 5_000 + 24_000 + 8_000 + 5_000 + 8_000 + 64_000 + 12_000 + 12_000 + 8_000 + 28_000 + 32_000 + 35_000 + 84_000 + archiveBudget + quietBudget + fossilBudget + operatorBudget + colonyBudget + resonanceBudget + offlineBudget + fishingBudget + runningBudget : 0) };
   return {
     name: 'walker-build-budgets',
     apply: 'build',

@@ -978,7 +978,7 @@ export function bootGame(start: (
       ['Look', 'Drag, swipe, or use the arrow keys. For nearby actions, right-click, press Shift+F10 or hold Inspect on a touch screen.'],
       ['Orders', 'Click the rear monitor. A lit ORDERS key signals an update. STATUS shows repairs. Use COLOR and NIGHT beside the zoom dial, then Step back to leave.'],
       ['Survey clipboard', `Click the paper chart or press ${keyLabel('j')} to check bearings, write notes and revisit discoveries.`],
-      ['Explore', 'Stand up and use the movement bindings or hold the touch direction pad. Click the seat to sit.'],
+      ['Explore', 'Use the movement keys or touch arrows. Outside, hold Shift or toggle Run. Click the seat to sit.'],
       ['Interact', `Click switches and instruments, or use Inspect or ${keyLabel('i')} to find nearby actions.`],
       ['Menu', 'Use Menu or Escape. Escape closes an open instrument or inspection first.'],
       ['Control strip', `Press ${keyLabel('h')} or use Show controls in the options menu during a journey.`],

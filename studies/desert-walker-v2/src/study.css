@@ -90,6 +90,8 @@ button:focus-visible { outline: 2px solid #f5d7a5; outline-offset: 2px; }
   #deck-pad button:active { background: #a6653c; }
   #deck-pad button:first-child { grid-column: 2; }
   #deck-pad button:nth-child(2) { grid-column: 1; }
+  #deck-pad #run-toggle { grid-row: 1; grid-column: 3; font-size: .7rem; }
+  #deck-pad #run-toggle[aria-pressed="true"] { background: #d2a46e; color: #25241d; }
 }
 
 @media (max-height: 600px) {

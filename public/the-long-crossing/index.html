@@ -23,8 +23,8 @@
     <meta name="twitter:description" content="Pilot a four-legged survey Walker across a sea of sand. Follow the gyro, launch a drone, and mark what you find on the way to Sirocco Oasis.">
     <meta name="twitter:image" content="https://artifacts.raidguild.org/the-long-crossing/artifact-social-v2.jpg">
     <meta name="twitter:image:alt" content="The Long Crossing title screen with a lone rust-orange Walker leaving tracks across a sunlit desert.">
-    <script type="module" crossorigin src="./assets/index-B5_KCude.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-BifUUWSv.css">
+    <script type="module" crossorigin src="./assets/index-C3fTA1Bv.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CWeFH_7C.css">
   <!--
 Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
 Copyright 2026 RaidGuild (Venture Beyond modifications)
@@ -238,7 +238,7 @@ if (window.isSecureContext && window.top === window) {
 </script>
     <meta name="theme-color" content="#1c1915">
     <link rel="apple-touch-icon" href="./icons/walker-180.png">
-  <meta name="walker-release" content="f9d1ea00cc2590d23a91">
+  <meta name="walker-release" content="512354be74233bb4b0ff">
   </head>
   <body class="game"><!-- Keep the newest entry first. Its version also appears on the title menu. -->
 <template id="playtest-notes">
@@ -414,6 +414,7 @@ if (window.isSecureContext && window.top === window) {
           <button type="button" data-walk="a" aria-label="Step left">◀</button>
           <button type="button" data-walk="s" aria-label="Walk backward">▼</button>
           <button type="button" data-walk="d" aria-label="Step right">▶</button>
+          <button type="button" id="run-toggle" aria-pressed="false" hidden>Run</button>
         </div>
         <label id="stride-control" hidden>
           <span>Front leg stride</span>
