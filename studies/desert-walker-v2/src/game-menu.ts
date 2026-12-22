@@ -1,4 +1,5 @@
 import { supportPass } from './support-pass';
+import { connectGamePwa } from './game-pwa';
 import { listSaves, MAX_SAVE_BYTES, MAX_SAVE_NAME, MAX_SAVES, parseSave, removeSave, storageAvailable, writeSave,
   type Journey, type Slot } from './saves';
 import { graphicsPresets, isGraphicsPreset, type GraphicsSettings } from './quality';
@@ -23,7 +24,7 @@ export type Session = {
 };
 
 type Settings = GraphicsSettings & { sound: boolean; volume: number };
-type Page = 'pause' | 'new' | 'saves' | 'settings' | 'controls' | 'notes' | 'credits' | 'archive' | 'rename' | 'delete';
+type Page = 'pause' | 'new' | 'saves' | 'settings' | 'controls' | 'notes' | 'credits' | 'install' | 'archive' | 'rename' | 'delete';
 
 const settingsKey = 'walker:game-settings:v1';
 const startHour = 15.5;
@@ -225,6 +226,27 @@ export function bootGame(start: (
   dialogStatus.hidden = true;
   dialog.append(dialogHead, dialogBody, dialogStatus);
   document.body.append(title, dialog);
+
+  const installActions = text('div', '', 'game-pwa');
+  const installGame = button('Install Game', () => void pwa?.install(), 'game-install');
+  const applyUpdate = button('Apply Update', () => pwa?.update(), 'game-update');
+  const installStatus = text('p', '');
+  installStatus.id = 'game-offline-status';
+  installStatus.setAttribute('role', 'status');
+  installActions.append(installGame, applyUpdate, installStatus);
+  const pwa = connectGamePwa({
+    isIdle: () => !starting && !session && !title.hidden && !dialog.open,
+    showInstallHelp: () => show('install'),
+    render({ canInstall, hasUpdate, status }) {
+      installGame.hidden = !canInstall;
+      applyUpdate.hidden = !hasUpdate;
+      applyUpdate.disabled = status === 'Applying update…';
+      installStatus.hidden = !status;
+      if (installStatus.textContent !== status) installStatus.textContent = status;
+      installActions.hidden = !canInstall && !hasUpdate && !status;
+    },
+  });
+  if (pwa) endingStamp.after(installActions);
 
   function refreshTitle() {
     saves = listSaves();
@@ -537,6 +559,13 @@ export function bootGame(start: (
       case 'credits':
         heading.textContent = 'Credits';
         drawCredits();
+        break;
+      case 'install':
+        heading.textContent = 'Install Game';
+        dialogBody.append(
+          text('p', 'In Safari, tap Share, then Add to Home Screen. Open the game using the new icon.', 'game-note'),
+          text('p', 'To bring an existing journey and its photos along, export it from Journey Archive and import the bundle after installing.', 'game-note'),
+        );
         break;
       case 'rename':
         heading.textContent = 'Rename journey';

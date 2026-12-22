@@ -1,0 +1,16 @@
+{
+  "id": "/the-long-crossing/",
+  "name": "The Long Crossing",
+  "short_name": "The Long Crossing",
+  "description": "Pilot a survey Walker across the desert to Sirocco Oasis.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1c1915",
+  "theme_color": "#1c1915",
+  "icons": [
+    { "src": "icons/walker-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/walker-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/walker-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

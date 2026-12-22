@@ -4,6 +4,16 @@ You’ve been hired to update the survey chart for a failed settlement. Verify s
 
 Open **Walker-Game.html** in a desktop browser with WebGL enabled. Choose **New Journey** for the full crossing. For a shorter session, choose **Saved Journeys → Import save** and load one of the JSON files below. Each is a separate journey. Export any saves you want to keep before moving the game to another browser or location. A plain save leaves photos in this browser. Use **Journey Archive → Export journey with photos** to take the album with you.
 
+## 9.3.6 · Beyond radio range
+
+Open [The Long Crossing](https://artifacts.raidguild.org/the-long-crossing/) directly in a browser. Installation requires a supported browser and a secure connection. The embedded edition and downloaded HTML do not register a service worker.
+
+1. Export an existing crossing with its photos in Journey Archive before switching browsers or installing. Storage can be separate, particularly on iOS. Import the archive if the installed app opens with an empty log.
+2. Install from the title when offered, or use the browser’s install menu. On iPhone or iPad, use Share → Add to Home Screen and enable Open as Web App if shown. Launch the icon once while online and wait until the title confirms offline readiness.
+3. Start a journey with live radio playing. Turn on airplane mode. Listen for static and a local station at the existing volume. Restore connectivity, then tune back to Live. Also try losing the signal while muted.
+4. Save, close the app, turn on airplane mode and reopen from the icon. Continue, check the clipboard and photographs, play the local radio and save again. Try a new journey offline too.
+5. With an update available during play, finish your current task. Return to the title and apply the update. Verify that Continue and the photo album still work. Clearing site data can remove both downloads and journeys.
+
 ## 9.3.5 · Resonance
 
 Tap the instrument, use **Strike** or press **Space** as the marker crosses the cyan gate. Each turn takes one input. Fill 12 charges to finish. Perfect adds two, Good adds one and a miss costs one. Six consecutive Perfects give a special discharge with the same reward. Changing circuits starts a fresh attempt.

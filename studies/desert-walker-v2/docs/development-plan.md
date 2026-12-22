@@ -2,6 +2,14 @@
 
 [Phase 8 roadmap and playtest gates](immersion-plan.md#84--the-missing-perimeter) · The missing perimeter, Lab 7, Project Graft and the Sirocco report.
 
+**9.3.6 · [Beyond radio range](chapter-playtest.md#936--beyond-radio-range).** Install the hosted crossing as a standalone app. Cache the game and local soundtrack together. Keep live audio on the network and let static carry the player to a local station when the signal drops. Apply updates from the title without interrupting a crossing. Keep the downloaded HTML independent.
+
+**9.3.7 · Release candidate audit.** Observe a first crossing without the guide. Test physical phones, small screens, suspend and resume, long-haul performance, old saves, photo recovery and continued play through all three milestones. Check an offline cold launch after an update. Record actual device and browser versions alongside observations.
+
+**9.3.8 · Launch preparation.** Freeze features, verify the public game and archive, curate spoiler-free stills and the captioned trailer, check credits, support links and social cards. Prepare launch copy and release notes for 1.0.
+
+**9.3.5 · [Resonance](chapter-playtest.md#935--resonance).** Seven rhythms share a 12-charge loop, with the same timing rules in Graft’s Heart view.
+
 **9.3.4 · Before the silence.** Carry the colony’s sunrise emblem from the pilot’s sleeve to the orchard billboard and harvest poster. Keep the discoveries optional and the original fieldwork intact.
 
 - **A · Walker 17.** Frame the pilot, goggles and crew snapshot through the broken canopy. Check the log and goggles independently.
