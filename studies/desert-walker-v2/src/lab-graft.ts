@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { type Coordinates, label, seeded, solidBatch, type SolidBatch } from './lab-materials';
 import { bones } from './lab-remains';
 import { midRib } from './lab-shell';
+import { signalLights } from './world-quiet';
 
 const oxide = '#a76743';
 const rust = '#875439';
@@ -564,6 +565,12 @@ export function buildGraftHangar(detail: THREE.Group) {
   board.box([.20, .04, 0], [.038, .04, .159], '#4a463a', -.11);
   for (let i = 0; i < 7; i++) board.box([.137 - .044 * i, .037, -.042], [.012, .005, .156 + .09 * random()], '#7a664e', -.11);
   board.finish();
+  const paperGlow = new THREE.Mesh(new THREE.PlaneGeometry(.49, .34),
+    new THREE.MeshBasicMaterial({ color: '#ffc173', transparent: true, depthWrite: false }));
+  paperGlow.rotation.set(-Math.PI / 2, 0, -.11);
+  paperGlow.position.y = .033;
+  paperGlow.visible = false;
+  record.add(paperGlow);
   label(detail, 'Hangar control switch', ['SHUTDOWN', 'C6–41  /  X19'], [8.018, shutDesk + .182, -17.91], [1.07, .25],
     -Math.PI / 2, '#e1c691', '#3f483f');
   for (const z of [-18.43, -17.90, -17.34]) {
@@ -602,4 +609,11 @@ export function buildGraftHangar(detail: THREE.Group) {
   shell.finish(true);
   flesh.finish();
   bits.finish();
+  const glint = signalLights(detail, 'Shutdown record glint', [[7.26, shutDesk + .105, -17.88], [7.62, shutDesk + .105, -17.73]],
+    [.28, .91, .79], .33);
+  return (strength: number) => {
+    glint(strength);
+    paperGlow.visible = strength > 0;
+    paperGlow.material.opacity = strength * .62;
+  };
 }

@@ -648,7 +648,7 @@ export function createLandmarks(basin: THREE.Object3D, blossoms: ReturnType<type
       towerBeam(towerLight * .29 * (1 - THREE.MathUtils.smoothstep(towerRange, 35, 81)));
       lightLenses.material.color.setRGB(.86 + .14 * towerLight, .71 + .14 * towerLight, .39 + .23 * towerLight);
 
-      lab.update(distance(pose, 'lab'), pedestrian ? distance(pedestrian, 'lab') : Infinity, time, reduced);
+      lab.update(distance(pose, 'lab'), pedestrian ? distance(pedestrian, 'lab') : Infinity, time, reduced, !!log.labShutdown);
       blossoms.update(pose.x, pose.z, log);
 
       const nearest = nearestWell(pose.x, pose.z, 'worm');

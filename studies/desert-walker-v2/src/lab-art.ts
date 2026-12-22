@@ -16,7 +16,7 @@ export function buildLab(root: THREE.Group) {
   const dome = glassDome(silhouette, detail);
   exteriorGrowth(silhouette, detail, dome);
   buildLabRooms(detail);
-  buildGraftHangar(detail);
+  const recordGlint = buildGraftHangar(detail);
   const debris = solidBatch(detail, 'Loose concrete, insulation and broken lab panels');
   const random = seeded(55607);
   for (let i = 0; i < 66; i++) {
@@ -76,11 +76,12 @@ export function buildLab(root: THREE.Group) {
   showMaps(false);
   const updateLighting = addLabLighting(detail);
   return {
-    update(distance: number, footDistance: number, time: number, reduced: boolean) {
+    update(distance: number, footDistance: number, time: number, reduced: boolean, shutdownFiled: boolean) {
       silhouette.visible = distance < 430;
       detail.visible = distance < (detail.visible ? 118 : 108);
       showMaps(detail.visible);
       updateLighting(distance, footDistance < 24, time, reduced);
+      recordGlint(shutdownFiled || !detail.visible ? 0 : reduced ? .72 : .66 + .26 * Math.sin(time * 3.4));
     },
   };
 }

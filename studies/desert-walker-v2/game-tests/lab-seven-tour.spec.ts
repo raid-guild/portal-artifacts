@@ -3,6 +3,15 @@ import { readFileSync } from 'node:fs';
 import { parseSave } from '../src/saves';
 import { load } from './field-trial';
 
+function recordGlint(page: Page) {
+  return page.evaluate(() => {
+    const cue = window.walkerModel!.parent!.getObjectByName('Shutdown record glint') as import('three').Points<
+      import('three').BufferGeometry, import('three').ShaderMaterial
+    >;
+    return cue.visible ? Number(cue.material.uniforms.light.value) : 0;
+  });
+}
+
 function fleckTime(page: Page) {
   return page.evaluate(() => {
     const lab = window.walkerModel!.parent!.getObjectByName('Lab 7')!;
@@ -143,11 +152,18 @@ test('Lab 7 · walk from the hatch to the lower bay and back without goggles', a
   await look('pilot',1.9,2.26,-16.36);
   await go(6.6,-12.7);
   await go(6.6,-17.4);
+  const pulse = await recordGlint(page);
+  expect(pulse).toBeGreaterThan(0);
+  await tick(.55);
+  expect(await recordGlint(page)).not.toBeCloseTo(pulse, 2);
   await inspect('Read shutdown record');
+  expect(await recordGlint(page)).toBeGreaterThan(0);
   await expect(page.locator('#lab-shutdown-record')).toContainText('LEVEL HIGH / FLOW 0.00');
   await click('lab-file-shutdown');
   await expect(page.locator('#lab-file-shutdown')).toBeDisabled();
   await escape();
+  await tick(.2);
+  expect(await recordGlint(page)).toBe(0);
   await go(6.6,-5.7);
   await go(0,-5.7);
   await go(0,18.3);
@@ -178,10 +194,13 @@ test('Lab 7 · reduced-motion night approach fits a phone and returns to the pil
   await expect(scene).toHaveAttribute('data-site','lab');
   await expect(scene).toBeVisible();
   const still = await fleckTime(page);
+  const cue = await recordGlint(page);
+  expect(cue).toBeGreaterThan(0);
   await page.screenshot({path:info.outputPath('night.jpg'),quality:90,timeout:60000});
   await tick(6);
   await expect(scene).toBeHidden();
   expect(await fleckTime(page)).toBe(still);
+  expect(await recordGlint(page)).toBe(cue);
   await expect(canvas).toHaveAttribute('data-camera','cockpit');
   const metrics=JSON.parse((await canvas.getAttribute('data-frame-metrics'))!);
   console.log('Lab 7 at night',metrics);
