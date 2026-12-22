@@ -267,7 +267,9 @@ export function createClipboard(ctx: Voyage, chart: HTMLElement, redraw: () => v
     const showContact = contactKnown(state);
     if (showContact) {
       if (!contactOption.parentElement) select.add(contactOption);
-      contactOption.text = contactName(state.seen);
+      // Replacing even identical option text can reopen the native mobile picker.
+      const label = contactName(state.seen);
+      if (contactOption.text !== label) contactOption.text = label;
     }
     if (select.value !== waypoint) select.value = waypoint;
     const pin = trackedPin(state);
