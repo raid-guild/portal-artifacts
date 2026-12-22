@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Long Afternoon · Sirocco Spring</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#081e22;color:#ffefd4;font:15px system-ui}
+main{width:min(96vw, calc((100svh - 195px) * 1.778));min-width:min(96vw,750px);margin:auto}
+header,footer,nav{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+header,footer{justify-content:space-between;padding:15px 0;gap:12px}
+h1{font:italic 28px Georgia;margin:0}
+small{color:#aed6c8;letter-spacing:.1em;text-transform:uppercase;font:12px monospace}
+button{font:14px system-ui;color:inherit;background:none;border:1px solid transparent;padding:7px 12px;border-radius:20px;cursor:pointer}
+button:hover,button:focus-visible{border-color:#f6cd93}
+button[aria-pressed=true]{color:#11292c;background:#ffd69e}
+img{width:100%;aspect-ratio:16/9;display:block;object-fit:contain;cursor:zoom-in}
+img:fullscreen{height:100%;background:#061418;cursor:zoom-out}
+#sound{border-color:#59807b}#expand{font-size:18px}
+body.clean main{width:100vw}body.clean img{height:100svh;cursor:zoom-out}
+body.clean header,body.clean footer{display:none}
+</style>
+<main>
+<header><h1>The Long Afternoon</h1><small id="note">Sirocco Spring · Bank studies</small></header>
+<img id="scene" src="references/character/04-bucket.png" alt="Fishing beneath a palm at Sirocco Spring">
+<footer>
+<nav aria-label="Concepts"></nav>
+<nav aria-label="Playback"><button id="sound">▷ Listen · 0:48</button><button id="expand" aria-label="Fullscreen" title="Fullscreen (F) · Use arrow keys to change studies">⛶</button></nav>
+</footer>
+<audio src="references/spring.mp3" preload="none"></audio>
+</main>
+<script>
+const names=["01-paper-and-sun","02-palm-shade","03-sirocco-spring","04-lantern-light","05-dune-overlook","06-first-light","07-last-light","character/04-bucket","character/03-sunshade","character/02-hats","character/01-off-duty"],order=[7,8,9,10,5,2,6,3,4,0,1]
+const choices=['Bucket hat','Sunshade','Hats','Outfits','Dawn','Original bank','Dusk','Night','Overlook','Ink study','Gouache study']
+const scene=document.querySelector('img'), sound=document.querySelector('#sound'), track=document.querySelector('audio')
+let selected=0
+const buttons=choices.map((label,i)=>{
+  const b=document.createElement('button')
+  b.textContent=label
+  b.onclick=()=>show(i)
+  document.querySelector('nav').append(b)
+  return b
+})
+function show(i){
+  selected=(i+choices.length)%choices.length
+  scene.src='references/'+names[order[selected]]+'.png'
+  scene.alt='Sirocco Spring · '+choices[selected]
+  buttons.forEach((b,j)=>b.setAttribute('aria-pressed',j===selected))
+  document.querySelector('#note').textContent=scene.alt
+}
+function toggleSound(){if(track.paused)track.play();else track.pause()}
+track.onplay=()=>sound.textContent='Ⅱ Pause'
+track.onpause=()=>sound.textContent='▷ Listen · 0:48'
+sound.onclick=toggleSound
+async function expand(){
+  if(document.fullscreenElement)return document.exitFullscreen()
+  if(scene.requestFullscreen)try{return await scene.requestFullscreen()}catch{}
+  document.body.classList.toggle('clean')
+}
+scene.onclick=document.querySelector('#expand').onclick=expand
+document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight')show(selected+1)
+  if(e.key==='ArrowLeft')show(selected-1)
+  if(e.key==='f')expand()
+  if(e.key==='Escape')document.body.classList.remove('clean')
+  if(e.key==='m')toggleSound()
+})
+show(0)
+</script>
+</html>
