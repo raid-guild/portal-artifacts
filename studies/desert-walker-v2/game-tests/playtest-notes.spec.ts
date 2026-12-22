@@ -22,8 +22,9 @@ test('playtest history and official credits work offline', async ({page},info)=>
     const dialog=page.locator('#game-dialog');
     await expect(dialog.locator('details').filter({hasText:'separate vats'})).toContainText('separate vats');
     await expect(dialog.locator('details').filter({hasText:'separate vats'})).toContainText('480 planted footfalls');
-    await expect(dialog.locator('article h3')).toHaveText('Resonance');
-    await expect(dialog.locator('article')).toContainText('12 charges');
+    await expect(dialog.locator('article h3')).toHaveText('Beyond radio range');
+    await expect(dialog.locator('article')).toContainText('airplane mode');
+    await expect(dialog.locator('details').filter({hasText:'9.3.5 · Resonance'})).toContainText('12 charges');
     await expect(dialog.locator('details').filter({hasText:'Before the silence'})).toContainText('Pump House Six');
     await expect(dialog.locator('details').filter({hasText:'First crossing'})).toContainText('On touch, hold Inspect');
     await expect(dialog.locator('details').filter({hasText:'First crossing'})).toContainText('look sensitivity');

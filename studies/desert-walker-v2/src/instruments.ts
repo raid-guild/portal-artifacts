@@ -72,7 +72,7 @@ function detentBuffer(context: AudioContext, heavy: boolean) {
   return buffer;
 }
 
-type Connection = 'idle' | 'connecting' | 'playing' | 'unavailable';
+type Connection = 'idle' | 'connecting' | 'playing' | 'blocked' | 'unavailable';
 type Station = { name: string; source: string };
 
 function radioAudio(ctx: Voyage, onAir: (spotPlaying: boolean) => void,
@@ -103,6 +103,7 @@ function radioAudio(ctx: Voyage, onAir: (spotPlaying: boolean) => void,
   let startId = 0;
   let lastClick = -Infinity;
   let staticLevel = 0;
+  let signalLossUntil = 0;
   let listeningChannel: number | undefined;
   let listeningPosition = 0;
   let programVolume = 0;
@@ -117,6 +118,7 @@ function radioAudio(ctx: Voyage, onAir: (spotPlaying: boolean) => void,
   let live = false;
   let loadedLive = false;
   let failedLive = false;
+  let playBlocked = false;
   let stationVolume = 0;
   let liveEvents: AbortController | undefined;
   let liveTimeout: number | undefined;
@@ -143,7 +145,7 @@ function radioAudio(ctx: Voyage, onAir: (spotPlaying: boolean) => void,
   }
 
   function playStation() {
-    if (requested || (live && failedLive)) return;
+    if (requested || (live && (failedLive || playBlocked))) return;
     audio = live && plainLive ? plainStation : spatialStation;
     audio.loop = !live;
     audio.volume = stationVolume * (audio === plainStation
@@ -155,11 +157,12 @@ function radioAudio(ctx: Voyage, onAir: (spotPlaying: boolean) => void,
     }
     requested = true;
     const token = ++startId;
+    let receivedLive = false;
     const fail = () => {
       if (token !== startId) return;
       if (live) {
         pauseStation();
-        if (!plainLive) {
+        if (!plainLive && !receivedLive && navigator.onLine) {
           // If a preset loses cross-origin support, keep the live stream playable.
           plainLive = true;
           playStation();
@@ -175,12 +178,13 @@ function radioAudio(ctx: Voyage, onAir: (spotPlaying: boolean) => void,
       const connect = () => {
         if (token !== startId) return;
         onConnection('connecting');
-        window.clearTimeout(liveTimeout);
-        liveTimeout = window.setTimeout(fail, 12000);
+        liveTimeout ??= window.setTimeout(fail, 12000);
       };
       audio.addEventListener('playing', () => {
         if (token !== startId || audio.paused) return;
+        receivedLive = true;
         window.clearTimeout(liveTimeout);
+        liveTimeout = undefined;
         onConnection('playing');
       }, options);
       audio.addEventListener('waiting', () => {
@@ -188,9 +192,22 @@ function radioAudio(ctx: Voyage, onAir: (spotPlaying: boolean) => void,
       }, options);
       audio.addEventListener('error', () => { if (audio.error) fail(); }, options);
       audio.addEventListener('ended', () => { if (audio.ended) fail(); }, options);
+      audio.addEventListener('pause', () => {
+        if (token !== startId || !audio.paused || audio.ended) return;
+        window.clearTimeout(liveTimeout);
+        liveTimeout = undefined;
+        onConnection('idle');
+      }, options);
       connect();
     }
-    void audio.play().catch(fail);
+    void audio.play().catch((error: unknown) => {
+      if (token !== startId) return;
+      if (live && error instanceof DOMException && (error.name === 'NotAllowedError' || error.name === 'AbortError')) {
+        pauseStation();
+        playBlocked = true;
+        onConnection('blocked');
+      } else fail();
+    });
   }
 
   function stopSpot() {
@@ -297,7 +314,7 @@ function radioAudio(ctx: Voyage, onAir: (spotPlaying: boolean) => void,
   }
   function adjust(tuning: number, signal: number, station: Station, stationId: number,
     liveMode: boolean, volume: number, audible: boolean, gesture: boolean,
-    click: ReceiverControl | undefined, squelch: boolean, interference: number) {
+    click: ReceiverControl | undefined, squelch: boolean, interference: number, signalLost = false) {
     if (audible && (volume > 0 || click) &&
       (gesture || context?.state === 'suspended' || navigator.userActivation?.isActive)) {
       try { ready(); } catch { /* The receiver controls still work when Web Audio is unavailable. */ }
@@ -308,7 +325,15 @@ function radioAudio(ctx: Voyage, onAir: (spotPlaying: boolean) => void,
       const mistunedHiss = Math.pow(1 - signal, .85) * .30;
       if (__GAME__) ghost?.(local, !protect && audible && signal > .64 ? volume : 0);
       const hiss = audible ? volume * (__GAME__ ? Math.min(.48, mistunedHiss + interference * .47) : mistunedHiss) : 0;
-      if (hiss !== staticLevel || squelch) {
+      if (signalLost && audible && volume > 0 && !activeSpot) {
+        signalLossUntil = now + .64;
+        staticGain.gain.cancelScheduledValues(now);
+        staticGain.gain.setTargetAtTime(volume * .68, now, .015);
+        staticGain.gain.setTargetAtTime(hiss, now + .09, .12);
+        staticLevel = hiss;
+      } else if (((!audible || volume <= 0 || gesture) && now < signalLossUntil) ||
+        (now >= signalLossUntil && (hiss !== staticLevel || squelch))) {
+        signalLossUntil = 0;
         staticLevel = hiss;
         staticGain.gain.cancelScheduledValues(now);
         if (squelch) staticGain.gain.setTargetAtTime(volume * .33, now, .010);
@@ -331,6 +356,7 @@ function radioAudio(ctx: Voyage, onAir: (spotPlaying: boolean) => void,
       if (live && !plainLive) spatialStation.crossOrigin = 'anonymous';
       else spatialStation.removeAttribute('crossorigin');
       failedLive = false;
+      playBlocked = false;
       onConnection('idle');
     }
     const channel = audible && volume > 0 && signal > stationThreshold ? stationId : undefined;
@@ -355,17 +381,20 @@ function radioAudio(ctx: Voyage, onAir: (spotPlaying: boolean) => void,
     if (!audible || volume <= 0 || !receiving) {
       pauseStation();
       failedLive = false;
+      playBlocked = false;
       onConnection('idle');
       return;
     }
+    if (gesture) playBlocked = false;
     if (requested) audio.volume = stationVolume * (audio === plainStation
       ? distanceGain * (__GAME__ ? ctx.gameVolume ?? 1 : 1) : 1);
     else playStation();
   }
 
   function retry() {
-    if (live && failedLive) {
+    if (live && (failedLive || playBlocked)) {
       failedLive = false;
+      playBlocked = false;
       playStation();
     }
   }
@@ -374,6 +403,7 @@ function radioAudio(ctx: Voyage, onAir: (spotPlaying: boolean) => void,
     adjust,
     ...(__GAME__ ? {
       contextSignal(amount: number, protectedAudio: boolean) { local = amount; protect = protectedAudio; },
+      liveReceiving() { return live && requested && !audio.paused; },
     } : {}),
     retry,
     update() {
@@ -1069,6 +1099,7 @@ export function makeCab(ctx: Voyage) {
   const liveIds = [4, 5, 6];
   let nextStationId = 7;
   let liveMode = false;
+  let fallbackSlot: number | undefined;
   let editingSlot = -1;
   let radioLabel = '';
   let spotOnAir = false;
@@ -1077,18 +1108,28 @@ export function makeCab(ctx: Voyage) {
   function renderStationName() {
     const label = spotOnAir ? 'RaidGuild · On air' : radioLabel;
     if (stationName.textContent !== label) stationName.textContent = label;
-    const status = spotOnAir ? '' : {
-      idle: '', connecting: 'Connecting', playing: 'Live signal', unavailable: 'Station unavailable',
-    }[connectionState];
+    const fallback = __GAME__ && liveMode && fallbackSlot !== undefined;
+    const status = spotOnAir ? '' : fallback
+      ? (navigator.onLine ? 'Station unavailable · Local backup' : 'Offline · Local backup')
+      : {
+        idle: '', connecting: 'Connecting', playing: 'Live signal', blocked: 'Tap Retry to play',
+        unavailable: 'Station unavailable',
+      }[connectionState];
     if (connectionText.textContent !== status) connectionText.textContent = status;
     connection.hidden = !status;
-    retryButton.hidden = connectionState !== 'unavailable' || spotOnAir;
+    retryButton.hidden = spotOnAir || (fallback
+      ? !navigator.onLine
+      : connectionState !== 'unavailable' && connectionState !== 'blocked');
   }
 
   const receiver = radioAudio(ctx, playing => {
     spotOnAir = playing;
     renderStationName();
   }, state => {
+    if (__GAME__ && state === 'unavailable' && liveMode && fallbackSlot === undefined) {
+      syncRadio(false, undefined, false, true);
+      return;
+    }
     connectionState = state;
     renderStationName();
   });
@@ -1106,6 +1147,7 @@ export function makeCab(ctx: Voyage) {
     livePresets[editingSlot] = preset;
     updateEditor(editingSlot);
     editStatus.textContent = saveLivePresets(livePresets) ? 'Preset saved' : 'Preset saved for this session';
+    fallbackSlot = undefined;
     syncRadio(true);
     ctx.render();
   }
@@ -1121,13 +1163,18 @@ export function makeCab(ctx: Voyage) {
   });
   urlEdit.addEventListener('input', () => urlEdit.setCustomValidity(''));
   restoreButton.addEventListener('click', () => updatePreset(defaultLivePreset(editingSlot)));
-  retryButton.addEventListener('click', () => receiver.retry());
+  retryButton.addEventListener('click', retryLive);
   localButton.addEventListener('click', () => setLiveMode(false));
   liveButton.addEventListener('click', () => setLiveMode(true));
 
   function setLiveMode(enabled: boolean, restoring = false) {
-    if (liveMode === enabled) return;
+    if (restoring) fallbackSlot = undefined;
+    if (liveMode === enabled) {
+      if (enabled && !restoring) retryLive();
+      return;
+    }
     liveMode = enabled;
+    fallbackSlot = undefined;
     liveTools.hidden = !enabled;
     editor.open = false;
     localButton.setAttribute('aria-pressed', String(!enabled));
@@ -1143,13 +1190,30 @@ export function makeCab(ctx: Voyage) {
   let previousLevel = 0;
   let previousFrequency = 1;
 
-  function syncRadio(gesture = false, control?: ReceiverControl, dragging = false) {
+  function retryLive() {
+    if (__GAME__ && fallbackSlot !== undefined && navigator.onLine) {
+      fallbackSlot = undefined;
+      syncRadio(true);
+      ctx.render();
+    } else receiver.retry();
+  }
+
+  function syncRadio(gesture = false, control?: ReceiverControl, dragging = false, streamFailed = false) {
     const frequency = tuner.range.valueAsNumber;
     const station = Math.round(frequency);
     const signal = clamp(1 - Math.abs(frequency - station) / .30, 0, 1);
     const level = volume.range.valueAsNumber;
-    const bank = liveMode ? livePresets : stations;
-    const selected = bank[station - 1];
+    const slot = station - 1;
+    const hasStation = signal > stationThreshold;
+    const losesSignal = __GAME__ && liveMode && hasStation && fallbackSlot === undefined &&
+      (streamFailed || (!navigator.onLine && receiver.liveReceiving!()));
+    if (__GAME__ && liveMode) {
+      if (streamFailed || !navigator.onLine) fallbackSlot = slot;
+      else if (fallbackSlot !== undefined && (fallbackSlot !== slot || control === 'station')) fallbackSlot = undefined;
+    }
+    const receivingLive = liveMode && fallbackSlot === undefined;
+    const bank = receivingLive ? livePresets : stations;
+    const selected = bank[slot];
     const stationId = liveMode ? liveIds[station - 1] : station;
     let interference = 0;
     let local = 0;
@@ -1162,7 +1226,7 @@ export function makeCab(ctx: Voyage) {
       }
     }
     const mixLevel = __GAME__ ? (ctx.sceneRadioLevel ?? 1) * (ctx.radioDuck ?? 1) : 1;
-    const state = `${frequency}|${level}|${ctx.sound}|${document.hidden}|${stationId}` + (__GAME__ ? '|' + interference + '|' + mixLevel + '|' + local + '|' + protect : '');
+    const state = `${frequency}|${level}|${ctx.sound}|${document.hidden}|${stationId}|${receivingLive}` + (__GAME__ ? '|' + interference + '|' + mixLevel + '|' + local + '|' + protect : '');
     if (radioState === state && !gesture) return;
     radioState = state;
     const followingPlayer = !['threeQuarter', 'bow', 'leg', 'profile', 'trail'].includes(canvas.dataset.camera ?? '');
@@ -1178,7 +1242,6 @@ export function makeCab(ctx: Voyage) {
       Math.abs(previousFrequency - previousStation) < .12 && Math.abs(frequency - station) < .12;
     previousLevel = level;
     previousFrequency = frequency;
-    const hasStation = signal > stationThreshold;
     if (__GAME__) canvas.dataset.radioInterference = String(audible ? interference : 0);
     canvas.dataset.radio = level && ctx.sound ? (hasStation ? `ch${station}` : 'static') : 'off';
     tuner.output.value = frequency.toFixed(2);
@@ -1203,7 +1266,7 @@ export function makeCab(ctx: Voyage) {
     tuningLight.color.set(level && ctx.sound ? '#fa9f4d' : '#793e26');
     if (__GAME__) receiver.contextSignal!(local, protect);
     receiver.adjust(frequency, signal, selected, stationId,
-      liveMode, level / 100 * mixLevel, audible, gesture, click, squelch, interference);
+      receivingLive, level / 100 * mixLevel, audible, gesture, click, squelch, interference, losesSignal);
     renderStationName();
   }
   for (const slider of [tuner.range, volume.range]) slider.addEventListener('input', () => {
@@ -1211,6 +1274,10 @@ export function makeCab(ctx: Voyage) {
     ctx.render();
   });
   document.addEventListener('visibilitychange', () => { radioState = ''; syncRadio(); });
+  if (__GAME__) {
+    window.addEventListener('offline', () => { radioState = ''; syncRadio(); });
+    window.addEventListener('online', renderStationName);
+  }
 
   const actions: Action[] = [
     { label: 'Clock', run: () => ctx.clock() },

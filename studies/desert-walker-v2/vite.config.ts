@@ -103,7 +103,9 @@ function enforceOutputBudgets(game: boolean): Plugin {
   const colonyBudget = 25_000;
   // Seven procedural Resonance instruments and shared Graft Heart feedback.
   const resonanceBudget = 10_000;
-  const limits = { ...outputBudgets, javascript: outputBudgets.javascript + (game ? 36_000 + 30_000 + 16_000 + 56_000 + 30_000 + 48_000 + 16_000 + 3_000 + 4_000 + 24_000 + 5_000 + 24_000 + 8_000 + 5_000 + 8_000 + 64_000 + 12_000 + 12_000 + 8_000 + 28_000 + 32_000 + 35_000 + 84_000 + archiveBudget + quietBudget + fossilBudget + operatorBudget + colonyBudget + resonanceBudget : 0) };
+  // Installation, offline readiness and radio fallback in the campaign.
+  const offlineBudget = 5_000;
+  const limits = { ...outputBudgets, javascript: outputBudgets.javascript + (game ? 36_000 + 30_000 + 16_000 + 56_000 + 30_000 + 48_000 + 16_000 + 3_000 + 4_000 + 24_000 + 5_000 + 24_000 + 8_000 + 5_000 + 8_000 + 64_000 + 12_000 + 12_000 + 8_000 + 28_000 + 32_000 + 35_000 + 84_000 + archiveBudget + quietBudget + fossilBudget + operatorBudget + colonyBudget + resonanceBudget + offlineBudget : 0) };
   return {
     name: 'walker-build-budgets',
     apply: 'build',
