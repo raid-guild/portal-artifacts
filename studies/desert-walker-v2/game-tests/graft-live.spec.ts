@@ -11,6 +11,7 @@ type Measurement = {
   meters: number;
   extension: number;
   charge: number;
+  perfectSync: boolean;
   nextBeatSeconds: number;
   stage: string;
 };
@@ -74,14 +75,17 @@ test('the fused Walker travels, steers, extends Witness, and recovers from Frenz
   await expect(canvas).toHaveAttribute('data-camera', 'graft-heart');
 
   // Keep WebGL captures sparse and step the same clock through each rhythm window.
-  for (let beat = 1; beat <= 5; beat++) {
+  for (let beat = 1; beat <= 6; beat++) {
     const timing = (await measure(page)).nextBeatSeconds;
     const advances = Math.ceil(timing / .08);
     await tick(timing / advances, advances);
     await page.keyboard.press('Space');
-    expect((await measure(page)).charge).toBe(beat);
+    expect((await measure(page)).charge).toBe(beat * 2);
   }
   expect((await measure(page)).stage).toBe('contraction');
+  expect((await measure(page)).perfectSync).toBe(true);
+  await tick(.01); // Paint the contraction and its feedback on the controlled clock.
+  await expect(page.locator('#graft-beat-help')).toHaveText('Perfect Sync');
   await tick(.05, 8);
   await expect(canvas).toHaveAttribute('data-camera', 'graft-eyes');
   await tick(.09, 21);

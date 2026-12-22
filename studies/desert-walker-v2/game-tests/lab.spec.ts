@@ -1,3 +1,5 @@
+import { cultureTrailSteps } from '../src/culture';
+import { chargeResonance } from './resonance-strikes';
 import { test, expect, type Page } from '@playwright/test';
 import { load } from './field-trial';
 
@@ -52,19 +54,15 @@ for (const portrait of [false, true]) test('First culture ' + (portrait ? 'portr
   else await target('calibration switch');
   const unit = page.locator('#resonance-unit');
   await expect(unit).toHaveAttribute('data-target','culture');
+  await expect(unit).toHaveAttribute('data-variation', 'research');
   await page.keyboard.press('Escape');
   expect((await saved(page)).chapter.culture.shoot).toBeUndefined();
   await click('inspect');
   await page.getByRole('button',{name:'Calibrate culture',exact:true}).click();
-  await page.locator('#resonance-assist').check();
-  await page.locator('#resonance-strike').focus();
-  for(let i=0;i<3;i++){
-    await tick(.725,i ? 2 : 1);
-    await page.keyboard.press('Space');
-  }
+  await chargeResonance(page, tick);
   await expect(unit).toHaveAttribute('data-state','charged');
   await tick(.1);
-  await tick(.9);
+  await tick(1.35);
   await expect(canvas).toHaveAttribute('data-culture-scene',portrait?'still':'playing');
   const log=await saved(page);
   expect(log.chapter.culture.shoot).toBe(true);
@@ -144,7 +142,7 @@ test('Field trial grows on new tracks, survives Continue and leaves the clipboar
   expect(culture.pairsUsed).toBe(1);
   const contacts = culture.trail;
   expect(contacts.length).toBeGreaterThan(0);
-  expect(contacts.length).toBeLessThanOrEqual(24);
+  expect(contacts.length + culture.remaining).toBe(cultureTrailSteps);
   expect(await blades()).toBe(before);
   await expect(canvas).not.toHaveAttribute('data-culture-scene',/playing|still/);
   expect(errors).toEqual([]);
@@ -169,20 +167,16 @@ test('Propagation is a separate, cancelable circuit. A parked Walker spends no l
   await page.screenshot({timeout:60000,path:info.outputPath('ready.jpg'),quality:94});
   await choose('Propagation');
   await expect(unit).toHaveAttribute('data-target','propagation');
+  await expect(unit).toHaveAttribute('data-variation', 'propagation');
   await expect(page.locator('#resonance-target')).toBeDisabled();
   await page.keyboard.press('Escape');
   expect((await saved(page)).chapter.culture.armed).toBeUndefined();
   await choose('Propagation');
-  await page.locator('#resonance-assist').check();
-  await page.locator('#resonance-strike').focus();
   await page.screenshot({timeout:60000,path:info.outputPath('circuit.jpg'),quality:94});
-  for(let i=0;i<3;i++){
-    await tick(.725,i?2:1);
-    await page.keyboard.press('Space');
-  }
+  await chargeResonance(page, tick);
   await expect(unit).toHaveAttribute('data-state','charged');
   await tick(.1);
-  await tick(.9);
+  await tick(1.35);
   await expect(unit).toHaveCount(0);
   await expect(canvas).not.toHaveAttribute('data-culture-scene',/playing|still/);
   const log=await saved(page);

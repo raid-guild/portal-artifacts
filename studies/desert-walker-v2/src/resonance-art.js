@@ -7,6 +7,15 @@ const WARM = [255, 153, 67];
 const COOL = [36, 249, 245];
 const rgba = (color, alpha) => `rgba(${color.join(',')},${alpha})`;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const modes = {
+  cruise:      { frame: AMBER,     light: WARM,            core: COOL,            shadow: '#100d0a' },
+  repair:      { frame: '#ffab60', light: [255, 116, 36],  core: [255, 178, 82],  shadow: '#110b08' },
+  healing:     { frame: '#ffa2a9', light: [242, 80, 101],  core: [255, 112, 133], shadow: '#11090c' },
+  harvest:     { frame: '#f5a572', light: [227, 97, 58],   core: [255, 106, 55],  shadow: '#110a08' },
+  research:    { frame: '#9cdeff', light: [83, 170, 233],  core: [88, 202, 255],  shadow: '#081015' },
+  propagation: { frame: '#c8ed91', light: [141, 204, 62],  core: [181, 255, 116], shadow: '#0c1107' },
+  graft:       { frame: '#eea6f9', light: [196, 90, 226],  core: [225, 114, 242], shadow: '#100916' },
+};
 
 function randomGenerator(seed) {
   return () => {
@@ -139,8 +148,21 @@ export function createResonanceArt(canvas) {
   let centerX = 0, centerY = 0, radius = 1;
   let pulseKind = 'idle', pulseAge = 99, pulseChain = 0;
   let paused = false;
+  let mode = 'cruise';
+  let palette = modes.cruise;
+  let safeFrame;
 
-  function resize(nextWidth, nextHeight, dpr = 1) {
+  function setMode(id) {
+    mode = Object.hasOwn(modes, id) ? id : 'cruise';
+    palette = modes[mode];
+    pulseKind = 'idle';
+    pulseAge = 99;
+    pulseChain = count = 0;
+    if (width && height) resize(width, height, scale);
+  }
+
+  function resize(nextWidth, nextHeight, dpr = 1, frame = safeFrame) {
+    safeFrame = frame;
     width = Math.max(1, nextWidth);
     height = Math.max(1, nextHeight);
     scale = clamp(dpr || 1, 1, 2);
@@ -160,12 +182,18 @@ export function createResonanceArt(canvas) {
     centerY = height * (compact ? .517 : portrait ? .485 : .49);
     radius = Math.min(width * (portrait ? .45 : .32),
       height * (compact ? .224 : portrait ? .29 : height < 540 ? .32 : .335));
-    background.fillStyle = '#100d0a';
+    if (safeFrame) {
+      const {top, bottom} = safeFrame;
+      const available = Math.max(1, bottom - top);
+      radius = Math.min(radius, available / 2);
+      centerY = clamp(centerY, top + radius, top + available - radius);
+    }
+    background.fillStyle = palette.shadow;
     background.fillRect(0, 0, width, height);
-    glow(background, centerX, centerY, radius * 2.15, [112, 51, 18], .45);
-    glow(background, centerX, centerY - radius * .16, radius * 1.22, [151, 68, 23], .17);
-    glow(background, width * .11, height * .72, width * .31, [96, 50, 23], .15);
-    glow(background, width * .97, height * .32, width * .35, [85, 42, 14], .14);
+    glow(background, centerX, centerY, radius * 2.15, palette.light, .17);
+    glow(background, centerX, centerY - radius * .16, radius * 1.22, palette.light, .06);
+    glow(background, width * .11, height * .72, width * .31, palette.light, .048);
+    glow(background, width * .97, height * .32, width * .35, palette.light, .05);
 
     background.fillStyle = background.createPattern(grain, 'repeat');
     background.fillRect(0, 0, width, height);
@@ -174,11 +202,11 @@ export function createResonanceArt(canvas) {
 
     // Broad, low-contrast Cartesian graticule behind the circular instrument.
     const grid = Math.max(23, radius * .117);
-    background.strokeStyle = '#bd793017';
+    background.strokeStyle = rgba(palette.light, .09);
     background.lineWidth = .65;
     for (let x = centerX % grid; x < width; x += grid) line(background, x, 0, x, height);
     for (let y = centerY % grid; y < height; y += grid) line(background, 0, y, width, y);
-    background.fillStyle = '#c18d4626';
+    background.fillStyle = rgba(palette.light, .15);
     for (let x = centerX % (grid * 2); x < width; x += grid * 2) {
       for (let y = centerY % (grid * 2); y < height; y += grid * 2) {
         background.fillRect(x - 1.25, y - .4, 2.5, .8);
@@ -191,7 +219,7 @@ export function createResonanceArt(canvas) {
     const ringWidths = [[1.13, .08], [1.087, .16], [1.035, .21], [1, .42], [.92, .24], [.875, .12], [.74, .16], [.57, .11], [.32, .15]];
     background.lineWidth = .7;
     for (const [distance, alpha] of ringWidths) {
-      background.strokeStyle = rgba(WARM, alpha);
+      background.strokeStyle = rgba(palette.light, alpha);
       arc(background, radius * distance);
     }
     background.strokeStyle = '#eeb16447';
@@ -199,14 +227,14 @@ export function createResonanceArt(canvas) {
     for (let i = 0; i < 144; i++) {
       const angle = i / 144 * TAU;
       const major = i % 12 === 0;
-      background.strokeStyle = rgba(WARM, major ? .63 : i % 4 === 0 ? .32 : .17);
+      background.strokeStyle = rgba(palette.light, major ? .63 : i % 4 === 0 ? .32 : .17);
       radialTick(background, angle, radius * (major ? .946 : i % 4 === 0 ? .961 : .975), radius * .993);
       if (major) {
-        background.strokeStyle = '#f9a84b54';
+        background.strokeStyle = rgba(palette.light, .33);
         radialTick(background, angle, radius * 1.047, radius * 1.065);
       }
     }
-    background.strokeStyle = '#ffaa4a3e';
+    background.strokeStyle = rgba(palette.light, .24);
     background.setLineDash([1, 5]);
     arc(background, radius * .895);
     arc(background, radius * 1.073);
@@ -215,15 +243,15 @@ export function createResonanceArt(canvas) {
     background.setLineDash([]);
     for (let i = 0; i < 4; i++) {
       const angle = i * Math.PI / 2;
-      background.strokeStyle = '#ef9a4694';
+      background.strokeStyle = rgba(palette.light, .58);
       arc(background, radius * 1.111, angle - .13, angle + .13);
-      background.fillStyle = '#e8b08178';
+      background.fillStyle = rgba(palette.light, .47);
       background.fillRect(Math.cos(angle) * radius * 1.145 - 2, Math.sin(angle) * radius * 1.145 - 2, 4, 4);
     }
     for (const sign of [-1, 1]) {
       const begin = sign * radius * 1.16;
       const end = sign * Math.max(radius * 1.18, width * .46);
-      background.strokeStyle = '#c48d4a46';
+      background.strokeStyle = rgba(palette.light, .27);
       line(background, begin, 0, end, 0);
       for (let x = radius * 1.18; x < width * .463; x += grid * .5) {
         line(background, sign * x, -2.5, sign * x, 2.5);
@@ -244,7 +272,7 @@ export function createResonanceArt(canvas) {
     pulseKind = kind;
     pulseChain = chain;
     pulseAge = 0;
-    const discharge = kind === 'discharge';
+    const discharge = kind === 'discharge' || kind === 'sync';
     count = discharge ? 78 : kind === 'perfect' ? 45 : kind === 'good' ? 26 : kind === 'miss' ? 14 : 10;
     for (let i = 0; i < count; i++) {
       const particle = particles[i];
@@ -256,7 +284,7 @@ export function createResonanceArt(canvas) {
       particle.size = 1 + random() * (discharge ? 6 : 3.2);
       particle.delay = random() * .064;
       particle.life = .25 + random() * (discharge ? .74 : .42);
-      particle.color = kind === 'miss' ? ORANGE : [CYAN, AMBER, WHITE, ORANGE][i % 4];
+      particle.color = kind === 'miss' ? ORANGE : [CYAN, palette.frame, WHITE, palette.frame][i % 4];
     }
   }
 
@@ -264,13 +292,9 @@ export function createResonanceArt(canvas) {
     const amplitude = radius * (.057 + Math.min(chain,16) * .0016 + charge * .086);
     const span = Math.max(radius * 1.81, width * .5);
     const ramp = ctx.createLinearGradient(-span, 0, span, 0);
-    ramp.addColorStop(0, '#ed8f3a05');
-    ramp.addColorStop(.23, '#e68d4176');
-    ramp.addColorStop(.38, '#f0ac5d6a');
-    ramp.addColorStop(.5, '#bd71321f');
-    ramp.addColorStop(.63, '#f0ac5d6a');
-    ramp.addColorStop(.78, '#e68d4176');
-    ramp.addColorStop(1, '#ed8f3a05');
+    for (const [stop, alpha] of [[0, .02], [.23, .46], [.38, .41], [.5, .12], [.63, .41], [.78, .46], [1, .02]]) {
+      ramp.addColorStop(stop, rgba(palette.light, alpha));
+    }
     ctx.strokeStyle = ramp;
     const offset = reduced ? 0 : time * 2.15;
     for (let j = 0; j < 3; j++) {
@@ -281,9 +305,13 @@ export function createResonanceArt(canvas) {
         const x = span * (i / 90 - 1);
         const u = x / radius;
         const envelope = (.4 + .6 * Math.abs(Math.sin(u * 2.7))) * clamp(Math.abs(u) * .64, .13, 1);
-        const base = Math.sin(u * 12.6 - offset + .56 * j)
+        const angle = u * 12.6 - offset + .56 * j;
+        const harmonic = Math.sin(angle)
           + .41 * Math.cos(u * 22 + offset * 1.82 + j)
           + .16 * Math.sin(u * 52.1 + 2.8 * offset);
+        const base = mode === 'healing' ? Math.sin(angle) ** 13 + .62 * Math.sin(angle - .72) ** 19
+          : mode === 'repair' ? Math.round(harmonic * 2) * .45
+            : mode === 'research' ? Math.sin(angle * .53) * .66 : harmonic;
         const y = base * envelope * amplitude * (1 - j * .24) + (j - 1) * radius * .063;
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
@@ -365,6 +393,134 @@ export function createResonanceArt(canvas) {
     }
   }
 
+  function modeDetails(time, phase, charge, strike, reduced) {
+    const motion = reduced ? 0 : time;
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.scale(radius, radius);
+    ctx.lineWidth = 1.1 / radius;
+    ctx.fillStyle = palette.frame;
+    ctx.strokeStyle = rgba(palette.light, .42 + strike * .24);
+    if (mode === 'repair') {
+      // Broken rails pull together as the circuit stabilizes.
+      for (let i = 0; i < 8; i++) {
+        const angle = i * TAU / 8 + .15;
+        const shift = (1 - charge) * (.045 + .018 * Math.sin(i * 4.7 + motion * 5));
+        const rail = .65 + shift + (i % 2) * .08;
+        arc(ctx, rail, angle, angle + .25);
+        arc(ctx, rail - .023, angle + .048, angle + .19);
+        radialTick(ctx, angle + .25, rail - .068, rail);
+        if (i % 2 === 0) {
+          const kink = angle + .3;
+          absolutePath(ctx, [[Math.cos(kink) * rail, Math.sin(kink) * rail],
+            [Math.cos(kink + .035) * (rail + .035), Math.sin(kink + .035) * (rail + .035)],
+            [Math.cos(kink + .07) * (rail - .042), Math.sin(kink + .07) * (rail - .042)],
+            [Math.cos(kink + .11) * rail, Math.sin(kink + .11) * rail]]);
+          ctx.stroke();
+        }
+      }
+    } else if (mode === 'healing') {
+      const beat = reduced ? .22 : Math.exp(-Math.pow((phase - .50) / .058, 2))
+        + .52 * Math.exp(-Math.pow((phase - .64) / .065, 2));
+      for (let i = 0; i < 4; i++) {
+        const distance = .60 + i * .062 + beat * .035;
+        ctx.lineWidth = (i === 0 ? 2 : .7) / radius;
+        ctx.strokeStyle = rgba(palette.light, .32 - i * .063 + beat * .15);
+        arc(ctx, distance, .31, Math.PI - .31);
+        arc(ctx, distance, Math.PI + .31, TAU - .31);
+      }
+    } else if (mode === 'harvest') {
+      // Red intake cones draw grains toward the cage.
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 5; i++) {
+          const y = (i - 2) * .108;
+          ctx.beginPath();
+          ctx.moveTo(side * .87, y * 1.65);
+          ctx.bezierCurveTo(side * .69, y * 1.46, side * .63, y * .9, side * .45, y * .54);
+          ctx.stroke();
+        }
+        for (let i = 0; i < 23; i++) {
+          const progress = ((i * .173 + motion * (.27 + charge * .27)) % 1);
+          const spread = (Math.sin(i * 8.31) * .28 + .035 * Math.cos(motion * 2 + i)) * (1 - progress * .74);
+          const x = side * (.88 - .48 * progress);
+          ctx.globalAlpha = (.22 + .55 * (i % 5) / 4) * Math.sin(progress * Math.PI);
+          ctx.fillRect(x - .005, spread - .004, .012 + (i % 3) * .004, .006);
+        }
+        ctx.globalAlpha = 1;
+      }
+    } else if (mode === 'research') {
+      for (let orbit = 0; orbit < 3; orbit++) {
+        ctx.save();
+        ctx.rotate(.24 + orbit * Math.PI / 3 + motion * .09);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, .79, .39, 0, 0, TAU);
+        ctx.stroke();
+        for (let i = 0; i < 3; i++) {
+          const angle = i * TAU / 3 - motion * .49 + orbit;
+          ctx.beginPath();
+          ctx.arc(Math.cos(angle) * .79, Math.sin(angle) * .39, .013 + strike * .004, 0, TAU);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    } else if (mode === 'propagation') {
+      for (let i = 0; i < 10; i++) {
+        ctx.save();
+        ctx.rotate(i * TAU / 10 + .1);
+        const length = .14 + charge * .095 + .055 * (.5 + .5 * Math.sin(i * 3.1));
+        const sway = .035 * Math.sin(motion * .73 + i);
+        const root = .58;
+        ctx.beginPath();
+        ctx.moveTo(0, root);
+        ctx.quadraticCurveTo(-.045, root + length * .46, sway, root + length);
+        ctx.stroke();
+        for (let node = 1; node <= 4; node++) {
+          const branch = (node % 2 === 0 ? 1 : -1) * (.047 + node * .008);
+          const stem = root + length * node / 5;
+          const edge = stem + length * .26;
+          ctx.beginPath();
+          ctx.moveTo(sway * .45, stem);
+          ctx.quadraticCurveTo(branch * .68, stem - .012, branch + sway * .5, edge);
+          ctx.quadraticCurveTo(branch * .35, edge + .014, sway * .45, stem);
+          ctx.stroke();
+          if (charge >= .33 || node === 4) {
+            ctx.globalAlpha = .13 + charge * .12;
+            ctx.fill();
+            ctx.globalAlpha = 1;
+          }
+        }
+        ctx.restore();
+      }
+    } else if (mode === 'graft') {
+      const pressure = reduced ? .25 : Math.sin(phase * TAU - 1.1) ** 4;
+      for (let i = 0; i < 6; i++) {
+        ctx.save();
+        ctx.rotate(i * TAU / 6 + .18);
+        const curl = Math.sin(i * 4.2 + motion * .9) * .068 + .025;
+        const extent = .68 + pressure * .08 + charge * .049;
+        ctx.beginPath();
+        ctx.moveTo(-.090, .34);
+        ctx.bezierCurveTo(.20, .48, curl - .19, .60, curl, extent);
+        ctx.bezierCurveTo(curl + .12, .69, .24, .48, .077, .33);
+        ctx.stroke();
+        for (let j = 0; j < 4; j++) {
+          ctx.beginPath();
+          ctx.ellipse(.026 - j * .007, .47 + j * .049, .067 - j * .011, .025, j * .19, .2, Math.PI * 1.7);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    } else {
+      // Amber stator markings on the original drive coupler.
+      for (let i = 0; i < 12; i++) {
+        const angle = i * TAU / 12 + .13;
+        arc(ctx, .67 + (i % 2) * .052, angle, angle + .113 + charge * .093);
+        radialTick(ctx, angle + .105, .67 + (i % 2) * .052, .71 + (i % 2) * .052);
+      }
+    }
+    ctx.restore();
+  }
+
   function cage(phase, cycle, time, charge, strike, size, hot, reduced) {
     const offset = phase - .5;
     const snap = reduced ? 0 : strike * .74;
@@ -372,46 +528,50 @@ export function createResonanceArt(canvas) {
     const pitch = Math.sin(offset * TAU) * .48 * (1 - snap);
     const roll = Math.sin(offset * TAU) * .20 * (1 - snap);
     const project = projector(yaw, pitch, roll, radius * .386 * size);
-    const planes = faces.map(face => ({
-      face,
-      depth: project(face.center)[2],
-      outline: face.outline.map(project),
-    })).sort((a, b) => a.depth - b.depth);
+    const planes = faces.map((face, i) => {
+      const gap = mode === 'repair'
+        ? Math.sin(i * 2.32 + cycle) * (.10 - charge * .09) * (1 - strike * .75)
+        : 0;
+      const deform = mode === 'graft' && !reduced ? Math.sin(phase * TAU) * .06 : 0;
+      const projectFace = point => project(point.map((value, axis) =>
+        value + face.center[axis] * gap + deform * Math.sin(axis + value * 2.5 + i)));
+      return { face, depth: projectFace(face.center)[2], outline: face.outline.map(projectFace), projectFace };
+    }).sort((a, b) => a.depth - b.depth);
 
-    function drawFace({ face, depth, outline }) {
+    function drawFace({ face, depth, outline, projectFace }) {
       const front = depth > -.02;
       const highlight = clamp(.24 + .73 * (depth + 1) / 2, 0, 1);
       absolutePath(ctx, outline, true);
-      ctx.fillStyle = front ? '#c5763312' : '#401e1278';
+      ctx.fillStyle = front ? rgba(palette.light, .074) : rgba(palette.light, .098);
       ctx.fill();
-      ctx.strokeStyle = rgba(WARM, front ? .23 * highlight : .12);
+      ctx.strokeStyle = rgba(palette.light, front ? .23 * highlight : .12);
       ctx.lineWidth = .7;
       ctx.beginPath();
       for (const [a, b] of face.grid) {
-        const p = project(a);
-        const q = project(b);
+        const p = projectFace(a);
+        const q = projectFace(b);
         ctx.moveTo(p[0], p[1]);
         ctx.lineTo(q[0], q[1]);
       }
       for (const [a, b] of face.braces) {
-        const p = project(a);
-        const q = project(b);
+        const p = projectFace(a);
+        const q = projectFace(b);
         ctx.moveTo(p[0], p[1]);
         ctx.lineTo(q[0], q[1]);
       }
       ctx.stroke();
-      absolutePath(ctx, face.inner.map(project), true);
-      ctx.strokeStyle = rgba(WARM, front ? .44 * highlight : .13);
+      absolutePath(ctx, face.inner.map(projectFace), true);
+      ctx.strokeStyle = rgba(palette.light, front ? .44 * highlight : .13);
       ctx.stroke();
-      brightPath(ctx, outline, hot ? ORANGE : AMBER, front ? highlight : highlight * .54);
+      brightPath(ctx, outline, hot ? WHITE : palette.frame, front ? highlight : highlight * .54);
       if (!front) return;
-      ctx.fillStyle = rgba(WARM, .61 * highlight);
-      absolutePath(ctx, face.emblem.map(project), true);
-      ctx.strokeStyle = rgba(WARM, .43 * highlight);
+      ctx.fillStyle = rgba(palette.light, .61 * highlight);
+      absolutePath(ctx, face.emblem.map(projectFace), true);
+      ctx.strokeStyle = rgba(palette.light, .43 * highlight);
       ctx.stroke();
       for (let i = 0; i < outline.length; i += 2) {
         const [x, y] = outline[i];
-        ctx.fillStyle = '#f29453';
+        ctx.fillStyle = palette.frame;
         ctx.globalAlpha = highlight * .59;
         ctx.fillRect(x - 2.4, y - 2.4, 4.8, 4.8);
         ctx.fillStyle = WHITE;
@@ -426,10 +586,10 @@ export function createResonanceArt(canvas) {
     for (const face of faces) {
       const inner = face.outline.map(point => project(point.map(value => value * .64)));
       absolutePath(ctx, inner, true);
-      ctx.strokeStyle = '#ff994b76';
+      ctx.strokeStyle = rgba(palette.light, .46);
       ctx.lineWidth = .85;
       ctx.stroke();
-      ctx.strokeStyle = '#e68b3d43';
+      ctx.strokeStyle = rgba(palette.light, .26);
       for (let i = 0; i < inner.length; i += 2) {
         const outer = project(face.outline[i]);
         line(ctx, inner[i][0], inner[i][1], outer[0], outer[1]);
@@ -437,36 +597,39 @@ export function createResonanceArt(canvas) {
     }
 
     const coreGain = .93 + charge * .33 + strike * .35;
+    const beat = mode === 'healing' && !reduced
+      ? .16 * Math.exp(-Math.pow((phase - .50) / .075, 2)) + .10 * Math.exp(-Math.pow((phase - .65) / .075, 2))
+      : 0;
     const core = projector(-yaw * .77 + .72, pitch * -.62 + .17, -.26,
-      radius * .33 * size * (1 + .04 * Math.sin(time * 3)));
+      radius * .33 * size * (1 + beat + (reduced ? 0 : .04 * Math.sin(time * 3))));
     const vertices = octahedron.map(core);
     const surfaces = facets.map(face => ({
       vertices: face.map(index => vertices[index]),
       depth: face.reduce((sum, index) => sum + vertices[index][2], 0) / 3,
     })).sort((a, b) => a.depth - b.depth);
     ctx.globalCompositeOperation = 'screen';
-    glow(ctx, 0, 0, radius * .37 * size, COOL, coreGain * .43);
-    glow(ctx, 0, 0, radius * .14 * size, COOL, coreGain * .53);
+    glow(ctx, 0, 0, radius * .37 * size, palette.core, coreGain * .43);
+    glow(ctx, 0, 0, radius * .14 * size, palette.core, coreGain * .53);
     for (const surface of surfaces) {
       const strength = clamp(.34 + surface.depth * .83, .11, .86);
       absolutePath(ctx, surface.vertices, true);
-      ctx.fillStyle = rgba(COOL, strength * coreGain * .49);
+      ctx.fillStyle = rgba(palette.core, strength * coreGain * .49);
       ctx.fill();
       ctx.lineWidth = 5;
-      ctx.strokeStyle = rgba(COOL, strength * .18);
+      ctx.strokeStyle = rgba(palette.core, strength * .18);
       ctx.stroke();
       ctx.lineWidth = 1.05;
-      ctx.strokeStyle = rgba([174, 255, 246], strength * coreGain);
+      ctx.strokeStyle = rgba(palette.core.map(channel => Math.round((channel + 255) * .5)), strength * coreGain);
       ctx.stroke();
     }
 
     const coreRadius = Math.max(3, radius * .025 * size);
     const flare = radius * (.24 + strike * .18) * size;
-    glow(ctx, 0, 0, coreRadius * 5, COOL, coreGain * .56);
+    glow(ctx, 0, 0, coreRadius * 5, palette.core, coreGain * .56);
     const streak = ctx.createLinearGradient(-flare, 0, flare, 0);
-    streak.addColorStop(0, '#52f5e800');
-    streak.addColorStop(.5, '#b9fff4cf');
-    streak.addColorStop(1, '#52f5e800');
+    streak.addColorStop(0, rgba(palette.core, 0));
+    streak.addColorStop(.5, rgba(palette.core, .85));
+    streak.addColorStop(1, rgba(palette.core, 0));
     ctx.strokeStyle = streak;
     ctx.lineWidth = .9;
     line(ctx, -flare, 0, flare, 0);
@@ -481,12 +644,31 @@ export function createResonanceArt(canvas) {
     if (pulseAge > 1) return;
     const miss = pulseKind === 'miss';
     const start = pulseKind === 'start';
-    const heat = miss ? WARM : COOL;
+    const sync = pulseKind === 'sync';
+    const heat = miss ? WARM : palette.core;
     const age = Math.max(0, pulseAge - (discharge ? .16 : 0));
     const intensity = Math.max(0, 1 - age / (discharge ? .7 : .43));
     ctx.globalCompositeOperation = 'screen';
     glow(ctx, 0, 0, radius * (miss ? .8 : 1.3), heat,
       intensity * (reduced ? .071 : discharge ? .27 : start ? .08 : .17));
+    if (sync) {
+      // A held alignment opens into three offset projected cages.
+      ctx.save();
+      const reveal = reduced ? .19 : Math.max(0, pulseAge - .115);
+      ctx.globalAlpha = (reduced ? .7 : .9) * Math.max(0, 1 - pulseAge / .92);
+      for (let layer = 0; layer < 3; layer++) {
+        const distance = .42 + .11 * layer + (1 - Math.exp(-reveal * 6)) * (.42 + .11 * layer);
+        const angle = (layer - 1) * .39 + reveal * (layer % 2 ? .7 : -.46);
+        const project = projector(angle + .28, angle * .7 + .2, angle * .64, radius * distance);
+        ctx.strokeStyle = layer === 0 ? '#fff7d9' : layer === 1 ? palette.frame : CYAN;
+        ctx.lineWidth = layer === 0 ? 1.8 : 1;
+        for (const face of faces) {
+          absolutePath(ctx, face.outline.map(project), true);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
     if (!reduced) {
       // A short diagonal phosphor cut follows the crystal's impact.
       const cutLife = discharge ? .34 : .21;
@@ -532,7 +714,9 @@ export function createResonanceArt(canvas) {
         const life = age - particle.delay;
         if (life < 0 || life >= particle.life) continue;
         const fade = 1 - life / particle.life;
-        const distance = radius * (particle.start + particle.speed * life);
+        const distance = radius * (mode === 'harvest' && !discharge && !miss
+          ? Math.max(.08, .74 + particle.start * .36 - particle.speed * life)
+          : particle.start + particle.speed * life);
         const px = particle.x * distance;
         const py = particle.y * distance;
         const streak = particle.size * (2 + 4 * fade);
@@ -588,25 +772,30 @@ export function createResonanceArt(canvas) {
     trace(time, chain, charge, reduced);
     timingDial(phase, period, perfectWindow, goodWindow, running && !stop);
     const hit = pulseKind === 'perfect' || pulseKind === 'good';
-    const discharge = pulseKind === 'discharge';
+    const sync = pulseKind === 'sync';
+    const discharge = pulseKind === 'discharge' || sync;
     const strike = hit || discharge ? Math.exp(-pulseAge * 8) : 0;
     const aligned = Math.abs(phase - .5) * period < goodWindow;
     const hot = discharge && pulseAge < .72 || pulseKind === 'perfect' && pulseAge < .28;
-    const jiggle = reduced ? 0 : strike * Math.min(8, 3 + pulseChain * .46);
+    const held = sync && pulseAge < .115;
+    const jiggle = reduced || held ? 0 : strike * Math.min(8, 3 + pulseChain * .46);
+    modeDetails(time, phase, charge, strike, reduced);
     ctx.save();
     ctx.translate(Math.sin(pulseAge * 71) * jiggle, Math.cos(pulseAge * 82) * jiggle);
     let size = 1;
-    if (discharge && pulseAge < .82) {
+    if (sync && !held && pulseAge < .66) {
+      size = 1 + .16 * Math.sin(Math.PI * (pulseAge - .115) / .545);
+    } else if (discharge && !sync && pulseAge < .82) {
       if (pulseAge < .16) size = 1 - .64 * (pulseAge / .16) ** 2;
       else size = .36 + .64 * Math.min(1, (pulseAge - .16) / .50);
     }
     if (reduced) size = 1;
-    cage(phase, cycle, time, charge, strike, size, hot && !reduced, reduced);
+    cage(held ? .5 : phase, cycle, time, charge, strike, size, hot && !reduced, reduced);
     ctx.restore();
     brackets(aligned || hit && pulseAge < .22, strike);
     bursts(reduced, discharge);
     ctx.restore();
   }
 
-  return { resize, draw, pulse };
+  return { resize, draw, pulse, setMode };
 }

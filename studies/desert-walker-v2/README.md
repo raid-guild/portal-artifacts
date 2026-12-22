@@ -2,6 +2,10 @@
 
 [Play The Long Crossing](https://artifacts.raidguild.org/the-long-crossing/) in a standalone browser tab. Journey saves belong to the current browser and origin. Use Saved Journeys to export or import a crossing between the offline and hosted editions.
 
+### 9.3.5 · Resonance
+
+[Compare the circuits](docs/chapter-playtest.md#935--resonance) from a parked Walker, the culture bench and the merged Heart. Each uses twelve charges and a six-Perfect streak for Perfect Sync.
+
 ### 9.3.4 · Before the silence
 
 Return to Walker 17, Pump House Six and the Survey Archive. [Try the three approaches](docs/chapter-playtest.md#934--before-the-silence) with the existing chapter saves.

@@ -145,21 +145,37 @@ function checkPulse(createGraftPulse) {
     return pulse.strike();
   };
 
-  assert.equal(pulse.strike(), 'miss');
-  pulse.update(.13, true);
-  assert.equal(pulse.strike(), 'ignored');
+  pulse.update(2.1, true);
+  assert.equal(pulse.measure().outcome, 'ignored', 'Opening Heart does not start scoring');
   assert.equal(pulse.charge, 0);
-  assert.equal(beat(), 'hit');
+  assert.equal(beat(), 'perfect');
   assert.equal(pulse.strike(), 'ignored');
-  assert.equal(pulse.charge, 1);
-  for (let i = 0; i < 5; i++) pulse.update(pulse.measure().nextBeatSeconds, true);
-  assert.equal(pulse.charge, 0, 'A long break returns the heart to its natural rhythm');
+  assert.equal(pulse.charge, 2);
+  pulse.update(pulse.measure().nextBeatSeconds + .185, true);
+  assert.equal(pulse.charge, 1, 'An unplayed beat removes exactly one charge');
+  assert.equal(pulse.strike(), 'ignored', 'An expired beat cannot score twice');
+  assert.equal(pulse.measure().perfectChain, 0);
+  assert.equal(beat(), 'perfect');
+  pulse.update(.31, true);
+  assert.equal(pulse.strike(), 'ignored', 'A tap between beats cannot re-score the previous beat');
+  pulse.update(.03, false);
+  assert.equal(pulse.charge, 0, 'Leaving Heart clears the attempt');
 
   pulse.reset();
-  for (let i = 1; i <= 5; i++) {
-    assert.equal(beat(), 'hit');
+  for (let i = 1; i <= 12; i++) {
+    pulse.update(pulse.measure().nextBeatSeconds - .11, true);
+    assert.equal(pulse.strike(), 'good');
     assert.equal(pulse.charge, i);
+    pulse.update(pulse.measure().nextBeatSeconds, true);
   }
+  assert.equal(pulse.measure().perfectSync, false);
+
+  pulse.reset();
+  for (let i = 1; i <= 6; i++) {
+    assert.equal(beat(), 'perfect');
+    assert.equal(pulse.charge, i * 2);
+  }
+  assert.equal(pulse.measure().perfectSync, true);
   assert.equal(pulse.stage, 'contraction');
   assert.equal(pulse.strike(), 'ignored');
   pulse.update(.4, false);
@@ -177,7 +193,7 @@ function checkPulse(createGraftPulse) {
   assert.equal(pulse.surge, 0);
   assert.equal(pulse.charge, 0);
   pulse.reset();
-  assert.equal(beat(), 'hit', 'The study can be played again after replay');
+  assert.equal(beat(), 'perfect', 'The study can be played again after replay');
 }
 
 await checkPackage();

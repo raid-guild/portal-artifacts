@@ -1,3 +1,4 @@
+import { chargeResonance, strikeResonance } from './resonance-strikes';
 import { boardPilotSeat } from './embark';
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
@@ -82,6 +83,7 @@ test('the dash drive socket charges fourfold cruise and restores steering', asyn
   })).toBe(true);
   await page.screenshot({ path: info.outputPath('resonance-ar.jpg'), quality: 94 });
   await page.locator('#resonance-focus').click();
+  await expect(page.locator('#resonance-strike')).toBeFocused();
   await expect(unit).toHaveAttribute('data-focus', 'true');
   await expect.poll(() => glass.evaluate((canvas: HTMLCanvasElement) =>
     canvas.getContext('2d')!.getImageData(0, 0, 1, 1).data[3])).toBe(255);
@@ -91,22 +93,28 @@ test('the dash drive socket charges fourfold cruise and restores steering', asyn
   await expect(walker).toHaveAttribute('data-cruise', 'idle');
   await page.keyboard.press('r');
   await expect(unit).toBeVisible();
-  await page.locator('#resonance-assist').check();
-  await page.locator('#resonance-strike').focus();
-  await tick(725);
+  const advance = (seconds: number) => tick(seconds * 1000);
+  await expect(unit).toHaveAttribute('data-variation', 'cruise');
+  await expect(page.locator('#resonance-charge')).toHaveAttribute('max', '12');
+  await expect(page.locator('#resonance-assist')).toHaveCount(0);
+  await strikeResonance(page, advance);
+  await expect(unit).toHaveAttribute('data-charge', '2');
   await page.keyboard.press('Space');
   await expect(unit).toHaveAttribute('data-charge', '2');
-  await tick(725);
-  await tick(725);
-  await page.locator('#resonance-strike').click();
+  await strikeResonance(page, advance, { strike: () => page.locator('#resonance-strike').click() });
   await expect(unit).toHaveAttribute('data-charge', '4');
-  await tick(725);
-  await tick(725);
-  await page.keyboard.press('Space');
+  await strikeResonance(page, advance);
+  await expect(unit).toHaveAttribute('data-charge', '6');
+  await expect(unit).toHaveAttribute('data-state', 'charging');
+  await expect(unit).toHaveAttribute('data-perfect-chain', '3');
+  for (let i = 0; i < 3; i++) await strikeResonance(page, advance);
   await expect(unit).toHaveAttribute('data-state', 'charged');
+  await expect(unit).toHaveAttribute('data-charge', '12');
+  await expect(unit).toHaveAttribute('data-result', 'sync');
+  await expect(unit.locator('.resonance-verdict')).toContainText('Perfect Sync');
   await tick(100);
   await page.screenshot({ path: info.outputPath('resonance-charge.jpg'), quality: 94 });
-  await tick(800);
+  await tick(1300);
   await expect(instrument).toBeHidden();
   await expect(walker).toHaveAttribute('data-cruise', 'ready');
   await page.keyboard.press('w');
@@ -130,8 +138,9 @@ test.describe('touch and reduced motion', () => {
     const tick = await installClock(page);
     await page.getByRole('button', { name: 'Resonance drive unit' }).tap();
     await expect(unit).toHaveAttribute('data-state', 'charging');
-    await tick(725);
-    await page.locator('#resonance-strike').tap();
+    await strikeResonance(page, seconds => tick(seconds * 1000), {
+      strike: () => page.locator('#resonance-strike').tap(),
+    });
     await expect(unit).toHaveAttribute('data-charge', '2');
     await tick(60);
     await page.screenshot({ path: info.outputPath('resonance-touch.jpg'), quality: 94 });
@@ -169,18 +178,23 @@ test('failed circuits persist on cancellation and Resonance restores one selecte
   await expect(target.locator('option[value="cruise"]')).toHaveJSProperty('disabled',true);
   await expect(target.locator('option[value="drone"]')).toHaveJSProperty('disabled',true);
   await expect(target.locator('option[value="goggles"]')).toHaveJSProperty('disabled',false);
+  const advance = (seconds: number) => tick(seconds * 1000);
   await target.selectOption('scope');
+  await expect(unit).toHaveAttribute('data-variation', 'repair');
   await page.screenshot({ path: info.outputPath('resonance-repair.jpg'), quality: 94, timeout: 60000 });
-  await page.locator('#resonance-strike').focus();
-  await tick(725);
-  await page.keyboard.press('Space');
+  await strikeResonance(page, advance);
   await expect(unit).toHaveAttribute('data-charge', '2');
   await target.selectOption('health');
+  await expect(unit).toHaveAttribute('data-variation', 'healing');
   await expect(unit).toHaveAttribute('data-charge', '0');
+  await expect(unit).toHaveAttribute('data-perfect-chain', '0');
   await expect(unit).toHaveAttribute('data-state', 'charging');
-  await tick(725);
-  await page.keyboard.press('Space');
+  await strikeResonance(page, advance);
   await expect(unit).toHaveAttribute('data-charge', '2');
+  await strikeResonance(page, advance, { offset: -.24 });
+  await expect(unit).toHaveAttribute('data-charge', '1');
+  await expect(unit).toHaveAttribute('data-result', 'miss');
+  await expect(unit).toHaveAttribute('data-perfect-chain', '0');
   await page.keyboard.press('Escape');
   await tick(1000);
   await expect(walker).toHaveAttribute('data-faults', 'throttle health scope goggles');
@@ -188,13 +202,15 @@ test('failed circuits persist on cancellation and Resonance restores one selecte
   async function repair(targetName: 'health' | 'throttle' | 'goggles') {
     await page.keyboard.press('r');
     await target.selectOption(targetName);
-    await page.locator('#resonance-assist').check();
-    await page.locator('#resonance-strike').focus();
     await expect(target).toBeEnabled();
-    for (let strike = 0; strike < 3; strike++) {
-      if (strike > 0) await tick(725);
-      await tick(725);
-      await page.keyboard.press('Space');
+    if (targetName === 'health') {
+      for (let i = 0; i < 12; i++) {
+        await strikeResonance(page, advance, { offset: -.1 });
+        await expect(unit).toHaveAttribute('data-charge', String(i + 1));
+      }
+      await expect(unit).toHaveAttribute('data-result', 'discharge');
+    } else {
+      await chargeResonance(page, advance);
     }
     await expect(unit).toHaveAttribute('data-state', 'charged');
     await tick(1000);
