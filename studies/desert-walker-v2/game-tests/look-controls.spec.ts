@@ -16,6 +16,11 @@ test('the nearby actions wheel works by mouse and keyboard and uses the existing
   await expect(canvas).toBeFocused();
   await page.keyboard.press('Shift+F10');
   await expect(menu).toBeVisible();
+  const more = menu.getByRole('menuitem', { name: /^More actions, page 1 of / });
+  await more.click();
+  await expect(menu.getByRole('menuitem', { name: /^More actions, page 2 of / })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Shift+F10');
   await page.keyboard.press('ArrowRight');
   await expect(menu.getByRole('menuitem').nth(1)).toBeFocused();
   await menu.getByRole('menuitem', { name: 'Clock', exact: true }).click();

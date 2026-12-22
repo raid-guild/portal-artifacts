@@ -1,4 +1,5 @@
 import type { Action } from './voyage';
+import { clickToLook, setClickToLook } from './control-preferences';
 import './look-controls.css';
 
 type LookAccess = {
@@ -9,17 +10,25 @@ type LookAccess = {
   render(): void;
 };
 
-const preference = 'the-long-crossing.click-to-look';
-
 export function installLookControls(canvas: HTMLCanvasElement, access: LookAccess) {
-  let enabled = false;
-  try { enabled = localStorage.getItem(preference) === 'on'; } catch { /* Session preference still works. */ }
   let started: { id: number; x: number; y: number } | undefined;
+  const inspect = document.querySelector<HTMLButtonElement>('#inspect')!;
+  let menuOrigin: HTMLElement = canvas;
+  let inspectHold: { id: number; x: number; y: number; timer: number } | undefined;
+  let discardInspectClick = false;
   const menu = document.createElement('div');
   menu.id = 'context-wheel';
   menu.role = 'menu';
   menu.setAttribute('aria-label', 'Nearby actions');
   menu.hidden = true;
+  const holdLabel = document.createElement('span');
+  holdLabel.className = 'inspect-hold-label';
+  holdLabel.textContent = 'Hold for wheel';
+  inspect.setAttribute('aria-label', inspect.textContent!.trim());
+  inspect.append(holdLabel);
+  inspect.setAttribute('aria-description', 'Tap for the list. Hold on a touchscreen for the action wheel.');
+  inspect.setAttribute('aria-controls', `instrument ${menu.id}`);
+  inspect.setAttribute('aria-expanded', 'false');
   const aim = document.createElement('div');
   aim.id = 'look-reticle';
   aim.setAttribute('aria-hidden', 'true');
@@ -47,10 +56,11 @@ export function installLookControls(canvas: HTMLCanvasElement, access: LookAcces
     if (locked()) document.exitPointerLock();
     aim.hidden = true;
   }
-  function close() {
+  function close(restoreFocus = true) {
     if (menu.hidden) return;
     menu.hidden = true;
-    canvas.focus({ preventScroll: true });
+    inspect.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) menuOrigin.focus({ preventScroll: true });
   }
   function centered() {
     const rect = canvas.getBoundingClientRect();
@@ -58,15 +68,17 @@ export function installLookControls(canvas: HTMLCanvasElement, access: LookAcces
       pointerType: 'mouse', clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2,
     });
   }
-  function menuAt(x: number, y: number, target?: Action) {
+  function menuAt(x: number, y: number, target?: Action, origin?: HTMLButtonElement) {
     release();
-    const actions = access.actions();
-    if (target && !actions.some(action => action.label === target.label)) actions.unshift(target);
-    const width = Math.min(338, window.innerWidth - 12);
-    menu.style.setProperty('--wheel-width', width + 'px');
-    menu.style.left = Math.max(6, Math.min(window.innerWidth - width - 6, x - width / 2)) + 'px';
-    menu.style.top = Math.max(6, Math.min(window.innerHeight - 280, y - 138)) + 'px';
+    menuOrigin = origin ?? canvas;
+    const nearby = access.actions();
+    const actions = target
+      ? [target, ...nearby.filter(action => action.label !== target.label)]
+      : nearby;
+    menu.style.setProperty('--wheel-x', x + 'px');
+    menu.style.setProperty('--wheel-y', y + 'px');
     menu.hidden = false;
+    if (origin) inspect.setAttribute('aria-expanded', 'true');
     function button(label: string, run: () => void) {
       const button = document.createElement('button');
       button.type = 'button';
@@ -76,26 +88,78 @@ export function installLookControls(canvas: HTMLCanvasElement, access: LookAcces
       menu.append(button);
       return button;
     }
-    function page(index: number) {
+    const pageSize = 6;
+    const pageCount = Math.ceil(actions.length / pageSize);
+    function page(index: number, paging = false) {
       menu.replaceChildren();
-      actions.slice(index, index + 6).forEach((action, spot) => {
+      actions.slice(index * pageSize, (index + 1) * pageSize).forEach((action, spot) => {
         const angle = (spot * 60 - 90) * Math.PI / 180;
         const item = button(action.label, () => { close(); action.run(); access.render(); });
-        item.style.left = 50 + 32 * Math.cos(angle) + '%';
+        item.style.left = 50 + 35.5 * Math.cos(angle) + '%';
         item.style.top = 50 + 40 * Math.sin(angle) + '%';
       });
-      if (available()) button(enabled ? 'Use drag to look' : 'Enable click-to-look', () => {
-        enabled = !enabled;
-        try { localStorage.setItem(preference, enabled ? 'on' : 'off'); } catch { /* Session preference still works. */ }
+      if (available() && !origin) button(clickToLook() ? 'Use drag to look' : 'Enable click-to-look', () => {
+        const enabled = !clickToLook();
+        setClickToLook(enabled);
         close();
         hint(enabled ? 'Click empty space to look · Esc releases the cursor' : 'Drag to look around');
       }).className = 'wheel-aim-mode';
-      if (actions.length > 6) button(index + 6 < actions.length ? 'More actions' : 'First actions',
-        () => page(index + 6 < actions.length ? index + 6 : 0)).className = 'wheel-more';
-      menu.querySelector('button')?.focus({ preventScroll: true });
+      const next = pageCount > 1
+        ? button(`More · ${index + 1}/${pageCount}`, () => page((index + 1) % pageCount, true))
+        : undefined;
+      if (next) {
+        next.className = 'wheel-more';
+        next.setAttribute('aria-label', `More actions, page ${index + 1} of ${pageCount}`);
+      }
+      button('Close', () => close()).className = 'wheel-close';
+      (paging ? next : menu.querySelector('button'))?.focus({ preventScroll: true });
     }
     page(0);
   }
+
+  function cancelHold() {
+    if (!inspectHold) return;
+    clearTimeout(inspectHold.timer);
+    inspectHold = undefined;
+  }
+  inspect.addEventListener('pointerdown', event => {
+    if (!event.isPrimary) return;
+    discardInspectClick = false;
+    if (event.pointerType !== 'touch' || !contextAllowed()) return;
+    const { pointerId, clientX, clientY } = event;
+    inspectHold = { id: pointerId, x: clientX, y: clientY, timer: window.setTimeout(() => {
+      cancelHold();
+      if (!contextAllowed()) return;
+      discardInspectClick = true;
+      const point = centered();
+      menuAt(clientX, clientY, access.hit(point), inspect);
+    }, 520) };
+  });
+  document.addEventListener('pointerdown', event => {
+    if (inspectHold && event.pointerId !== inspectHold.id) {
+      discardInspectClick = true;
+      cancelHold();
+    }
+  }, true);
+  document.addEventListener('pointermove', event => {
+    if (inspectHold?.id === event.pointerId &&
+      Math.hypot(inspectHold.x - event.clientX, inspectHold.y - event.clientY) > 10) {
+      discardInspectClick = true;
+      cancelHold();
+    }
+  }, true);
+  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+    document.addEventListener(name, event => {
+      if (inspectHold?.id === event.pointerId) cancelHold();
+    }, true);
+  }
+  inspect.addEventListener('contextmenu', event => event.preventDefault());
+  inspect.addEventListener('click', event => {
+    if (!discardInspectClick || event.detail === 0) return;
+    discardInspectClick = false;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
 
   canvas.addEventListener('contextmenu', event => {
     if (!contextAllowed() || event.pointerType === 'touch') return;
@@ -109,7 +173,7 @@ export function installLookControls(canvas: HTMLCanvasElement, access: LookAcces
       event.stopImmediatePropagation();
       return;
     }
-    if (!enabled || !available() || event.pointerType !== 'mouse' || event.button !== 0) return;
+    if (!clickToLook() || !available() || event.pointerType !== 'mouse' || event.button !== 0) return;
     if (locked()) {
       event.stopImmediatePropagation();
       started = { id: event.pointerId, x: 0, y: 0 };
@@ -152,16 +216,16 @@ export function installLookControls(canvas: HTMLCanvasElement, access: LookAcces
   });
   document.addEventListener('pointerlockerror', () => hint('Mouse capture unavailable · Drag to look around'));
   document.addEventListener('focusin', event => {
-    if (event.target instanceof HTMLElement && event.target.closest('dialog')) { release(); close(); }
+    if (event.target instanceof HTMLElement && event.target.closest('dialog')) { release(); close(false); }
   });
   document.addEventListener('pointerdown', event => {
-    if (!menu.hidden && event.target instanceof Node && !menu.contains(event.target) && event.target !== canvas) close();
+    if (!menu.hidden && event.target instanceof Node && !menu.contains(event.target) && event.target !== canvas) close(false);
   });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { release(); close(); } });
-  window.addEventListener('blur', () => { release(); close(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelHold(); release(); close(false); } });
+  window.addEventListener('blur', () => { cancelHold(); release(); close(false); });
   new MutationObserver(() => {
     if (!available()) release();
-    if (!contextAllowed()) close();
+    if (!contextAllowed()) { cancelHold(); close(false); }
   }).observe(canvas, {
     attributes: true, attributeFilter: ['inert', 'data-camera', 'data-wreck-scene', 'data-drone-remote', 'data-drone-expanded', 'data-periscope'],
   });
@@ -176,11 +240,16 @@ export function installLookControls(canvas: HTMLCanvasElement, access: LookAcces
       buttons[(buttons.indexOf(document.activeElement as HTMLButtonElement) + direction + buttons.length) % buttons.length]?.focus();
       event.preventDefault();
       event.stopImmediatePropagation();
-    } else if (contextAllowed() && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
+    } else if (contextAllowed() && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) &&
+      !(event.target instanceof HTMLElement && event.target.closest('input, select, textarea, [contenteditable]'))) {
       event.preventDefault();
       event.stopImmediatePropagation();
       const point = centered();
       menuAt(point.clientX, point.clientY, access.hit(point));
+    } else if (!menu.hidden && event.key.length === 1 && event.key !== ' ' &&
+      !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
     }
   }, true);
 }

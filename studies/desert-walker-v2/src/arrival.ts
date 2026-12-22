@@ -46,6 +46,7 @@ export function createArrivalScene(
   const up = new Vector3(0, 1, 0);
   const goggles = wreck.getObjectByName('Pilot survey goggles')!;
   const log = wreck.getObjectByName('Wreck log target')!;
+  const snapshot = wreck.getObjectByName('Snapshot of the Survey 17 crew with their first seedlings')!;
   const oasis = wreck.parent?.getObjectByName('Sirocco oasis and moored survey airship');
   const intake = oasis?.getObjectByName('Sirocco intake readings');
   const overlay = document.createElement('section');
@@ -338,11 +339,23 @@ export function createArrivalScene(
           wildlife!.localToWorld(target.set(2.10, 1.16, 6.20));
           camera.fov = 33 + portrait * 16;
         }
+      } else if (site === 'archive' && seconds >= 14) {
+        // Cut inside the doorway and drift toward the two editions of the chart.
+        const drift = MathUtils.smoothstep(seconds, 14, 17.8);
+        wildlife!.localToWorld(camera.position.set(1.9 - .48 * drift, 1.64, .65));
+        wildlife!.localToWorld(target.set(-.43 + .42 * drift, 1.42, -2.7));
+        camera.fov = 65 - 6 * drift + 23 * portrait;
+      } else if (site === 'pump' && seconds >= 14) {
+        // The return line still registers pressure, even with the drive belt off.
+        const drift = MathUtils.smoothstep(seconds, 14, 17.8);
+        wildlife!.localToWorld(camera.position.set(5.9 - .48 * drift, 1.87, 6.12 - .45 * drift));
+        wildlife!.localToWorld(target.set(4.23 + .55 * portrait, 1.26, 4));
+        camera.fov = 46 + 24 * portrait;
       } else if (overStructure) {
         // Hold the entire silhouette against the basin before approaching the yard.
-        const pass = MathUtils.smoothstep(seconds, 9.35, 15.5);
-        const x = MathUtils.lerp(13.7, 1.8, pass);
-        const z = MathUtils.lerp(20.2, 9.3 + 16 * portrait, pass);
+        const pass = MathUtils.smoothstep(seconds, 9.35, 13.95);
+        const x = MathUtils.lerp(13.7, site === 'pump' ? -2.3 : 1.8, pass);
+        const z = MathUtils.lerp(20.2, 12.6 + 13 * portrait, pass);
         const y = Math.max(wildlifeHeight(x, z) + 2.35, MathUtils.lerp(8.7, 3.04, pass));
         const tower = site === 'pump' ? 7.75 : 5.41;
         wildlife!.localToWorld(camera.position.set(x, y, z));
@@ -360,8 +373,10 @@ export function createArrivalScene(
         wreck.localToWorld(target.set(MathUtils.lerp(-1.9, 2.55, flyby) + portrait * 1.4, 1.18, .25));
         goggles.getWorldPosition(endpoint);
         log.getWorldPosition(page);
-        target.lerp(endpoint.lerp(page, .28 - portrait * .1), close);
-        camera.fov = MathUtils.lerp(53, 22, close) + portrait * MathUtils.lerp(48, 21, close);
+        endpoint.lerp(page, .28 - portrait * .1);
+        snapshot.getWorldPosition(page);
+        target.lerp(endpoint.lerp(page, .24 + .09 * portrait), close);
+        camera.fov = MathUtils.lerp(53, 24, close) + portrait * MathUtils.lerp(48, 25, close);
       }
       camera.aspect = aspect;
       camera.updateProjectionMatrix();

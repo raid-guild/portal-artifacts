@@ -557,3 +557,47 @@ body.game #rear-faults:not(:focus-within) { position: absolute; }
   /* Official artwork from https://brand.raidguild.org/assets/logos/symbol-black.svg */
   mask: url('./assets/raidguild-symbol.svg') center / contain no-repeat;
 }
+
+.game-dialog[data-page="controls"] h3 { margin: .4rem 0 .65rem; }
+.game-dialog[data-page="controls"] .game-settings-fields { margin-bottom: .45rem; }
+.game-keyboard-bindings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .3rem .85rem;
+}
+.game-keyboard-bindings > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .35rem;
+  padding: .2rem 0;
+  border-bottom: 1px solid #8c745451;
+}
+.game-keyboard-bindings button {
+  min-width: 3rem;
+  min-height: 2.75rem;
+  flex: none;
+  font-family: var(--game-mono);
+}
+.game-keyboard-bindings button[aria-pressed="true"] {
+  color: #282018;
+  background: #f1cf9e;
+}
+.game-binding-status { min-height: 1.5em; }
+.game-dialog[data-page="controls"] details { margin: .8rem 0; }
+.game-dialog[data-page="controls"] summary { cursor: pointer; padding: .45rem 0; }
+
+.title-credits-row { display: flex; align-items: center; flex-wrap: wrap; }
+.support-pass {
+  color: #f2c998;
+  font: 700 .96rem/1.3 var(--game-mono);
+  text-underline-offset: .2em;
+  text-decoration-thickness: 1px;
+}
+.support-pass:hover { text-decoration-thickness: 2px; }
+.support-pass:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.title-credits-row .support-pass {
+  color: var(--title-secondary);
+  padding: .4rem .2rem;
+  margin-left: .4rem;
+}

@@ -190,3 +190,25 @@ Let the player connect the timestamps at Walker 17, Six, Lab 7 and the intake. S
 ### 9.2.4 · The publication decision
 
 The culture bench names the recipients and the cost of publication before Resonance starts. Disconnect leaves the survey intact. Only a successful installation commits the release. An authorized retrieval remains part of the historical record after Tyrell suspends the contract. Graft takes precedence over both. The archive retains earned endings even when the pilot can no longer request retrieval. Replaying a film changes no orders. Storms remain active after the survey alone.
+
+### 9.2.5 · The Quiet Between
+
+- **a · Desert.** Let a player spot the unattended Walker by its lights. Distant dust columns, skimming sand, midday shimmer and birds should leave plenty of empty sky.
+- **b · Cabin.** Pin one local journal photo where the pilot can see it. Keep the glass clear. Let dust, the hanging fittings, the jars and culture dishes reward a closer look.
+- **c · Discoveries.** Give each stop a signature. At the pump, an impossible knock. At the watchtower, light falling inside the fence. At the lab, a sound from below. No new quest, forced camera or pursuer.
+- **d · Radio and sound.** Move between the seat, open hatch and exterior. Keep a faint sense of distance through the hull. Give dialogue priority over short interference near old equipment. Pause and mute should also quiet the new layers.
+- **e · The two Walkers.** A mature grove supports life even on a return visit. Around Graft the familiar sounds fall away. Leave a heartbeat when the player parks. Keep storms after the direct contract only.
+
+Use the existing scene clock and audio graph. Check reduced motion, Low graphics, portable saves and WebGL cost. Keep the rare incidental scenes for a later pass.
+
+### 9.2.5f · The Passing Signal
+
+On an occasional clear night, the unattended X19 dips its headlights twice as it approaches. The player can miss it. Keep the pilot in control, with no new radio line, camera cut, marker or reward. Leave the question of who answered open.
+
+Test from the pilot seat and periscope with Walker-925-Signal.json. Look for two smooth dips, a return to steady light and no repeat on the same pass. Check a quiet pass, daylight, storms, reduced motion, Graft and story scenes. Use the existing lamps and journey clock.
+
+### 9.3.1 · The buried giant
+
+Far from the survey line, a chain of sun-bleached arches breaks the surface of a dune. Up close, an old gear sits in the skull and the ribs have grown around exhaust pipes. Keep the relationship to Lab 7 unresolved. No marker, survey, sample, reward or automatic stop. Leave the pilot free to take a photograph or keep going.
+
+The close approach must remain safe from both sides. Verify the view from the seat, through the periscope and at sand level. Keep the bones and their contact shadows batched. Cull both beyond the encounter.

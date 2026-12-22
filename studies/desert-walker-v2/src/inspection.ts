@@ -1,3 +1,4 @@
+import { cabinAtmosphere } from './cabin-atmosphere';
 import { createGoggles } from './goggles';
 import { createSystemStatus } from './system-status';
 import { createAdvisory } from './advisory';
@@ -15,6 +16,7 @@ import { clockPanel, dialTime, type Action, type Voyage } from './voyage';
 import { makeCab } from './instruments';
 import type { Journey } from './saves';
 import type { PointToMark } from './clipboard';
+import { controlKey, textEntry } from './control-preferences';
 
 type Deck = ReturnType<typeof import('./deck-controls').setupDeck>;
 type Base = Pick<Voyage, 'model'|'camera'|'scene'|'canvas'|'render'|'fieldLog'|'waypointPosition'|'pilotScope'>;
@@ -63,6 +65,7 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     storm:0, headlights:0, dt:0, time:0, drive:'parked', throttle:.29, grade:0, phase:0,
     sound:false, reduced:false, pose:{x:0,z:0,yaw:0} };
   const cab = makeCab(ctx);
+  const room = __GAME__ && field ? cabinAtmosphere(ctx) : undefined;
   const specimens = __GAME__ && field ? createSpecimens(ctx, field.near, field.tapFieldwork) : undefined;
   const resonance = __GAME__ && field ? createResonance(ctx, field.charge, {
     blocked: field.cultureBlocked,
@@ -539,8 +542,8 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
       e.stopImmediatePropagation();
       return;
     }
-    if(e.ctrlKey||e.metaKey||e.altKey||e.repeat||e.target instanceof HTMLInputElement)return;
-    switch(e.key.toLowerCase()){
+    if(e.ctrlKey||e.metaKey||e.altKey||e.repeat||(__GAME__ ? textEntry(e) : e.target instanceof HTMLInputElement))return;
+    switch(__GAME__ ? controlKey(e) : e.key.toLowerCase()){
       case 'r':
         if (!__GAME__ || !resonance) return;
         const inBunk = canvas.dataset.camera === 'bunk';
@@ -632,6 +635,7 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     canvas.dataset.storm=String(ctx.storm);
     canvas.dataset.headlights=String(ctx.headlights);
     cab.update();deck.updateLife(ctx);
+    if (__GAME__) room?.();
     if (__GAME__) { systems?.update(); maintenance?.update(); specimens?.update(); work?.update(); resonance?.update(); goggles?.update(); advise?.(canvas.dataset.maintenanceFaults ? maintenance?.actions()[0] : undefined); }
     const changed=Math.abs(ctx.hour-shadowTime)>.01;
     if(changed)shadowTime=ctx.hour;

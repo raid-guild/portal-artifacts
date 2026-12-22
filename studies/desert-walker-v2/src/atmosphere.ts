@@ -168,6 +168,42 @@ export function makeAtmosphere({ scene, panorama, floor, sun, fill, bounce, shad
       }
     `,
   }));
+  const skyClock = __GAME__ ? { value: 0 } : undefined;
+  const skyHeat = __GAME__ ? { value: 0 } : undefined;
+  const reduceSky = __GAME__ ? matchMedia('(prefers-reduced-motion: reduce)') : undefined;
+  if (__GAME__ && skyClock && skyHeat) {
+    sky.material.uniforms.skyClock = skyClock;
+    sky.material.uniforms.skyHeat = skyHeat;
+    sky.material.fragmentShader = 'uniform float skyClock, skyHeat;\n' + sky.material.fragmentShader.replace(
+      /vec3 paint\s*=\s*texture2D\(panorama,\s*uv\)\.rgb;/, `
+        if (skyHeat > .01 && abs(paintedHeight) < .10) {
+          float band = 1. - smoothstep(.008,.098,abs(paintedHeight));
+          float wave = sin(longitude * 117. + skyClock * 2.6 + paintedHeight * 78.);
+          float fine = cos(longitude * 281. - skyClock * 1.7);
+          uv += skyHeat * band * vec2(.0012*wave, .0018*wave + .00065*fine);
+        }
+        vec3 paint = texture2D(panorama, uv).rgb;
+      `).replace(
+      /vec3 landscape\s*=\s*color;/, `
+        vec3 landscape = color;
+        if (skyState.x > .18 && dir.y > .11) {
+          // A faint band of unresolved stars behind the brighter star field.
+          float latitude = dir.y - .32 - .17 * cos(longitude * 7.2 - 1.3);
+          float milk = (1. - smoothstep(.014,.15,abs(latitude))) * higher;
+          vec2 grains = vec2(longitude * 970., dir.y * 210.);
+          float grain = hash(floor(grains));
+          float small = 1. - smoothstep(.02,.22,length(fract(grains)-.5));
+          color += vec3(.38,.49,.76) * skyState.x * milk * (.026 + small * .6 * step(.79,grain));
+          // The short streak happens rarely and fades entirely before the reset.
+          float t = fract(skyClock / 114.);
+          float meteor = smoothstep(.326,.329,t) * (1. - smoothstep(.337,.342,t));
+          vec2 head = vec2(-.26 + (t-.326)*1.7, .39 - (t-.326)*1.5);
+          vec2 delta = vec2(longitude,dir.y) - head;
+          float trail = smoothstep(-.026,0.,delta.x) * (1.-smoothstep(0.,.002,delta.x));
+          trail *= 1. - smoothstep(.00030,.0015,abs(delta.y+delta.x*.87));
+          color += vec3(.73,.83,1.) * trail * meteor * skyState.x * (1.-skyState.z);
+        }`);
+  }
   sky.name = 'Night sky and painted desert horizon';
   sky.renderOrder = -1;
   sky.frustumCulled = false;
@@ -252,6 +288,11 @@ export function makeAtmosphere({ scene, panorama, floor, sun, fill, bounce, shad
     moonA.copy(moonHomeA).applyAxisAngle(up, moonTransit);
     moonB.copy(moonHomeB).applyAxisAngle(up, moonTransit);
     skyState.set(night, dusk, storm, seconds * storm);
+    if (__GAME__ && skyClock && skyHeat) {
+      skyClock.value = reduceSky?.matches ? 0 : seconds;
+      skyHeat.value = reduceSky?.matches ? 0 :
+        smoothstep(hour, 10.5, 12.3) * (1 - smoothstep(hour, 15.8, 17.2)) * (1 - storm);
+    }
 
     if (!walker) {
       walker = scene.getObjectByName('WalkerPhase2');

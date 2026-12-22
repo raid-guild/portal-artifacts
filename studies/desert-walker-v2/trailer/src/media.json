@@ -1,0 +1,109 @@
+{
+  "shots": {
+    "dawn": {
+      "kind": "video",
+      "file": "shots/dawn.mp4"
+    },
+    "dish": {
+      "kind": "video",
+      "file": "shots/dish.mp4"
+    },
+    "flyover": {
+      "kind": "video",
+      "file": "shots/flyover.mp4"
+    },
+    "cabin": {
+      "kind": "video",
+      "file": "shots/cabin.mp4"
+    },
+    "switches": {
+      "kind": "video",
+      "file": "shots/switches.mp4"
+    },
+    "foot": {
+      "kind": "video",
+      "file": "shots/foot.mp4"
+    },
+    "drive": {
+      "kind": "video",
+      "file": "shots/drive.mp4"
+    },
+    "radio": {
+      "kind": "video",
+      "file": "shots/radio.mp4"
+    },
+    "chart": {
+      "kind": "video",
+      "file": "shots/chart.mp4"
+    },
+    "drone": {
+      "kind": "video",
+      "file": "shots/drone.mp4"
+    },
+    "storm": {
+      "kind": "video",
+      "file": "shots/storm.mp4"
+    },
+    "sunset": {
+      "kind": "video",
+      "file": "shots/sunset.mp4"
+    },
+    "smoke": {
+      "kind": "video",
+      "file": "shots/smoke.mp4"
+    },
+    "turn": {
+      "kind": "video",
+      "file": "shots/turn.mp4"
+    },
+    "wreck": {
+      "kind": "video",
+      "file": "shots/wreck.mp4"
+    },
+    "pump": {
+      "kind": "video",
+      "file": "shots/pump.mp4"
+    },
+    "flowers": {
+      "kind": "video",
+      "file": "shots/flowers.mp4"
+    },
+    "roamer": {
+      "kind": "video",
+      "file": "shots/roamer.mp4"
+    },
+    "jar": {
+      "kind": "video",
+      "file": "shots/jar.mp4"
+    },
+    "resonance": {
+      "kind": "video",
+      "file": "shots/resonance.mp4"
+    },
+    "worms": {
+      "kind": "video",
+      "file": "shots/worms.mp4"
+    },
+    "tower": {
+      "kind": "video",
+      "file": "shots/tower.mp4"
+    },
+    "lab": {
+      "kind": "video",
+      "file": "shots/lab.mp4"
+    },
+    "forest": {
+      "kind": "video",
+      "file": "shots/forest.mp4"
+    },
+    "glass": {
+      "kind": "video",
+      "file": "shots/glass.mp4"
+    },
+    "lastlight": {
+      "kind": "video",
+      "file": "shots/lastlight.mp4"
+    }
+  },
+  "audio": "mix.wav"
+}

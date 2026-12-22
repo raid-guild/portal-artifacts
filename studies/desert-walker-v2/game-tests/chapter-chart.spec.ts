@@ -99,7 +99,7 @@ test('the extended route separates the named sites, keeps a direct corridor and 
   const clear = avoidLandmarks({ x: 0, z: 0 }, { x: sites.oasis.x + sites.oasis.radius, z: sites.oasis.z });
   expect(clear).toEqual({ x: sites.oasis.x + sites.oasis.radius, z: sites.oasis.z });
   const { x, z } = sites.pump;
-  expect(canWalkPastLandmarks(x, z)).toBe(false);
+  expect(canWalkPastLandmarks(x - 2, z)).toBe(false); // flywheel guard
   expect(canWalkPastLandmarks(x, z + 1.35)).toBe(true);
   const glancing = avoidLandmarks({ x: x + 31, z: z + 7 }, { x: x - 28, z: z + 7 });
   expect(Math.hypot(glancing.x - x, glancing.z - z)).toBeGreaterThan(11.5);

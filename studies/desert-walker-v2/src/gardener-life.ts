@@ -4,6 +4,7 @@ import {
 } from 'three';
 
 const tau = Math.PI * 2;
+const noInterference = (_x: number, _z: number) => 0;
 const sunRay = new Vector3(37, -31, 22).normalize();
 const amber = new Color('#ffe5a0');
 const smooth = (min: number, max: number, value: number) => MathUtils.smoothstep(value, min, max);
@@ -16,6 +17,7 @@ type GroveLifeContext = {
   activity: number;
   viewHeight: number;
   sunlightRay: Vector3;
+  interference: (x: number, z: number) => number;
   groundAt(x: number, z: number): number;
 };
 
@@ -25,6 +27,12 @@ function canopyMaturity(headX: number, x: number, age: number) {
 
 function dynamicPositions(count: number) {
   return new Float32BufferAttribute(new Float32Array(count * 3), 3).setUsage(DynamicDrawUsage);
+}
+
+function uploadPrefix(attribute: Float32BufferAttribute, count: number) {
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0, count * attribute.itemSize);
+  attribute.needsUpdate = true;
 }
 
 function shafts(scene: Object3D, low: boolean) {
@@ -94,24 +102,23 @@ function shafts(scene: Object3D, low: boolean) {
     if (age > 10) {
       const viewHeight = 1 - smooth(5, 22, grove?.viewHeight ?? camera.position.y);
       const ray = grove?.sunlightRay ?? sunRay;
-      if (grove) grove.anchors.forEach((anchor, i) => {
-        Object.assign(campaignRows[i], { x: anchor.x, z: anchor.z, seed: anchor.seed });
-      });
-      const activeRows = grove ? campaignRows.slice(0, grove.anchors.length) : rows;
-      for (let i = 0; i < activeRows.length; i++) {
+      const activeRows = grove ? campaignRows : rows;
+      const count = grove?.anchors.length ?? rows.length;
+      for (let i = 0; i < count; i++) {
         const row = activeRows[i];
-        const distance = Math.hypot(camera.position.x - row.x, camera.position.z - row.z);
         const anchor = grove?.anchors[i];
+        const x = anchor?.x ?? row.x, z = anchor?.z ?? row.z;
+        const distance = Math.hypot(camera.position.x - x, camera.position.z - z);
         const mature = anchor ? smooth(24, 64, anchor.age) : canopyMaturity(headX, row.x, age);
         const nearForest = (1 - smooth(26, 56, distance)) * smooth(1.1, 5.5, distance);
         const strength = mature * row.opacity * viewHeight * nearForest * smooth(.35, .85, density) * (grove?.sunlight ?? 1);
         if (strength < .012) continue;
-        bottom.set(row.x, (anchor?.y ?? 0) + .08, row.z);
+        bottom.set(x, (anchor?.y ?? 0) + .08, z);
         top.copy(bottom).addScaledVector(ray, -row.height / Math.max(.35, -ray.y));
         center.copy(bottom).lerp(top, .5);
         cameraVector.subVectors(camera.position, center).normalize();
         right.crossVectors(ray, cameraVector).normalize();
-        const shimmer = .91 + .09 * Math.sin(time * .7 + row.seed);
+        const shimmer = .91 + .09 * Math.sin(time * .7 + (anchor?.seed ?? row.seed));
         for (let j = 0; j < 6; j++) {
           const vertex = visibleRows * 6 + j;
           const tip = uvs[j * 2 + 1] > .5;
@@ -126,7 +133,8 @@ function shafts(scene: Object3D, low: boolean) {
     mesh.visible = visibleRows > 0;
     geometry.setDrawRange(0, visibleRows * 6);
     if (visibleRows) {
-      vertices.needsUpdate = powers.needsUpdate = true;
+      uploadPrefix(vertices, visibleRows * 6);
+      uploadPrefix(powers, visibleRows * 6);
       material.uniforms.tick.value = time;
     }
   };
@@ -134,7 +142,7 @@ function shafts(scene: Object3D, low: boolean) {
 
 function pollen(scene: Object3D, low: boolean) {
   const perShaft = low ? 26 : 55;
-  const vertices = dynamicPositions(perShaft * 10);
+  const vertices = dynamicPositions((perShaft + 4) * 10);
   const strengths = new Float32BufferAttribute(new Float32Array(vertices.count), 1).setUsage(DynamicDrawUsage);
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', vertices);
@@ -147,7 +155,7 @@ function pollen(scene: Object3D, low: boolean) {
       void main() {
         vec4 view = modelViewMatrix * vec4(position, 1.);
         gl_Position = projectionMatrix * view;
-        gl_PointSize = clamp(42. / -view.z, 1.45, 5.2);
+        gl_PointSize = strength < 0. ? clamp(75. / -view.z, 1.5, 13.) : clamp(42. / -view.z, 1.45, 5.2);
         glow = strength;
       }`,
     fragmentShader: /* glsl */ `
@@ -155,7 +163,15 @@ function pollen(scene: Object3D, low: boolean) {
       void main() {
         float distanceToCenter = length(gl_PointCoord - .5) * 2.;
         float core = pow(1. - smoothstep(0., 1., distanceToCenter), 1.8);
-        gl_FragColor = vec4(1., .89, .53, core * glow);
+        if (glow < 0.) {
+          vec2 leaf = gl_PointCoord * 2. - 1.;
+          leaf.y += leaf.x*.47;
+          float silhouette = 1.-smoothstep(.73,1.,abs(leaf.x)+2.0*abs(leaf.y));
+          vec3 shade = mix(vec3(.20,.29,.057),vec3(.46,.57,.19),smoothstep(-.3,.23,leaf.y));
+          gl_FragColor = vec4(shade, -glow * silhouette);
+        } else {
+          gl_FragColor = vec4(1., .89, .53, core * glow);
+        }
         #include <colorspace_fragment>
       }`,
   });
@@ -175,7 +191,8 @@ function pollen(scene: Object3D, low: boolean) {
         const z = anchor?.z ?? .5 + 2.8 * Math.sin(k * 1.73);
         const distance = Math.hypot(camera.position.x - x, camera.position.z - z);
         const mature = anchor ? smooth(24, 64, anchor.age) : canopyMaturity(headX, x, age);
-        const strength = mature * (1 - smooth(15, 30, distance)) * smooth(.35, 1.2, density) * (grove?.sunlight ?? 1);
+        const still = grove?.interference(x, z) ?? 0;
+        const strength = (1 - still * .88) * mature * (1 - smooth(15, 30, distance)) * smooth(.35, 1.2, density) * (grove?.sunlight ?? 1);
         if (strength < .025) continue;
         for (let i = 0; i < perShaft; i++) {
           const seed = i * 4.332 + k * 9.241;
@@ -193,11 +210,21 @@ function pollen(scene: Object3D, low: boolean) {
           strengths.setX(count, strength * smooth(0, .16, rise) * (1 - smooth(.85, 1, rise)) * (.44 + .4 * Math.sin(seed * 2.1 + time * 1.2)));
           count++;
         }
+        if (anchor && !low && time > 0) for (let leaf = 0; leaf < 4; leaf++) {
+          const fall = (leaf * .229 + k * .127 + time * .084) % 1;
+          const drawX = x + 2.2 * fall + 1.71 * Math.sin(fall * 8 + leaf);
+          const drawZ = z - .9 * fall + 2.05 * Math.cos(fall * 7 + leaf * 1.7);
+          vertices.setXYZ(count, drawX, anchor.y + .68 + 7.1 * (1 - fall), drawZ);
+          strengths.setX(count++, -strength * Math.sin(fall * Math.PI) * .82);
+        }
       }
     }
     points.visible = count > 0;
     geometry.setDrawRange(0, count);
-    if (count) vertices.needsUpdate = strengths.needsUpdate = true;
+    if (count) {
+      uploadPrefix(vertices, count);
+      uploadPrefix(strengths, count);
+    }
   };
 }
 
@@ -319,7 +346,7 @@ function animals(scene: Object3D, low: boolean) {
     if (grove) {
       for (const anchor of grove.anchors) {
         const distance = Math.hypot(camera.position.x - anchor.x, camera.position.z - anchor.z);
-        const abundance = smooth(24, 64, anchor.age) * grove.activity;
+        const abundance = smooth(24, 64, anchor.age) * grove.activity * (1 - grove.interference(anchor.x, anchor.z));
         if (abundance < .08) continue;
         if (distance < 88) for (let i = 0; i < (low ? 2 : 3); i++) {
           const phase = time * (.42 + i * .045) + i * 2.1 + anchor.seed;
@@ -389,7 +416,10 @@ function animals(scene: Object3D, low: boolean) {
     }
     mesh.visible = count > 0;
     geometry.setDrawRange(0, count);
-    if (count) vertices.needsUpdate = colors.needsUpdate = true;
+    if (count) {
+      uploadPrefix(vertices, count);
+      uploadPrefix(colors, count);
+    }
   };
 }
 
@@ -400,11 +430,12 @@ export function createLife(scene: Object3D, low: boolean) {
   const localCamera = new Camera();
   const context: GroveLifeContext = {
     anchors: [], sunlight: 1, activity: 1, viewHeight: 0,
-    sunlightRay: new Vector3(), groundAt: () => 0,
+    sunlightRay: new Vector3(), groundAt: () => 0, interference: () => 0,
   };
   return {
     updateCampaign(anchors: readonly GroveLifeAnchor[], time: number, observer: Vector3, light: Vector3,
-      daylight: number, activity: number, groundAt: (x: number, z: number) => number) {
+      daylight: number, activity: number, groundAt: (x: number, z: number) => number,
+      interference = noInterference) {
       localCamera.position.copy(observer);
       context.anchors = anchors;
       context.sunlight = daylight;
@@ -412,6 +443,7 @@ export function createLife(scene: Object3D, low: boolean) {
       context.viewHeight = observer.y - groundAt(observer.x, observer.z);
       context.sunlightRay.copy(light).normalize().negate();
       context.groundAt = groundAt;
+      context.interference = interference;
       updateShafts(0, 90, time, 1.5, localCamera, context);
       updatePollen(0, 90, time, 1.5, localCamera, context);
       updateAnimals(0, 90, time, 1.5, localCamera, context);

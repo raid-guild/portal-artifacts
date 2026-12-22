@@ -271,6 +271,29 @@ function dish(parent: THREE.Group, x: number, label: string, grain: THREE.Textur
   return root;
 }
 
+function condensation(dish: THREE.Group, seed: number) {
+  const random = cabRandom(seed);
+  const beads: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 38; i++) {
+    const angle = random() * Math.PI * 2;
+    const height = -.010 + random() * .029;
+    const size = .0006 + random() * .0013;
+    const radius = .1185;
+    beads.push(new THREE.SphereGeometry(size, 5, 3).scale(1, 1.4, 1)
+      .translate(Math.cos(angle) * radius, height, Math.sin(angle) * radius));
+  }
+  const merged = mergeGeometries(beads)!;
+  beads.forEach(bead => bead.dispose());
+  const drops = new THREE.Mesh(merged, new THREE.MeshStandardMaterial({
+    color: '#b9c9bc', roughness: .24, metalness: .12, transparent: true, opacity: .67, depthWrite: false,
+  }));
+  drops.name = 'Condensation inside glass';
+  drops.renderOrder = 2;
+  drops.visible = false;
+  dish.add(drops);
+  return drops;
+}
+
 function filament(root: THREE.Group) {
   const curve = new THREE.CatmullRomCurve3([
     [-.059, .002, .014], [-.046, .006, -.010], [-.028, .002, -.015],
@@ -532,6 +555,8 @@ export function createCultureBench(model: THREE.Object3D) {
   }
   const flower = dish(root, dishCenters[0], 'Culture flower dish', maps.grain);
   const worm = dish(root, dishCenters[1], 'Culture worm dish', maps.grain);
+  const flowerDew = __GAME__ ? condensation(flower, 3342) : undefined;
+  const wormDew = __GAME__ ? condensation(worm, 8614) : undefined;
   const blossomStain = new THREE.Mesh(new THREE.PlaneGeometry(.171, .157), new THREE.MeshStandardMaterial({
     map: maps.stain, transparent: true, depthWrite: false, roughness: 1,
   }));
@@ -602,6 +627,8 @@ export function createCultureBench(model: THREE.Object3D) {
     canTrial = !!state.shoot;
     vial.visible = hasWater;
     wetSand.visible = !!state.intakeCompared;
+    if (flowerDew) flowerDew.visible = !!state.flower;
+    if (wormDew) wormDew.visible = !!state.worm;
     const progress = observation?.progress ?? 1;
     if (previous.flower !== state.flower || previous.worm !== state.worm || previous.shoot !== state.shoot ||
         observedKind !== observation?.kind || observedProgress !== progress) {

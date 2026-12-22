@@ -1,3 +1,5 @@
+import { pumpHouse } from './pump-house';
+import { archive } from './survey-archive';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { flowerIds, nearestWell, sites, wormIds, type SiteId } from './chapter';
@@ -8,7 +10,9 @@ import { heightAt } from './terrain';
 import { buildPerimeterSite, type PerimeterId } from './perimeter-art';
 import { buildLab } from './lab-art';
 import { createAutomaticWalker } from './automatic-walker';
+import { createBuriedFossil } from './buried-fossil';
 import { createWormBed } from './worms';
+import { duskWeight, dustyLampBeam, lampPulse, signalLights } from './world-quiet';
 
 type Point = { x: number; z: number };
 
@@ -36,14 +40,16 @@ function weatheredMetal() {
     for (let x = 0; x < 128; x++) {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       const grain = seed / 4294967296;
-      const u = x / 128 * tau;
-      const v = y / 128 * tau;
+      const a = x / 128 * tau, b = y / 128 * tau;
+      // Warp the repeating tile so corrosion crosses sheet seams irregularly.
+      const u = a + .22 * Math.sin(3 * b + Math.cos(4 * a)) + .06 * Math.cos(7 * b - 5 * a);
+      const v = b + .21 * Math.sin(2 * a - Math.sin(5 * b)) + .08 * Math.sin(9 * a + 3 * b);
       const patches = .5 + .16 * Math.sin(u * 3 + .7 * Math.cos(v * 2))
         + .14 * Math.cos(v * 6 - u * 5) + .09 * Math.sin(u * 7 + v * 11);
       const runs = .5 + .5 * Math.sin(u * 17 + .58 * Math.cos(v * 2) + .21 * Math.sin(v * 7));
       const corrosion = THREE.MathUtils.smoothstep(patches + .15 * (grain - .5), .51, .82);
       const dark = THREE.MathUtils.smoothstep(runs, .80, .99) * patches;
-      const value = 242 - 90 * corrosion - 49 * dark - 29 * grain;
+      const value = 250 - 42 * corrosion - 34 * dark - 27 * grain;
       pixels.data.set([value, value - 15 * corrosion, value - 32 * corrosion, 255], (y * 128 + x) * 4);
     }
   }
@@ -287,196 +293,9 @@ function header(parent: THREE.Object3D, x: number, z: number, h: number) {
   stack.finish();
 }
 
-function pumpHouse(parent: THREE.Object3D) {
-  const body = batch(parent, 'Pump house bunker and pressure machinery');
-  body.box(0, .015, -1.24, 8.32, .29, 4.64, '#806d5b');
-  body.box(0, 1.36, -1.22, 7.78, 2.71, 4.24, rust);
-  body.box(0, 2.72, -1.24, 8.27, .17, 4.61, iron);
-  body.box(.10, 2.43, .984, 3.25, .48, .10, oxide);
-  body.box(0, .32, .96, 7.97, .14, .12, iron);
-  for (const face of [-1, 1]) {
-    for (let i = 0; i < 38; i++) {
-      const x = -3.79 + .20 * i;
-      if (face > 0 && x < -1.95 && x > -3.43) continue;
-      const paint = i % 7 === 3 ? '#ad7e56' : i % 5 === 2 ? oxide : '#b07353';
-      body.box(x, 1.22, face === 1 ? .926 : -3.383, .103, 1.97 + (i % 3) * .045, .04, paint);
-    }
-    for (let i = 0; i < 20; i++) {
-      const z = -3.29 + .21 * i;
-      body.box(face * 3.92, 1.38, z, .066, 2.41, .095, i % 5 === 1 ? bronze : '#b27a52');
-    }
-  }
-  // Patches follow adjoining sheet edges. Bolts and distorted flanges
-  // make the replacement panels distinct at the yard's walking distance.
-  for (const [x, y, width, height, paint] of [
-    [-1.19, .78, .76, .57, '#96694d'],
-    [.13, 1.08, .83, .86, '#c98b64'],
-    [2.13, .82, 1.24, .71, '#785847'],
-    [3.41, 2.15, .42, .55, '#c99869'],
-  ] as const) {
-    body.box(x, y, .975, width, height, .059, paint);
-    for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
-      body.box(x + (width / 2 - .047) * dx, y + (height / 2 - .044) * dy, 1.016, .044, .042, .024, steel);
-    }
-  }
-  body.box(-2.7, .102, 1.013, 1.14, .205, .166, bronze);
-  body.box(-2.7, 1.08, .965, 1.2, 2.07, .12, iron);
-  body.box(-2.7, 1.08, 1.026, 1.01, 1.86, .04, steel);
-  body.box(-2.37, 1.01, 1.064, .055, .23, .075, bronze);
-  for (const y of [.43, 1.78]) body.box(-3.17, y, 1.073, .21, .09, .06, iron);
-  for (const x of [-3.54, -1.49, 1.8, 3.51]) {
-    body.box(x, 1.24, 1.004, .079, 2.36, .18, oxide);
-    for (let y = .23; y < 2.16; y += .28) body.box(x, y, 1.103, .058, .065, .038, bronze);
-  }
-  for (const x of [-.81, .75, 2.47]) {
-    body.box(x, 1.72, .986, .97, .61, .12, iron);
-    body.box(x, 1.72, 1.051, .87, .51, .025, steel);
-    for (let y = 1.52; y < 1.97; y += .095) body.box(x, y, 1.074, .77, .045, .043, bronze);
-  }
-  // The return header comes through the foundation, changes direction at a
-  // bolted elbow, and runs low against the sand into two braced risers.
-  for (const [height, z, radius] of [[.30, -2.7, .26], [.66, -1.85, .16]]) {
-    body.tube(xyz(3.28, height, z), xyz(4.28, height, z), radius, steel);
-    body.tube(xyz(4.22, height, z), xyz(4.62, height - .09, z + .36), radius, oxide);
-    body.tube(xyz(4.58, height - .07, z + .33), xyz(4.70, radius * .48, 2.25 + z * .13), radius, steel);
-    body.tube(xyz(4.68, radius * .48, 2.02 + z * .13), xyz(4.70, -.32, 2.7 + z * .13), radius, oxide);
-    for (const at of [z + .53, z + 1.24, 1.55 + z * .18]) {
-      body.tube(xyz(4.64, Math.max(radius * .6, height - .14), at),
-        xyz(4.65, Math.max(radius * .6, height - .14), at + .11), radius + .072, oxide, radius + .072);
-      body.box(4.65, .037, at, .61, .081, .28, bronze);
-    }
-    body.tube(xyz(3.74, height, z), xyz(3.98, height, z), radius + .09, iron, radius + .09, 11);
-  }
-  body.box(3.881, .65, -.4, .066, 1.4, 1.17, '#925c44');
-  body.tube(xyz(3.976, .05, -1.17), xyz(3.976, 2.97, -1.17), .042, steel);
-  body.tube(xyz(3.976, .05, -.63), xyz(3.976, 2.97, -.63), .042, steel);
-  for (let r = 0; r < 12; r++) {
-    const y = .19 + .235 * r;
-    body.tube(xyz(3.996, y, -1.17), xyz(3.996, y, -.63), .029, bronze, .029, 6);
-    if (r % 3 === 0) body.box(3.921, y, -.9, .15, .073, .75, iron);
-  }
-  // The wall-mounted pressure return and its faded needle face the workbench.
-  body.tube(xyz(3.06, .16, 1.045), xyz(3.06, 1.40, 1.045), .10, bronze);
-  body.tube(xyz(3.06, 1.45, 1.018), xyz(3.06, 1.45, 1.176), .185, iron, .18, 16);
-  body.tube(xyz(3.06, 1.45, 1.178), xyz(3.06, 1.45, 1.188), .146, enamel, .146, 16);
-  body.tube(xyz(3.06, 1.45, 1.198), xyz(3.14, 1.52, 1.20), .012, oxide, .008, 5);
-  body.finish();
-  corrugatedCanopy(parent, 4.16, -1.26, 1.09, 3.27, 2.86);
-  header(parent, -1.8, -2.8, 16.7);
-  header(parent, 1.6, -2.45, 14.9);
-  plate(parent, 'Pump house stenciled number', ['PUMP HOUSE  6', 'BASIN RETURN'], .10, 2.44, 1.131, 3.16, .53);
-  plate(parent, 'Pump discharge side panel', ['06', 'RETURN'], 3.967, 1.83, -.06, 1.23, .73, Math.PI / 2);
-  serviceYard(parent, 'pump');
-
-  const level = openWorkbench(parent, sites.pump, 1.5, 2.45, 2.55);
-  clipboard(parent, 'pump', 1.05, level, 2.49);
-  const caseMesh = place(parent, 'Field harvester', new THREE.BoxGeometry(.57, .27, .44), '#3a4a41', 2.06, level + .125, 2.42);
-  const caseHardware = batch(caseMesh, 'Harvester clamps and nozzle');
-  for (const x of [-.22, .22]) {
-    caseHardware.box(x, .14, 0, .078, .028, .47, bronze);
-    caseHardware.box(x, .053, .23, .076, .10, .044, enamel);
-  }
-  caseHardware.tube(xyz(.12, .195, .04), xyz(-.34, .195, .04), .063, iron, .043);
-  caseHardware.tube(xyz(-.31, .195, .04), xyz(-.39, .195, .04), .073, cream, .097);
-  caseHardware.finish();
-  const mineral = batch(parent, 'Braced pipe elbow and mineral deposits');
-  mineral.box(-2.34, .08, 2.6, 1.42, .18, .55, steel);
-  mineral.box(-2.46, .20, 2.6, .32, .23, .45, oxide);
-  mineral.tube(xyz(-2.91, -.16, 2.6), xyz(-2.69, .33, 2.6), .22, oxide, .26);
-  mineral.tube(xyz(-2.71, .33, 2.6), xyz(-2.15, .37, 2.6), .26, rust);
-  mineral.tube(xyz(-2.29, .37, 2.6), xyz(-2.06, .45, 2.6), .30, steel);
-  mineral.tube(xyz(-2.16, .45, 2.6), xyz(-1.76, .625, 2.6), .25, '#9d684a');
-  mineral.tube(xyz(-1.85, .59, 2.6), xyz(-1.73, .638, 2.6), .241, iron);
-  for (let i = 0; i < 7; i++) {
-    const angle = i * Math.PI * 2 / 7;
-    const tip = xyz(-1.72 + Math.sin(angle) * .037, .64 + Math.sin(angle) * .14, 2.60 + Math.cos(angle) * .15);
-    mineral.tube(tip.clone().add(xyz(-.051, -.032, .025)), tip, .065, '#829672', .012, 5);
-  }
-  mineral.finish();
-  place(parent, 'Field sample pump', new THREE.DodecahedronGeometry(.142, 0), jade, -1.72, .685, 2.61);
-}
-
-function archive(parent: THREE.Object3D) {
-  const building = batch(parent, 'Archive retaining walls and ventilated roof');
-  building.box(0, .064, -1.21, 7.4, .21, 5.05, '#9d856b');
-  building.box(0, 1.24, -1.35, 6.9, 2.58, 4.6, '#ad9772');
-  building.box(0, 2.60, -1.34, 7.18, .22, 4.92, steel);
-  building.box(0, 2.73, -1.5, 6.97, .14, 4.36, '#938671');
-  building.box(0, .24, 1.02, 7.17, .16, .2, '#7e6651');
-  // Reinforced buttresses taper toward the eaves and frame the vault door.
-  for (const x of [-3.17, -1.07, 2.93]) {
-    const support = new THREE.CylinderGeometry(.21, .40, 2.52, 4).rotateY(Math.PI / 4).translate(x, 1.28, 1.04);
-    building.shape(support, '#938063');
-    building.box(x, .16, 1.06, .72, .27, .62, oxide);
-    for (let row = 0; row < 5; row++) {
-      const y = .48 + row * .392;
-      building.box(x, y, 1.319 - row * .026, .24, .063, .026, bronze);
-    }
-  }
-  for (let i = 0; i < 12; i++) {
-    const z = -3.47 + i * .37;
-    building.box(0, 2.836, z, 6.7, .073, .072, i % 4 === 0 ? bronze : steel);
-    for (const x of [-3.45, 3.45]) building.box(x, 1.44, z, .075, 2.21, .094, i % 3 ? cream : '#9e8f73');
-  }
-  building.box(0, 2.875, -1.33, .265, .076, 4.65, '#7e6e60');
-  building.box(-1.95, 1.178, .983, 1.32, 2.11, .12, iron);
-  building.box(-1.95, 1.16, 1.058, 1.16, 1.98, .061, steel);
-  building.box(-1.57, 1.26, 1.099, .07, .20, .061, bronze);
-  for (const y of [.44, 1.58]) building.box(-2.49, y, 1.092, .18, .077, .06, iron);
-  building.box(-1.95, .095, 1.12, 1.25, .18, .55, steel);
-  for (let step = 0; step < 5; step++) building.box(-1.95, .188, .91 + .093 * step, 1.12, .025, .04, bronze);
-  for (const x of [-.48, 2.46]) {
-    building.box(x, 2.26, 1.04, .62, .37, .13, '#9eb0a0');
-    for (const dx of [-.23, .22]) building.box(x + dx, 2.26, 1.12, .087, .31, .028, iron);
-  }
-  // Steel troughs intercept sand in front of the record vault's small windows.
-  for (const x of [0, 1.68]) {
-    building.box(x, 1.61, .99, 1.38, .84, .19, iron);
-    building.box(x, 1.64, 1.096, 1.21, .53, .038, '#34403b');
-    building.box(x, 1.17, 1.20, 1.45, .14, .43, steel);
-    for (let slat = 0; slat < 5; slat++) building.box(x, 1.45 + slat * .09, 1.128, 1.14, .03, .08, bronze);
-  }
-  const mast = (base: number, y: number) => base * (10.9 - y) / 8.03;
-  for (const x of [-2.70, 2.70]) {
-    for (const z of [-2.65, -.75]) {
-      building.box(x, 2.91, z, .73, .18, .69, oxide);
-      building.tube(xyz(x, 2.94, z), xyz(x * .115, 10.9, -1.7 + (z + 1.7) * .21), .09, steel, .055, 6);
-    }
-  }
-  for (const y of [3.25, 5.45, 7.62, 9.35]) {
-    const r = mast(2.76, y) + .22;
-    const half = .32 + r * .23;
-    building.box(0, y, -1.7 + half, r * 2, .071, .065, iron);
-    building.box(0, y, -1.7 - half, r * 2, .071, .065, iron);
-    for (const x of [-r, r]) building.box(x, y, -1.7, .065, .07, half * 2, iron);
-    if (y < 8) {
-      const high = y + 1.95;
-      building.tube(xyz(-r, y, -1.7 + half), xyz(mast(2.7, high) + .21, high, -1.7 + half * .76), .038, bronze, .036, 5);
-      building.tube(xyz(r, y, -1.7 + half), xyz(-mast(2.7, high) - .21, high, -1.7 + half * .76), .038, bronze, .036, 5);
-    }
-  }
-  building.box(0, 10.9, -1.7, .84, .18, .67, iron);
-  building.finish();
-  plate(parent, 'Archive stencil', ['ARCHIVE', 'SURFACE SURVEY'], 1.03, 2.27, 1.137, 2.31, .47);
-  serviceYard(parent, 'archive');
-
-  const lens = place(parent, 'Archive slow survey reflector', new THREE.BoxGeometry(.53, 2.15, .139), '#a9a185', 0, 10.06, -1.69);
-  lens.material.metalness = .72;
-  lens.material.roughness = .16;
-  lens.rotation.x = -.1;
-  const reflector = batch(lens, 'Segmented reflector backing and hinge');
-  for (const y of [-1.04, -.52, 0, .52, 1.04]) reflector.box(0, y, -.073, .565, .061, .044, oxide);
-  for (const x of [-.282, .282]) reflector.box(x, 0, -.056, .052, 2.17, .038, iron);
-  reflector.finish();
-  place(parent, 'Archive snapped marker', new THREE.BoxGeometry(.08, .56, .082), oxide, -3, .32, 2.05).rotation.z = .37;
-  const level = openWorkbench(parent, sites.archive, .82, 2.18, 2.1);
-  clipboard(parent, 'archive', .56, level, 2.14);
-  const foil = place(parent, 'Field sample archive', new THREE.IcosahedronGeometry(.105, 1), '#d5ccc1', 1.40, level + .07, 2.21);
-  foil.scale.set(1.5, .46, 1);
-  foil.rotation.set(.32, -.2, -.4);
-  foil.material.metalness = .61;
-  return lens;
-}
+const landmarkKit = { batch, xyz, atGround, place, plate, clipboard, openWorkbench,
+  serviceYard, corrugatedCanopy, header, rust, oxide, steel, iron, cream, enamel, jade, bronze, paper };
+export type LandmarkKit = typeof landmarkKit;
 
 function sampler(parent: THREE.Object3D, id: 'hollow' | 'ridge') {
   const hollow = id === 'hollow';
@@ -695,8 +514,8 @@ export function createLandmarks(basin: THREE.Object3D, blossoms: ReturnType<type
   const archiveDetail = new THREE.Group();
   pump.add(pumpDetail);
   archiveSite.add(archiveDetail);
-  pumpHouse(pumpDetail);
-  const lens = archive(archiveDetail);
+  const updateGauge = pumpHouse(pumpDetail, landmarkKit);
+  const lens = archive(archiveDetail, landmarkKit);
   const stacks = [-1.8, 1.6].map((x, i) => dustCue(pump, new THREE.CylinderGeometry(.26, .51, 15.7 - i * 1.8, 7)
     .translate(x, 8.84 - i * .9, i ? -2.45 : -2.8), '#846754'));
   const reflection = dustCue(archiveSite, new THREE.PlaneGeometry(.63, 2.85).translate(0, 10.05, -1.61), '#fff2cd');
@@ -707,7 +526,13 @@ export function createLandmarks(basin: THREE.Object3D, blossoms: ReturnType<type
   const hollowPin = new THREE.Group();
   hollow.add(hollowPin);
   sampler(hollowPin, 'hollow');
-  const flock = birds(hollow);
+  const birdFlight = new THREE.Group();
+  birdFlight.name = 'Circling desert birds';
+  basin.add(birdFlight);
+  const flock = birds(birdFlight);
+  const birdSites = ['hollow', 'ridge', 'greenhouse', 'oasis'] as const;
+  let retreat = 0, lastFlight = 0;
+  let lastBirdSite: SiteId | undefined;
   flowerIds.forEach((id, index) => book.set(id, blossoms.mesh.children[index]));
   const plotCard = new THREE.Group();
   // Flower roots are at absolute height, unlike the worm and building roots.
@@ -726,10 +551,18 @@ export function createLandmarks(basin: THREE.Object3D, blossoms: ReturnType<type
     return { id, update };
   });
 
+  const tower = book.get('watchtower')!;
+  const lightLenses = tower.getObjectByName('Pale floodlight reflectors') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  const towerGlow = signalLights(tower, 'Watchtower inward floodlight glow', [[-1.51, 7.03, -4.12], [1.51, 7.03, -4.12]], [1, .65, .22], .81);
+  const towerBeam = dustyLampBeam(tower, 'Watchtower light aimed into the yard',
+    new THREE.Vector3(.15, 7.04, -4.05), new THREE.Vector3(.15, -.77, -22), 4.2);
+
   const lab = buildLab(makeSite('lab'));
   const roamer = createAutomaticWalker(basin);
-  function updateRoamer(pose: Point, storm: number, log: FieldLog, reduced: boolean, pedestrian?: Point) {
-    roamer.update(log.journeySeconds ?? 0, log.chapter?.layout?.seed ?? 0, pose, storm, reduced, pedestrian);
+  const updateFossil = createBuriedFossil(basin);
+  function updateRoamer(pose: Point, storm: number, log: FieldLog, reduced: boolean, hour: number, clearScene: boolean) {
+    roamer.update(log.journeySeconds ?? 0, log.chapter?.layout?.seed ?? 0, pose, storm, reduced, undefined, hour,
+      clearScene && !log.grafted);
   }
 
   let colony: ReturnType<typeof createWormBed> | undefined;
@@ -748,14 +581,19 @@ export function createLandmarks(basin: THREE.Object3D, blossoms: ReturnType<type
     roamer: roamer.walker,
     updateRoamer,
     target: (id: SiteId) => book.get(id),
-    update(pose: Point, time: number, storm: number, log: FieldLog, reduced = false, pedestrian?: Point) {
-      updateRoamer(pose, storm, log, reduced, pedestrian);
+    update(pose: Point, time: number, storm: number, log: FieldLog, reduced = false, pedestrian?: Point, hour = 15.5, clearScene = true) {
+      updateFossil(pose, storm);
+      roamer.update(log.journeySeconds ?? 0, log.chapter?.layout?.seed ?? 0, pose, storm, reduced, pedestrian, hour,
+        clearScene && !log.grafted);
+      const darkness = duskWeight(hour);
       const shade = updateStructure(pose, 'pump', pumpDetail, storm, 240);
+      if (pumpDetail.visible && !reduced) updateGauge(time);
       for (const stack of stacks) {
         stack.visible = shade > .015;
         stack.material.opacity = shade * .77;
       }
       const glint = updateStructure(pose, 'archive', archiveDetail, storm, 205);
+      if (archiveDetail.visible) lens.userData.setSunlight((1 - darkness) * (1 - storm * .75));
       reflection.visible = reflectorMast.visible = glint > .015;
       const angle = reduced ? .4 : time * .028;
       const sunward = .32 + .68 * Math.pow(.5 + Math.cos(angle * 3) * .5, 6);
@@ -764,24 +602,51 @@ export function createLandmarks(basin: THREE.Object3D, blossoms: ReturnType<type
       reflection.material.opacity = glint * sunward;
       reflectorMast.material.opacity = glint * .59;
 
-      const flockDistance = distance(pose, 'hollow');
-      hollowPin.visible = flockDistance < 66;
-      const circling = (1 - THREE.MathUtils.smoothstep(flockDistance, 95, 200)) * (1 - storm);
-      for (const [i, bird] of flock.entries()) {
-        bird.visible = circling > .05;
-        bird.material.opacity = circling * .79;
-        if (bird.visible) {
-          const azimuth = .98 * i + (reduced ? .5 : time * .26);
-          const radius = 6.7 + i * 2.3;
-          bird.position.set(Math.cos(azimuth) * radius, 12 + i * .9 + .32 * Math.cos(azimuth * 2), Math.sin(azimuth) * radius);
-          bird.rotation.set(.05, -azimuth, .18);
+      hollowPin.visible = distance(pose, 'hollow') < 66;
+      const observer = pedestrian ?? pose;
+      let nearestBirdSite: SiteId = 'hollow';
+      let flockDistance = Infinity;
+      for (const id of birdSites) {
+        const gap = distance(observer, id);
+        if (gap < flockDistance) {
+          nearestBirdSite = id;
+          flockDistance = gap;
+        }
+      }
+      const birdsAt = sites[nearestBirdSite];
+      if (nearestBirdSite !== lastBirdSite) {
+        lastBirdSite = nearestBirdSite;
+        birdFlight.position.set(birdsAt.x, heightAt(birdsAt.x, birdsAt.z), birdsAt.z);
+        retreat = 0;
+      }
+      const dt = Math.min(.2, Math.max(0, time - lastFlight));
+      lastFlight = time;
+      const startled = !reduced && flockDistance < (log.grafted ? 55 : 19);
+      retreat += ((startled ? 1 : 0) - retreat) * Math.min(1, dt * (startled ? .8 : .22));
+      const circling = (1 - THREE.MathUtils.smoothstep(flockDistance, 95, 200)) * (1 - storm)
+        * (1 - darkness * .92) * (1 - retreat * (log.grafted ? 1 : .58));
+      birdFlight.visible = circling > .05;
+      if (birdFlight.visible) {
+        const dx = birdsAt.x - observer.x, dz = birdsAt.z - observer.z;
+        const flee = retreat * 23 / Math.max(flockDistance, 1);
+        for (let i = 0; i < flock.length; i++) {
+          const bird = flock[i];
+          bird.material.opacity = circling * .79;
+          const azimuth = .98 * i + (reduced ? .5 : time * (.26 + .15 * retreat));
+          const radius = 6.7 + i * 2.3 + retreat * (9 + 4 * i);
+          bird.position.set(Math.cos(azimuth) * radius + dx * flee,
+            9 + i * .9 + .32 * Math.cos(azimuth * 2) + retreat * 8,
+            Math.sin(azimuth) * radius + dz * flee);
+          bird.rotation.set(.05, -azimuth, reduced ? .18 : Math.sin(time * (1.3 + retreat * 1.7) + i) * .30);
         }
       }
 
-      for (const { id, update } of perimeter) {
-        const gap = distance(pose, id);
-        update(gap, storm);
-      }
+      for (const { id, update } of perimeter) update(distance(pose, id), storm);
+      const towerRange = distance(pose, 'watchtower');
+      const towerLight = darkness * lampPulse(time, reduced) * (1 - storm * .75);
+      towerGlow(towerLight * (1 - THREE.MathUtils.smoothstep(towerRange, 104, 204)));
+      towerBeam(towerLight * .29 * (1 - THREE.MathUtils.smoothstep(towerRange, 35, 81)));
+      lightLenses.material.color.setRGB(.86 + .14 * towerLight, .71 + .14 * towerLight, .39 + .23 * towerLight);
 
       lab.update(distance(pose, 'lab'), pedestrian ? distance(pedestrian, 'lab') : Infinity, time, reduced);
       blossoms.update(pose.x, pose.z, log);

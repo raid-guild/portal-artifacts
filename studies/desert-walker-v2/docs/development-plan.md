@@ -2,6 +2,22 @@
 
 [Phase 8 roadmap and playtest gates](immersion-plan.md#84--the-missing-perimeter) · The missing perimeter, Lab 7, Project Graft and the Sirocco report.
 
+**9.3.4 · Before the silence.** Carry the colony’s sunrise emblem from the pilot’s sleeve to the orchard billboard and harvest poster. Keep the discoveries optional and the original fieldwork intact.
+
+- **A · Walker 17.** Frame the pilot, goggles and crew snapshot through the broken canopy. Check the log and goggles independently.
+- **B · Pump House Six.** Leave the machinery bay open. Check the disconnected belt and watch the pressure gauge when the pipe knocks.
+- **C · Survey Archive.** Enter the map room on foot. Compare the two editions of the survey under the slatted window light. Return to the yard for the field paper and foil.
+
+**9.3.2 and 9.3.3 · First crossing.** Fit the controls to the pilot and make the first trip possible without a guide. Keep the controls local to the device. Keep the journey portable. Use the existing Orders screen and survey papers for directions, with no required detour or extra tutorial window.
+
+- **Controls.** Check drag and click-to-look, sensitivity and vertical inversion, keyboard rebinding and reset. Right-click, Shift+F10 and a hold on Inspect should open the same nearby actions. A tap should still open the list. Verify a short landscape screen as well as portrait.
+- **First journey.** Start without a save. Reach the pilot seat, get under way and follow the gyro. Try both the direct route and the smoke sighting. Check the instructions again after the flyby, after a pickup, on reload and after filing the report. Do not reveal the alternate outcomes in advance.
+- **Next playtest.** Observe where a new pilot hesitates before offering help. Record the camera, device, action attempted and what the pilot expected to happen.
+
+**9.3.1 · [Across the dunes](chapter-playtest.md#931--across-the-dunes)** folds the Passing Signal into the crossing, adds one unmarked fossil site and reduces rendering work during Graft and Gardener play. Keep the survey route, save format and all three outcomes unchanged.
+
+**9.2.5 · [The Quiet Between](chapter-playtest.md#925--the-quiet-between)** adds ambient details to the crossing, the cabin and the two transformed Walkers. The shared gust and growth signals follow the current scene without adding an objective.
+
 **9.2.3 and 9.2.4 · [Who owns the crossing?](chapter-playtest.md#923-and-924--who-owns-the-crossing)** connects the pilot’s page, pump readings and Lab 7 records. The cultivation bench asks before publication. Orders and the contract reflect the consequences across saves.
 
 **9.2 · [The Crossing Remembered](chapter-playtest.md#92--the-crossing-remembered)** brings the player’s route, album and recovered records together. Reopen a journey from the archive, revisit an earned film, download an illustrated report or take the save and photographs to another browser.

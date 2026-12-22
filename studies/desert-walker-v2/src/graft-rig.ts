@@ -266,7 +266,17 @@ function kneeThreads(root: THREE.Object3D, high: THREE.Object3D, low: THREE.Obje
   const radial = new THREE.Vector3();
   const point = new THREE.Vector3();
   const outward = new THREE.Vector3(0, 0, sign);
+  const lastHighPosition = new THREE.Vector3(Infinity, 0, 0);
+  const lastLowPosition = new THREE.Vector3();
+  const lastHighRotation = new THREE.Quaternion();
+  const lastLowRotation = new THREE.Quaternion();
   return () => {
+    if (lastHighPosition.equals(high.position) && lastLowPosition.equals(low.position) &&
+      lastHighRotation.equals(high.quaternion) && lastLowRotation.equals(low.quaternion)) return;
+    lastHighPosition.copy(high.position);
+    lastLowPosition.copy(low.position);
+    lastHighRotation.copy(high.quaternion);
+    lastLowRotation.copy(low.quaternion);
     for (let fiber = 0; fiber < fibers; fiber++) {
       const lift = .105 + fiber * .079;
       start.copy(leg).multiplyScalar(.76 + fiber * .03);
@@ -661,11 +671,12 @@ export function addGraftRig(walker: THREE.Object3D, low: boolean) {
 
   function update(seconds: number, phase: number, intensity: number) {
     intensity = clamp(intensity, 0, 1);
-    const breath = Math.sin(seconds * 4.3);
+    const phaseTime = seconds * 1.95;
+    const breath = Math.sin(phaseTime);
     const gait = Math.sin(TAU * phase);
     for (let i = 0; i < lobes.length; i++) {
       const { pod, carrier } = lobes[i];
-      const breathing = 1 + (.022 + .013 * intensity) * Math.sin(seconds * 4.3 + i * .61) + .017 * gait;
+      const breathing = 1 + (.025 + .021 * intensity) * Math.sin(phaseTime + i * .61) + .017 * gait;
       const size = lerp(i < 4 ? .57 : .27, 1, intensity);
       carrier.position.set(
         lerp(pod.early[0], pod.late[0], intensity),

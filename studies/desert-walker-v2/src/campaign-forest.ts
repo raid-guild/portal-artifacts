@@ -11,6 +11,7 @@ import { fern, fiddleheads, flowers, grass, shrub } from './gardener-understory'
 
 type Terrain = { sample(x: number, z: number): number; revision(): number };
 type VisibleGrove = { grove: Grove; distance: number };
+const squaredDistance = (x: number, z: number) => x * x + z * z;
 type PlantGeometry = (low: boolean) => BufferGeometry;
 type PlantBank = ReturnType<typeof createBank>;
 
@@ -30,6 +31,17 @@ function mapTreads(trail: readonly CultureContact[]) {
 }
 const turn = Math.PI * 2;
 const smooth = (from: number, through: number, value: number) => MathUtils.smoothstep(value, from, through);
+
+function flushBank(mesh: InstancedMesh) {
+  mesh.visible = mesh.count > 0;
+  if (!mesh.visible) return;
+  for (const attribute of [mesh.instanceMatrix, mesh.instanceColor]) {
+    if (!attribute) continue;
+    attribute.clearUpdateRanges();
+    attribute.addUpdateRange(0, mesh.count * attribute.itemSize);
+    attribute.needsUpdate = true;
+  }
+}
 
 function createBank(parent: Group, material: MeshStandardMaterial, name: string, build: PlantGeometry, count: number) {
   const place = (simplified: boolean) => {
@@ -56,13 +68,8 @@ function createBank(parent: Group, material: MeshStandardMaterial, name: string,
       mesh.setColorAt(mesh.count++, color);
     },
     flush() {
-      for (const mesh of near ? [near, far] : [far]) {
-        mesh.visible = mesh.count > 0;
-        if (mesh.visible) {
-          mesh.instanceMatrix.needsUpdate = true;
-          if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-        }
-      }
+      flushBank(far);
+      if (near) flushBank(near);
     },
   };
 }
@@ -111,6 +118,7 @@ function forestSoil(parent: Group) {
   mesh.visible = false;
   parent.add(mesh);
   let count = 0;
+  const grid = new Float64Array((strips + 1) * (bands + 1) * 4);
   return {
     reset(daylight: number) {
       count = 0;
@@ -119,29 +127,44 @@ function forestSoil(parent: Group) {
     light(daylight: number) { material.uniforms.daylight.value = daylight; },
     add(grove: Grove, spread: number, sample: Terrain['sample']) {
       const c = Math.cos(grove.yaw), s = Math.sin(grove.yaw);
-      const vertex = (u: number, v: number) => {
-        const rim = Math.max(Math.abs(u), Math.abs(v));
+      // Adjacent triangles share the same terrain samples.
+      for (let ix = 0; ix <= strips; ix++) {
+        const u = -1 + 2 * ix / strips;
         const along = u * 4.4 * spread;
-        const across = v * (8.3 + .9 * Math.sin(u * 2.7 + grove.seed)) * spread;
-        const x = grove.worldX + along * c + across * s;
-        const z = grove.worldZ - along * s + across * c;
-        // The same edge field at the shared vertices keeps the tiled patch continuous.
-        positions.setXYZ(count, x, sample(x, z) + .048, z);
-        edge.setX(count++, .94 * (1 - smooth(.58, .99, rim)));
-      };
+        const width = 8.3 + .9 * Math.sin(u * 2.7 + grove.seed);
+        for (let iz = 0; iz <= bands; iz++) {
+          const v = -1 + 2 * iz / bands;
+          const across = v * width * spread;
+          const x = grove.worldX + along * c + across * s;
+          const z = grove.worldZ - along * s + across * c;
+          const index = (ix * (bands + 1) + iz) * 4;
+          grid[index] = x;
+          grid[index + 1] = sample(x, z) + .048;
+          grid[index + 2] = z;
+          grid[index + 3] = .94 * (1 - smooth(.58, .99, Math.max(Math.abs(u), Math.abs(v))));
+        }
+      }
+      function vertex(index: number) {
+        positions.setXYZ(count, grid[index], grid[index + 1], grid[index + 2]);
+        edge.setX(count++, grid[index + 3]);
+      }
       for (let ix = 0; ix < strips; ix++) {
         for (let iz = 0; iz < bands; iz++) {
-          const u = -1 + 2 * ix / strips, nextU = -1 + 2 * (ix + 1) / strips;
-          const v = -1 + 2 * iz / bands, nextV = -1 + 2 * (iz + 1) / bands;
-          vertex(u, v); vertex(nextU, v); vertex(u, nextV);
-          vertex(nextU, v); vertex(nextU, nextV); vertex(u, nextV);
+          const a = (ix * (bands + 1) + iz) * 4;
+          const b = a + (bands + 1) * 4;
+          vertex(a); vertex(b); vertex(a + 4);
+          vertex(b); vertex(b + 4); vertex(a + 4);
         }
       }
     },
     flush() {
       mesh.visible = count > 0;
       geometry.setDrawRange(0, count);
-      if (count) positions.needsUpdate = edge.needsUpdate = true;
+      if (count) for (const attribute of [positions, edge]) {
+        attribute.clearUpdateRanges();
+        attribute.addUpdateRange(0, count * attribute.itemSize);
+        attribute.needsUpdate = true;
+      }
     },
   };
 }
@@ -236,15 +259,25 @@ export function createCampaignForest(parent: Object3D, log: FieldLog, terrain: T
   const viewer = new Vector3();
   const lastViewer = new Vector3(Infinity, Infinity, Infinity);
   const sample = (x: number, z: number) => terrain.sample(x, z);
+  let graftX = 0, graftZ = 0;
+  const graftPresence = (x: number, z: number) => Math.max(
+    1 - smooth(19, 44, Math.hypot(x - graftX, z - graftZ)), blightAt(x, z));
   let groves: Grove[] = [];
   let treads = new Map<string, CultureContact[]>();
   let trailLength = -1, discarded = -1, first = -1, terrainRevision = -1;
   let previousTrail: readonly CultureContact[] | undefined;
   let previousStart: CultureContact | undefined;
   let previousArchive: readonly GroveAnchor[] | undefined;
-  let lastTime = -Infinity;
+  let lastTime = -Infinity, matureAt = -Infinity;
   let previousLow = false;
   let previousCompact = false;
+  let lastWalkerX = Infinity, lastWalkerZ = Infinity;
+  let candidates: VisibleGrove[] = [];
+  const visible: VisibleGrove[] = [];
+  const lastSelection: VisibleGrove[] = [];
+  const select = (a: VisibleGrove, b: VisibleGrove) => a.distance - b.distance || a.grove.seed - b.grove.seed;
+  const plantTier = (distance: number, low: boolean, compact: boolean) =>
+    !low && distance < 21 ** 2 ? 2 : distance < (compact ? 16 : low ? 21 : 34) ** 2 ? 1 : 0;
   let organismMotion = true;
 
   function populate(entry: VisibleGrove, now: number, low: boolean, compact: boolean) {
@@ -253,8 +286,9 @@ export function createCampaignForest(parent: Object3D, log: FieldLog, terrain: T
     if (age < 1) return;
     let random = randomSequence(grove.seed * 12553 + 27631);
     const c = Math.cos(grove.yaw), s = Math.sin(grove.yaw);
-    const detail = !low && distance < 21;
-    const nearby = distance < (compact ? 16 : low ? 21 : 34);
+    const tier = plantTier(distance, low, compact);
+    const detail = tier === 2;
+    const nearby = tier > 0;
     const scale = smooth(1, 18, age);
     if (age >= 2) soil.add(grove, .40 + .60 * smooth(2, 31, age), sample);
     function clearTreads(x: number, z: number) {
@@ -355,6 +389,7 @@ export function createCampaignForest(parent: Object3D, log: FieldLog, terrain: T
         first = start;
         previousArchive = culture.groves;
         groves = collectGroves(trail, start, removed, previousArchive);
+        candidates = groves.map(grove => ({ grove, distance: Infinity }));
         // Older routes retain a sparse record of the tread lane along with their groves.
         treads = mapTreads(previousArchive?.length
           ? [...groves.slice(0, previousArchive.length), ...trail] : trail);
@@ -366,59 +401,83 @@ export function createCampaignForest(parent: Object3D, log: FieldLog, terrain: T
       if (camera) parent.worldToLocal(viewer.copy(camera.position));
       else viewer.set(walkerX, sample(walkerX, walkerZ) + 4, walkerZ);
       // Include the Walker's vicinity for the rear feed while letting an elevated drone look farther.
-      const distance = (grove: Grove) => Math.min(
-        Math.hypot(grove.worldX - viewer.x, grove.worldZ - viewer.z),
-        Math.hypot(grove.worldX - walkerX, grove.worldZ - walkerZ));
-      const moving = lastViewer.distanceToSquared(viewer) >= (compact ? 5.5 ** 2 : 4);
+      const movementLimit = compact ? 5.5 ** 2 : 4;
+      const moving = lastViewer.distanceToSquared(viewer) >= movementLimit ||
+        squaredDistance(walkerX - lastWalkerX, walkerZ - lastWalkerZ) >= movementLimit;
       const revision = terrain.revision();
       const elapsed = age - lastTime;
       // Fold nearby wake changes into a terrain, movement or growth update when possible.
       // The time bound also paints the last wake after parking short of the movement threshold.
       const blightDue = (!compact || elapsed >= .5) && blightPending();
-      const rebuild = changed || blightDue || terrainRevision !== revision || moving ||
-        previousLow !== low || previousCompact !== compact || elapsed < 0 ||
-        (elapsed >= .3 && age - groves[groves.length - 1].at < 65);
+      const mustRebuild = changed || blightDue || terrainRevision !== revision ||
+        previousLow !== low || previousCompact !== compact || elapsed < 0;
+      const growing = lastTime < matureAt;
       const daylight = (1 - night * .94) * (1 - storm * .95);
       clock.value = reducedMotion ? 0 : time;
       breeze.value = .43 + storm * .34;
       soil.light(.20 + .80 * daylight);
-      if (rebuild) {
-        syncBlight();
+      let rebuilt = false;
+      if (mustRebuild || moving || (growing && elapsed >= .3)) {
         lastViewer.copy(viewer);
-        lastTime = age;
-        previousLow = low;
-        previousCompact = compact;
-        terrainRevision = revision;
-        const range = low ? 87 : 134;
-        const visible: VisibleGrove[] = [];
-        for (const grove of groves) {
-          const d = distance(grove);
-          if (d < range) visible.push({ grove, distance: d });
+        lastWalkerX = walkerX;
+        lastWalkerZ = walkerZ;
+        const range = (low ? 87 : 134) ** 2;
+        visible.length = 0;
+        for (const entry of candidates) {
+          const { worldX: x, worldZ: z } = entry.grove;
+          entry.distance = Math.min(squaredDistance(x - viewer.x, z - viewer.z),
+            squaredDistance(x - walkerX, z - walkerZ));
+          if (entry.distance < range) visible.push(entry);
         }
-        visible.sort((a, b) => a.distance - b.distance || a.grove.seed - b.grove.seed);
+        visible.sort(select);
         const limit = Math.min(low ? 22 : capacity, visible.length);
-        for (const instances of banks) instances.reset();
-        soil.reset(.20 + .80 * daylight);
-        anchors.length = 0;
-        for (let i = 0; i < limit; i++) {
+        // A mature forest usually retains its geometry when the observer moves within its current detail bands.
+        const sameSelection = lastSelection.length === limit && lastSelection.every((previous, i) => {
           const entry = visible[i];
-          populate(entry, age, low, compact);
-          const { grove } = entry;
-          if (anchors.length >= (low ? 3 : 6) || entry.distance > 92 || age - grove.at < 22) continue;
-          const lateral = grove.seed % 2 ? 4.5 : -4.5;
-          const x = grove.worldX + Math.sin(grove.yaw) * lateral;
-          const z = grove.worldZ + Math.cos(grove.yaw) * lateral;
-          if (anchors.some(anchor => Math.hypot(anchor.x - x, anchor.z - z) < 17)) continue;
-          anchors.push({ x, y: sample(x, z), z, age: age - grove.at, seed: grove.seed });
+          return entry.grove === previous.grove &&
+            plantTier(entry.distance, low, compact) === plantTier(previous.distance, low, compact) &&
+            (entry.distance > 92 ** 2) === (previous.distance > 92 ** 2);
+        });
+        if (mustRebuild || growing || !sameSelection || blightPending()) {
+          rebuilt = true;
+          syncBlight();
+          lastTime = age;
+          previousLow = low;
+          previousCompact = compact;
+          terrainRevision = revision;
+          lastSelection.length = limit;
+          for (const instances of banks) instances.reset();
+          soil.reset(.20 + .80 * daylight);
+          anchors.length = 0;
+          matureAt = -Infinity;
+          for (let i = 0; i < limit; i++) {
+            const entry = visible[i];
+            const { grove, distance } = entry;
+            matureAt = Math.max(matureAt, grove.at + 64);
+            const previous = lastSelection[i];
+            if (previous) {
+              previous.grove = grove;
+              previous.distance = distance;
+            } else lastSelection[i] = { grove, distance };
+            populate(entry, age, low, compact);
+            if (anchors.length >= (low ? 3 : 6) || distance > 92 ** 2 || age - grove.at < 22) continue;
+            const lateral = grove.seed % 2 ? 4.5 : -4.5;
+            const x = grove.worldX + Math.sin(grove.yaw) * lateral;
+            const z = grove.worldZ + Math.cos(grove.yaw) * lateral;
+            if (anchors.some(anchor => squaredDistance(anchor.x - x, anchor.z - z) < 17 ** 2)) continue;
+            anchors.push({ x, y: sample(x, z), z, age: age - grove.at, seed: grove.seed });
+          }
+          for (const instances of banks) instances.flush();
+          soil.flush();
         }
-        for (const instances of banks) instances.flush();
-        soil.flush();
       }
       const motionChanged = organismMotion !== !reducedMotion;
       organismMotion = !reducedMotion;
-      if (organismMotion || rebuild || motionChanged) {
+      if (organismMotion || moving || rebuilt || motionChanged) {
+        graftX = walkerX;
+        graftZ = walkerZ;
         life.updateCampaign(anchors, reducedMotion ? 0 : time, viewer, light, daylight,
-          (1 - smooth(.08, .94, storm)) * (1 - smooth(.26, .92, night)), sample);
+          (1 - smooth(.08, .94, storm)) * (1 - smooth(.26, .92, night)), sample, log.grafted ? graftPresence : undefined);
       }
     },
   };
