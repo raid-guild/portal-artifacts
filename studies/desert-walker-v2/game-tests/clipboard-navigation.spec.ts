@@ -124,3 +124,41 @@ for (const [fixture, siteId, viewport] of [
     expect(errors).toEqual([]);
   });
 }
+
+test.describe('mobile gyro picker', () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 740 } });
+
+  test('walking updates the range without rewriting the open waypoint list', async ({ page }) => {
+    const slot = parseSave(await readFile('game-tests/fixtures/Walker-17-Approach.json', 'utf8'));
+    Object.assign(slot.journey, {
+      pose: { x: 0, z: 0, yaw: 0 }, route: [{ x: 0, z: 0 }], distance: 0, prints: [],
+      stable: false, throttle: .8, fieldLog: { seen: false, recovered: false, relayReceived: true, waypoint: 'oasis', notes: '' },
+    });
+    const { canvas, tick, errors } = await load(page, 'walking-gyro', slot);
+    await page.keyboard.press('w');
+    await tick(.2, 20);
+    await expect(canvas).toHaveAttribute('data-drive', 'walking');
+    await page.keyboard.press('j');
+    const picker = page.locator('#track-waypoint');
+    const reading = page.locator('#clipboard .chart-details');
+    await expect(picker.locator('[value="contact"]')).toHaveText('Possible contact');
+    const initial = await reading.textContent();
+    await picker.focus();
+    // Native Android pickers refresh when an option text node is replaced, even with identical text.
+    await picker.evaluate(node => {
+      const observer = new MutationObserver(records => {
+        node.dataset.rewrites = String(records.length);
+      });
+      observer.observe(node, { childList: true, characterData: true, subtree: true });
+    });
+    await tick(.2, 40);
+    await expect(reading).not.toHaveText(initial!);
+    expect(await picker.getAttribute('data-rewrites')).toBeNull();
+    await picker.selectOption('contact');
+    await tick(.2, 20);
+    await expect(picker).toHaveValue('contact');
+    await expect(reading).toContainText('Possible contact');
+    await expect(canvas).toHaveAttribute('data-drive', 'walking');
+    expect(errors).toEqual([]);
+  });
+});
