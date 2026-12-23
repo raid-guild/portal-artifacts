@@ -403,6 +403,7 @@ export function buildGraftHangar(detail: THREE.Group) {
   const pilot = bones(hull, 'Pilot fused to the X19 seat', [1.91, 1.38, -16.1], -.91, 'graft');
   pilot.scale.setScalar(1.03);
   pilot.rotation.z = -.13;
+  const pilotGlint = signalLights(pilot, 'Graft pilot glint', [[.042, 1.26, .079], [.08, 1.056, .25]], [.28, .91, .79], .4);
   for (const x of [-2.72, .57]) for (const side of [-1, 1]) {
     walkLeg(shell, flesh, x, -16.38 + side * .89, side, Math.sign(x), side > 0 || x > 0);
   }
@@ -611,8 +612,9 @@ export function buildGraftHangar(detail: THREE.Group) {
   bits.finish();
   const glint = signalLights(detail, 'Shutdown record glint', [[7.26, shutDesk + .105, -17.88], [7.62, shutDesk + .105, -17.73]],
     [.28, .91, .79], .33);
-  return (strength: number) => {
+  return (strength: number, pilotStrength: number) => {
     glint(strength);
+    pilotGlint(pilotStrength);
     paperGlow.visible = strength > 0;
     paperGlow.material.opacity = strength * .62;
   };

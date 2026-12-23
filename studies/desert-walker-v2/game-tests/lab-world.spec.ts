@@ -83,3 +83,16 @@ test('stairs guidance points back toward the hangar stairs', () => {
     else Reflect.deleteProperty(globalThis, '__GAME__');
   }
 });
+
+test('the lower hangar landing has a flat passage between the stair and Graft', () => {
+  const lab = sites.lab;
+  for (const z of [-12.2, -12.8, -13.4]) {
+    for (let step = 0; step < 56; step++) {
+      const x = 1 + step / 10;
+      expect(labFloor(x, z)).toBeCloseTo(.12);
+      expect(canWalkPastLandmarks(lab.x + x + .1, lab.z + z, lab.x + x, lab.z + z)).toBe(true);
+      expect(canWalkPastLandmarks(lab.x + x, lab.z + z, lab.x + x + .1, lab.z + z)).toBe(true);
+    }
+  }
+  expect(canWalkPastLandmarks(lab.x + 1, lab.z - 13.7, lab.x + 1, lab.z - 13.4)).toBe(false);
+});

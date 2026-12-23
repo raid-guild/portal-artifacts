@@ -2,7 +2,7 @@
 export const labUpper = { minX: -8, maxX: 8, minZ: -8, maxZ: 11, y: 2.6 };
 export const labHangar = { minX: -9.1, maxX: 9.1, minZ: -20, maxZ: -8, y: .12 };
 export const labFrontStair = { minX: -2.55, maxX: 2.55, minZ: 11, maxZ: 17.2 };
-export const labRearStair = { minX: 5.25, maxX: 7.9, minZ: -13.4, maxZ: -8 };
+export const labRearStair = { minX: 5.25, maxX: 7.9, minZ: -12.1, maxZ: -8 };
 
 type Bounds = { minX: number; maxX: number; minZ: number; maxZ: number };
 export type LabBlock = Bounds & { minY?: number };
