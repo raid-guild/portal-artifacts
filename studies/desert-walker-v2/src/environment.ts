@@ -562,7 +562,7 @@ export async function addEnvironment(scene: THREE.Scene, dunes = false, log?: Fi
     },
     setPose(pose: BasinPose, origin: THREE.Vector3, contacts: readonly Landing[] = [], clock?: number) {
       const { x, z } = pose;
-      if (__GAME__) labHaze = labHazeAt(pose);
+      if (__GAME__) labHaze = labHazeAt(pose) * (log?.grafted ? .16 : 1);
       yaw = pose.yaw;
       // The Walker and shadow volume stay near the camera. Convert fixed basin
       // landmarks to this moving frame, and let the floor sample the same basin.

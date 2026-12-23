@@ -909,6 +909,7 @@ type Cab = Module & {
   restoreInstruments(save: JourneyInstruments): void;
   recordRoute(): void;
   refreshReceiver(): void;
+  openClipboard?(): void;
   markWaypoint?(point: PointToMark): boolean;
 };
 
@@ -1416,6 +1417,7 @@ export function makeCab(ctx: Voyage) {
         radioState = '';
         syncRadio();
       },
+      openClipboard: map.openClipboard,
       markWaypoint: map.markWaypoint,
     } : {}),
     actions: () => actions,

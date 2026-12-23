@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { addExterior } from './exterior';
 import { avoidLandmarks, avoidRoamer, avoidWreck, type FieldLog } from './discovery';
+import { sites } from './chapter';
+import { labHazeAt } from './lab-conditions';
 import { createGraftShoreAssist } from './graft-shore';
 import { boundaryAt } from './survey-boundary';
 import { heightAt } from './terrain';
@@ -31,6 +33,7 @@ type Options = {
   log: FieldLog;
   roamer(): {x: number; z: number} | undefined;
   updateTerrain(pose: Pose, camera: THREE.Camera, distance: number, frame: GraftFrame, film: boolean, exterior?: boolean): void;
+  openClipboard(): void;
   paused(): boolean;
   sound(): boolean;
 };
@@ -241,7 +244,12 @@ export function createGraftCampaign(options: Options) {
   const sound = button('sound', 'Sound off', () => document.getElementById('sound')?.click());
   const photos = document.createElement('div');
   photos.id = 'graft-photos';
-  cameras.append(...presets, tendril, sound, photos);
+  const clipboard = button('clipboard', 'Clipboard', () => {
+    clearInputs();
+    steer = 0;
+    options.openClipboard();
+  });
+  cameras.append(...presets, tendril, sound, photos, clipboard);
   panel.append(meter, pulseRow, movement, cameras);
   const witnessEdge = document.createElement('div');
   witnessEdge.id = 'graft-witness-edge';
@@ -284,7 +292,7 @@ export function createGraftCampaign(options: Options) {
   }
 
   function strike() {
-    if (options.paused() || view !== 'heart' || document.querySelector('dialog[open]')) return 'ignored';
+    if (!controlsEnabled() || view !== 'heart') return 'ignored';
     const outcome = pulse.strike();
     if (outcome === 'perfect' || outcome === 'good') {
       audio.accent(pulse.active, pulse.charge / pulseGoal, pulse.measure().perfectSync);
@@ -326,6 +334,10 @@ export function createGraftCampaign(options: Options) {
   canvas.addEventListener('pointerdown', event => {
     if (!controlsEnabled() || event.button !== 0) return;
     event.stopImmediatePropagation();
+    if (view === 'heart') {
+      if (event.isPrimary) strike();
+      return;
+    }
     if (view !== 'witness' && view !== 'tracking') return;
     if (pointer) return;
     canvas.setPointerCapture(event.pointerId);
@@ -432,6 +444,7 @@ export function createGraftCampaign(options: Options) {
         : canvas.dataset.witness === 'folding' ? 'Witness folding' : '');
     if (status.textContent !== state) status.textContent = state;
     pulseRow.hidden = shot !== 'heart';
+    panel.toggleAttribute('data-heart', !pulseRow.hidden);
     for (const [index, item] of moves.entries()) item.setAttribute('aria-pressed', String(motion === (['rest', 'walk', 'gallop'] as const)[index]));
     for (const [index, item] of presets.entries()) item.setAttribute('aria-pressed', String(shot === (['tracking', 'eyes', 'heart'] as const)[index]));
     tendril.setAttribute('aria-pressed', String(deployed));
@@ -448,12 +461,13 @@ export function createGraftCampaign(options: Options) {
       }
       pulseRow.toggleAttribute('data-sync', rhythm.perfectSync);
       strikeButton.setAttribute('aria-disabled', String(pulse.active));
-      strikeButton.style.setProperty('--graft-beat', rhythm.beatPhase.toFixed(3) + 'turn');
+      strikeButton.toggleAttribute('data-on-beat', rhythm.onBeat);
+      strikeButton.style.setProperty('--graft-beat', rhythm.beatPhase.toFixed(3));
       strikeButton.style.setProperty('--graft-hit', String(Math.max(
         1 - rhythm.nextBeatSeconds / pulseWindow, 1 - rhythm.beatPhase * 4, rhythm.hit, 0)));
       const help = rhythm.perfectSync ? 'Perfect Sync' : pulse.active ? 'Pulse locked' :
         rhythm.hit && rhythm.outcome === 'perfect' ? 'Perfect' :
-        rhythm.hit ? 'Good' : rhythm.miss ? 'Find the next thump' : 'Space or tap on the first thump';
+        rhythm.hit ? 'Good' : rhythm.miss ? 'Find the next thump' : 'Tap on the first thump';
       if (pulseHelp.textContent !== help) pulseHelp.textContent = help;
     }
   }
@@ -561,7 +575,7 @@ export function createGraftCampaign(options: Options) {
 
   function loop(time: number) {
     requestAnimationFrame(loop);
-    if (options.paused() || document.hidden || canvas.dataset.retrieval || filmTime !== undefined || canvas.inert) {
+    if (!controlsEnabled() || document.hidden || filmTime !== undefined || canvas.inert) {
       lastTime = undefined;
       if (soundOn) { soundOn = false; audio.setEnabled(false); }
       clearInputs();
@@ -588,23 +602,34 @@ export function createGraftCampaign(options: Options) {
   });
   observer.observe(canvas, { attributes: true, attributeFilter: ['data-retrieval'] });
 
+  function resetFilmRun() {
+    travelPose = { ...pose };
+    const { x, z } = sites.lab;
+    const dx = pose.x - x, dz = pose.z - z;
+    const distance = Math.hypot(dx, dz);
+    if (labHazeAt(pose) > 0) {
+      // Stage close approaches beyond the roof and turn toward the open basin.
+      // Only the film uses this mark. The journey resumes at its saved pose.
+      const yaw = distance > .01 ? Math.atan2(dz, -dx) : Math.PI / 2;
+      const start = Math.max(46, distance);
+      travelPose = { x: x - Math.cos(yaw) * start, z: z + Math.sin(yaw) * start, yaw };
+    }
+    sampleHeading();
+    drive.reset();
+    wake.reset();
+  }
+
   function drawFilm(seconds: number, aspect: number) {
     if (filmTime === undefined) {
       filmTime = 0;
-      travelPose = { ...pose };
-      sampleHeading();
-      drive.reset();
-      wake.reset();
+      resetFilmRun();
       heart ??= createGraftHeart(low);
       film = createGraftTransformation({ renderer, scene, walker, heart, eyes, witness, low, reduced: reduced.matches });
       audio.setEnabled(false);
     }
     if (seconds < filmTime) {
       filmTime = 0;
-      travelPose = { ...pose };
-      sampleHeading();
-      drive.reset();
-      wake.reset();
+      resetFilmRun();
     }
     const from = Math.max(6, filmTime);
     filmTime = seconds;
@@ -654,7 +679,8 @@ export function createGraftCampaign(options: Options) {
     get driveState(): 'walking' | 'parked' { return motion === 'rest' ? 'parked' : 'walking'; },
     get pose() { return pose; },
     qa: {
-      measure: () => ({ ...pulse.measure(), view: shotView(), motion, pose: { ...pose }, meters, extension: witness.extension }),
+      measure: () => ({ ...pulse.measure(), view: shotView(), motion, pose: { ...pose }, meters, extension: witness.extension,
+        filmPose: filmTime === undefined ? undefined : { ...travelPose } }),
       step(dt: number) { step(dt); draw(); },
       strike() { const result = strike(); draw(); return result; },
     },

@@ -20,7 +20,7 @@ function measure(page: Page): Promise<Measurement> {
   return page.evaluate(() => Reflect.get(window, 'walkerGraft').measure());
 }
 
-test('the fused Walker travels, steers, extends Witness, and recovers from Frenzy', async ({ page }) => {
+async function loadWithGraftClock(page: Page) {
   await page.addInitScript(() => {
     localStorage.setItem('walker:game-settings:v1', JSON.stringify({ quality: 'low', sound: false }));
     const nativeFrame = window.requestAnimationFrame.bind(window);
@@ -28,11 +28,16 @@ test('the fused Walker travels, steers, extends Witness, and recovers from Frenz
       nativeFrame(() => nativeFrame(() => resolve()));
     }));
   });
-  const { canvas, tick, click, errors } = await load(page, '91-Graft');
-  // Give the callback already queued on Chromium's clock a chance to
-  // move the live loop onto field-trial's controlled frame scheduler.
+  const session = await load(page, '91-Graft');
+  // Let the callback queued on Chromium's clock move the live loop onto
+  // field-trial's controlled frame scheduler before stepping simulation time.
   await page.evaluate(() => Reflect.get(window, 'waitForGraftFrame')());
-  await tick(.01);
+  await session.tick(.01);
+  return session;
+}
+
+test('the fused Walker travels, steers, extends Witness, and recovers from Frenzy', async ({ page }) => {
+  const { canvas, tick, click, errors } = await loadWithGraftClock(page);
   await expect(canvas).toHaveAttribute('data-grafted', 'true');
   await expect(page.locator('#inspect')).toBeHidden();
   await expect(page.locator('#fieldwork-actions')).toBeHidden();
@@ -144,4 +149,62 @@ test('Gallop turns away from the lake and clears the Sirocco berth', async ({ pa
   expect(Math.hypot(end.pose.x - start.x, end.pose.z - start.z)).toBeGreaterThan(4);
   expect(end.meters).toBeGreaterThan(4);
   expect(errors).toEqual([]);
+});
+
+test.describe('Graft touch controls', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test('the Heart is easy to tap and the Clipboard pauses free play', async ({ page }, info) => {
+    const { canvas, tick, errors } = await loadWithGraftClock(page);
+    await page.locator('#graft-heart').tap();
+    await tick(.06, 3);
+    await expect(canvas).toHaveAttribute('data-camera', 'graft-heart');
+    const button = page.locator('#graft-strike');
+    for (const [width, height] of [[390, 844], [844, 390]]) {
+      await page.setViewportSize({ width, height });
+      await expect(button).toBeVisible();
+      const rect = (await button.boundingBox())!;
+      expect(rect.width).toBeGreaterThanOrEqual(240);
+      expect(rect.height).toBeGreaterThanOrEqual(72);
+      expect(rect.y).toBeGreaterThan(0);
+      expect(rect.y + rect.height).toBeLessThan(height);
+      await page.screenshot({ path: info.outputPath('heart-' + width + '.jpg'), quality: 90 });
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    const advance = async (seconds: number) => {
+      const frames = Math.max(1, Math.ceil(seconds / .08));
+      await tick(seconds / frames, frames);
+    };
+    await advance((await measure(page)).nextBeatSeconds);
+    await advance((await measure(page)).nextBeatSeconds - .175);
+    await expect(button).toHaveAttribute('data-on-beat', '');
+    await button.tap();
+    expect((await measure(page)).charge).toBe(1);
+    await advance((await measure(page)).nextBeatSeconds);
+    await advance((await measure(page)).nextBeatSeconds + .175);
+    await canvas.tap({ position: { x: 180, y: 250 } });
+    expect((await measure(page)).charge).toBe(2);
+
+    await page.locator('#graft-tracking').tap();
+    await tick(.05);
+    await expect(button).toBeHidden();
+    await page.locator('#graft-walk').tap();
+    await tick(.09, 8);
+    await page.locator('#graft-clipboard').tap();
+    await expect(page.getByRole('heading', { name: 'Survey clipboard' })).toBeVisible();
+    await expect(page.locator('#clipboard canvas')).toBeVisible();
+    const atOpen = await measure(page);
+    await tick(.09, 8);
+    expect((await measure(page)).pose).toEqual(atOpen.pose);
+    await page.locator('#field-notes').fill('Seen from Graft');
+    await page.locator('#photo-journal').tap();
+    await expect(page.getByRole('heading', { name: 'Photos', exact: true })).toBeVisible();
+    await page.locator('#photo-back').tap();
+    await expect(page.locator('#field-notes')).toHaveValue('Seen from Graft');
+    await page.locator('#put-down').tap();
+    await tick(.09, 8);
+    expect((await measure(page)).meters).toBeGreaterThan(atOpen.meters);
+    await expect(page.locator('#inspect')).toBeHidden();
+    expect(errors).toEqual([]);
+  });
 });

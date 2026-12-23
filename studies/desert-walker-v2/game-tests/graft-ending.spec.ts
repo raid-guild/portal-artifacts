@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { sites } from '../src/chapter';
 import { canInstallGraft } from '../src/research';
 import { parseSave, type Slot } from '../src/saves';
 import { load, strikeHarvest } from './field-trial';
@@ -40,7 +41,10 @@ test('Graft commits after explicit consent, keeps a pre-merge save and earns the
   await page.addInitScript(() => {
     localStorage.setItem('walker:game-settings:v1', JSON.stringify({ sound: false, quality: 'low' }));
   });
-  const { canvas, click, tick, errors } = await load(page, '91-Choice');
+  const slot = fixture('Choice');
+  const { x, z } = sites.lab;
+  slot.journey.pose = { x, z: z + 26, yaw: -Math.PI / 2 };
+  const { canvas, click, tick, errors } = await load(page, '91-Choice', slot);
   const initial = (await slots(page))[0];
   await click('stand');
   await tick(.4, 2);
@@ -125,7 +129,13 @@ test('Graft commits after explicit consent, keeps a pre-merge save and earns the
   expect(backup.journey.fieldLog!.grafted).toBeUndefined();
   expect(backup.journey.fieldLog!.chapter!.culture!.armed).toBe(true);
 
-  await tick(14.7);
+  const filmPose = () => page.evaluate(() => Reflect.get(window, 'walkerGraft').measure().filmPose);
+  await tick(5);
+  const staged = await filmPose();
+  expect(staged.z).toBeGreaterThan(slot.journey.pose.z);
+  expect(staged.yaw).toBeCloseTo(Math.PI / 2);
+  await tick(9.7);
+  expect((await filmPose()).z).toBeGreaterThan(staged.z + 1);
   await expect(page.locator('#retrieval-captions')).toHaveText('Quarantine the planet.');
   await page.keyboard.press('Escape');
   await expect(page.locator('#ending-credits')).toHaveAttribute('data-ending', 'graft');
@@ -137,5 +147,7 @@ test('Graft commits after explicit consent, keeps a pre-merge save and earns the
   await expect(page.locator('#ending-credits')).toHaveCount(0);
   await expect(canvas).not.toHaveAttribute('data-retrieval', 'film');
   expect((await slots(page)).find(slot => slot.id === initial.id)?.journey.pose).toEqual(merged.journey.pose);
+  const restored = await page.evaluate(() => Reflect.get(window, 'walkerGraft').measure().pose);
+  expect(restored).toEqual(merged.journey.pose);
   expect(errors).toEqual([]);
 });

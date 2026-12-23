@@ -61,15 +61,14 @@ export function createGraftTransformation({ renderer, scene, walker, heart, eyes
       walker.localToWorld(target);
       camera.fov = 40 + release * 8 + portrait * 10;
     } else if (seconds < 10.9 && !reduced) {
-      // Briefly see the basin through the Witness before returning to the
-      // original field of view. No synthetic zoom or abrupt handheld shake.
+      // The Walker runs toward the camera, with the wake trailing beyond it.
       const sweep = smoothstep(seconds, 9.1, 10.9);
-      witness.focus.getWorldPosition(eye);
-      forward.set(-1, -.14, lerp(-.39, .19, sweep)).normalize();
-      walker.getWorldQuaternion(camera.quaternion);
-      forward.applyQuaternion(camera.quaternion);
-      target.copy(eye).addScaledVector(forward, 40);
-      camera.fov = 57;
+      const portrait = smoothstep(1.18 - aspect, 0, .67);
+      eye.set(lerp(-17.5, -14.8, sweep) - portrait * 8.5, 6.4, lerp(-12.5, -16.7, sweep) - portrait * 4);
+      target.set(lerp(-.65, .7, sweep), 3.65, -.15);
+      walker.localToWorld(eye);
+      walker.localToWorld(target);
+      camera.fov = 42 + portrait * 10;
     } else {
       const swell = reduced ? .52 : smoothstep(seconds, 10.9, 18);
       // Keep the legs clear of the bottom crop as the camera widens into the
