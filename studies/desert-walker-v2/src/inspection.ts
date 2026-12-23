@@ -646,6 +646,7 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     ...controls,
     ...(__GAME__ ? {
       showThrottle, contextActions, bench, renderBench,
+      openClipboard: cab.openClipboard,
       markWaypoint: cab.markWaypoint,
       recoverGoggles() { return goggles?.recover() ?? false; },
       stopResonance() { resonance?.stop(); },
@@ -676,6 +677,7 @@ export function inspection(base:Base, deck:Deck, release:()=>void, systemHit:(e:
     repairAtMonitor(target: Fault): void;
     showThrottle(): void;
     contextActions(): Action[];
+    openClipboard?(): void;
     markWaypoint?(point: PointToMark): boolean;
     recoverGoggles(): boolean;
     refreshDrive(): void;

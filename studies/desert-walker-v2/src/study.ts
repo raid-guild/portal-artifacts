@@ -1337,6 +1337,7 @@ async function start(saved?: Journey, slotId = '',
       log: fieldLog, low: lowForestDetail(), reduced: reducedMotion,
       updateTerrain: updateMergedTerrain,
       roamer: () => roamer?.position,
+      openClipboard: () => instruments?.openClipboard?.(),
       paused: () => pausedAt !== null,
       sound: () => canvas.dataset.sound === 'on',
     });

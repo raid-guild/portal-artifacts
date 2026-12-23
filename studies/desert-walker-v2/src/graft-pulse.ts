@@ -1,13 +1,13 @@
-import { resonanceCharge, resonanceGoal, resonanceGoodWindow, resonancePerfectWindow, resonanceSyncStreak, type ResonanceVerdict } from './resonance-rules';
+import { resonanceCharge, resonanceGoal, resonancePerfectWindow, resonanceSyncStreak, type ResonanceVerdict } from './resonance-rules';
 
 // Simulation time keeps the heartbeat, timing window and cinematic in sync
 // when playback pauses, slows, or steps frame by frame.
 export type PulseStage = 'ready' | 'contraction' | 'face' | 'release' | 'frenzy' | 'recovery';
 export type PulseStrike = ResonanceVerdict | 'ignored';
-export const pulseWindow = resonanceGoodWindow;
+export const pulseWindow = .20;
 export const pulseGoal = resonanceGoal;
 const restingBpm = 68;
-const maximumChargeTempo = 50;
+const maximumChargeTempo = 32;
 const timingEpsilon = 1e-7;
 
 // Keep the valve closure distinct as Pulse accelerates, with a longer rest
@@ -117,9 +117,12 @@ export function createGraftPulse() {
 
   function measure() {
     const period = nextBeatAt - lastBeatAt;
+    const before = nextBeatAt - time, after = time - lastBeatAt;
+    const candidate = before < after ? beat + 1 : beat;
+    const onBeat = stage === 'ready' && candidate > lastScoredBeat && Math.min(before, after) <= pulseWindow + timingEpsilon;
     const hit = outcome === 'perfect' || outcome === 'good' ? Math.max(0, 1 - (time - strikeAt) / .36) : 0;
     return {
-      stage, charge, surge, outcome, bpm: 60 / period, perfectChain,
+      stage, charge, surge, outcome, onBeat, bpm: 60 / period, perfectChain,
       perfectSync: stage !== 'ready' && perfectChain >= resonanceSyncStreak,
       beatPhase: Math.max(0, Math.min(1, (time - lastBeatAt) / period)),
       hit, miss: outcome === 'miss' ? Math.max(0, 1 - (time - strikeAt) / .38) : 0,

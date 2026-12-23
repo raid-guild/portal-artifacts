@@ -138,7 +138,7 @@ function checkMotion(drive, walker, legs, name, count, pace) {
   return summary;
 }
 
-function checkPulse(createGraftPulse) {
+function checkPulse(createGraftPulse, pulseWindow) {
   const pulse = createGraftPulse();
   const beat = () => {
     pulse.update(pulse.measure().nextBeatSeconds, true);
@@ -151,7 +151,7 @@ function checkPulse(createGraftPulse) {
   assert.equal(beat(), 'perfect');
   assert.equal(pulse.strike(), 'ignored');
   assert.equal(pulse.charge, 2);
-  pulse.update(pulse.measure().nextBeatSeconds + .185, true);
+  pulse.update(pulse.measure().nextBeatSeconds + pulseWindow + .035, true);
   assert.equal(pulse.charge, 1, 'An unplayed beat removes exactly one charge');
   assert.equal(pulse.strike(), 'ignored', 'An expired beat cannot score twice');
   assert.equal(pulse.measure().perfectChain, 0);
@@ -163,7 +163,7 @@ function checkPulse(createGraftPulse) {
 
   pulse.reset();
   for (let i = 1; i <= 12; i++) {
-    pulse.update(pulse.measure().nextBeatSeconds - .11, true);
+    pulse.update(pulse.measure().nextBeatSeconds - .175, true);
     assert.equal(pulse.strike(), 'good');
     assert.equal(pulse.charge, i);
     pulse.update(pulse.measure().nextBeatSeconds, true);
@@ -208,8 +208,8 @@ const vite = await createServer({
 });
 try {
   const { createGraftDrive } = await vite.ssrLoadModule('/src/graft-drive.ts');
-  const { createGraftPulse } = await vite.ssrLoadModule('/src/graft-pulse.ts');
-  checkPulse(createGraftPulse);
+  const { createGraftPulse, pulseWindow } = await vite.ssrLoadModule('/src/graft-pulse.ts');
+  checkPulse(createGraftPulse, pulseWindow);
   const walker = await readKinematicWalker();
   const drive = createGraftDrive(walker);
   const legs = legParts(walker);
