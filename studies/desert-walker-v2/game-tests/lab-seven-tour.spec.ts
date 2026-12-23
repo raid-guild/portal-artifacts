@@ -3,14 +3,16 @@ import { readFileSync } from 'node:fs';
 import { parseSave } from '../src/saves';
 import { load } from './field-trial';
 
-function recordGlint(page: Page) {
-  return page.evaluate(() => {
-    const cue = window.walkerModel!.parent!.getObjectByName('Shutdown record glint') as import('three').Points<
+function glint(page: Page, name = 'Shutdown record glint') {
+  return page.evaluate(name => {
+    const cue = window.walkerModel!.parent!.getObjectByName(name) as import('three').Points<
       import('three').BufferGeometry, import('three').ShaderMaterial
     >;
     return cue.visible ? Number(cue.material.uniforms.light.value) : 0;
-  });
+  }, name);
 }
+
+const pilotCue = 'Graft pilot glint';
 
 function fleckTime(page: Page) {
   return page.evaluate(() => {
@@ -72,18 +74,24 @@ test('Lab 7 · walk from the hatch to the lower bay and back without goggles', a
     q.normalize();
     return {x:p.x,y:p.y,z:p.z,fx:q.x,fz:q.z};
   });
-  async function go(x:number,z:number) {
-    for(let i=0;i<5;i++) {
+  async function go(x:number,z:number, run = false) {
+    if (run) await page.keyboard.down('Shift');
+    const speed = run ? 3.4 : 2;
+    try {
+      for(let i=0;i<5;i++) {
+        const p=await location();
+        const dx=x-p.x, dz=z-p.z;
+        if(Math.hypot(dx,dz)<.22) return p;
+        const f=dx*p.fx+dz*p.fz, r=dz*p.fx-dx*p.fz;
+        if(Math.abs(f)>.1) await walk(f>0?'w':'s',Math.abs(f)/speed);
+        if(Math.abs(r)>.1) await walk(r>0?'d':'a',Math.abs(r)/speed);
+      }
       const p=await location();
-      const dx=x-p.x, dz=z-p.z;
-      if(Math.hypot(dx,dz)<.22) return p;
-      const f=dx*p.fx+dz*p.fz, r=dz*p.fx-dx*p.fz;
-      if(Math.abs(f)>.1) await walk(f>0?'w':'s',Math.abs(f)/2);
-      if(Math.abs(r)>.1) await walk(r>0?'d':'a',Math.abs(r)/2);
+      expect(Math.hypot(x-p.x,z-p.z),JSON.stringify({x,z,p})).toBeLessThan(.25);
+      return p;
+    } finally {
+      if (run) await page.keyboard.up('Shift');
     }
-    const p=await location();
-    expect(Math.hypot(x-p.x,z-p.z),JSON.stringify({x,z,p})).toBeLessThan(.25);
-    return p;
   }
   async function inspect(label:string) {
     await click('inspect');
@@ -138,33 +146,43 @@ test('Lab 7 · walk from the hatch to the lower bay and back without goggles', a
   await expect(page.locator('#lab-video')).toContainText('six months away');
   await escape();
   await go(6.6,-5.7);
-  const lower=await go(6.6,-15);
+  const lower=await go(6.6,-12.84);
   expect(top.y-lower.y).toBeCloseTo(2.48,1);
+  await look('passage',1,1,-12.84);
   await look('hangar',0,2,-16);
   const beforeInspection=await page.evaluate(()=>JSON.parse(localStorage.getItem('the-long-crossing.journeys.v1')!)[0].journey.fieldLog);
   expect(beforeInspection.graftSeen).toBeFalsy();
+  const across=await go(1,-12.84);
+  expect(across.y).toBeCloseTo(lower.y,1);
+  await look('graft',0,2.05,-16.2);
+  await look('pilot',1.9,2.26,-16.36);
+  const pilotPulse = await glint(page, pilotCue);
+  expect(pilotPulse).toBeGreaterThan(0);
+  await tick(.55);
+  expect(await glint(page, pilotCue)).not.toBeCloseTo(pilotPulse, 2);
+  await look('pilot-pulse',1.9,2.26,-16.36);
   await inspect('Inspect Graft remains');
   await expect(page.locator('#lab-graft-remains')).toContainText('X19');
   await escape();
-  await go(6.6,-12.7);
-  await go(1,-12.7);
-  await look('graft',0,2.05,-16.2);
-  await look('pilot',1.9,2.26,-16.36);
-  await go(6.6,-12.7);
+  await tick(.2);
+  expect(await glint(page, pilotCue)).toBe(0);
+  expect(await glint(page)).toBeGreaterThan(0);
+  await look('pilot-inspected',1.9,2.26,-16.36);
+  await go(6.6,-12.84,true);
   await go(6.6,-17.4);
-  const pulse = await recordGlint(page);
+  const pulse = await glint(page);
   expect(pulse).toBeGreaterThan(0);
   await tick(.55);
-  expect(await recordGlint(page)).not.toBeCloseTo(pulse, 2);
+  expect(await glint(page)).not.toBeCloseTo(pulse, 2);
   await inspect('Read shutdown record');
-  expect(await recordGlint(page)).toBeGreaterThan(0);
+  expect(await glint(page)).toBeGreaterThan(0);
   await expect(page.locator('#lab-shutdown-record')).toContainText('LEVEL HIGH / FLOW 0.00');
   await click('lab-file-shutdown');
   await expect(page.locator('#lab-file-shutdown')).toBeDisabled();
   await escape();
   await tick(.2);
-  expect(await recordGlint(page)).toBe(0);
-  await go(6.6,-5.7);
+  expect(await glint(page)).toBe(0);
+  await go(6.6,-5.7,true);
   await go(0,-5.7);
   await go(0,18.3);
   await go(landing.x,18.3);
@@ -177,6 +195,13 @@ test('Lab 7 · walk from the hatch to the lower bay and back without goggles', a
   const saved=parseSave(await page.evaluate(()=>JSON.stringify(JSON.parse(localStorage.getItem('the-long-crossing.journeys.v1')!)[0])));
   expect(saved.journey.fieldLog).toMatchObject({labPhoto:true,labRecording:true,graftSeen:true,labShutdown:true});
   expect(saved.journey.fieldLog?.chapter?.papers).toContain('lab');
+  expect(errors).toEqual([]);
+  await page.reload();
+  await page.locator('#continue-journey').click();
+  await expect(canvas).toHaveAttribute('data-ready','true',{timeout:60000});
+  await expect(canvas).toHaveAttribute('data-camera','cockpit');
+  expect(await glint(page, pilotCue)).toBe(0);
+  expect(await glint(page)).toBe(0);
   expect(errors).toEqual([]);
 });
 
@@ -194,13 +219,16 @@ test('Lab 7 · reduced-motion night approach fits a phone and returns to the pil
   await expect(scene).toHaveAttribute('data-site','lab');
   await expect(scene).toBeVisible();
   const still = await fleckTime(page);
-  const cue = await recordGlint(page);
+  const cue = await glint(page);
+  const pilot = await glint(page, pilotCue);
   expect(cue).toBeGreaterThan(0);
+  expect(pilot).toBeGreaterThan(0);
   await page.screenshot({path:info.outputPath('night.jpg'),quality:90,timeout:60000});
   await tick(6);
   await expect(scene).toBeHidden();
   expect(await fleckTime(page)).toBe(still);
-  expect(await recordGlint(page)).toBe(cue);
+  expect(await glint(page)).toBe(cue);
+  expect(await glint(page, pilotCue)).toBe(pilot);
   await expect(canvas).toHaveAttribute('data-camera','cockpit');
   const metrics=JSON.parse((await canvas.getAttribute('data-frame-metrics'))!);
   console.log('Lab 7 at night',metrics);

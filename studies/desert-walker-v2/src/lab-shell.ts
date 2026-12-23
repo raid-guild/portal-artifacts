@@ -329,8 +329,8 @@ export function buildLabShell(root: THREE.Group, detail: THREE.Group) {
   }
   stair(interior, labFrontStair.maxZ, labFrontStair.minZ, 0, 5.1, 0, upper);
   stair(interior, labRearStair.minZ, labRearStair.maxZ, 6.575, 2.65, labHangar.y, upper);
-  rails(interior, 4.74, [-8.19, -10.1, -12.1, -13.46], [2.58, 1.69, .75, .12]);
-  for (const z of [-8.8, -10, -11.2, -12.4]) {
+  rails(interior, 4.74, [-8.15, -9.45, -10.75, labRearStair.minZ + .15], [2.51, 1.72, .94, .21]);
+  for (const z of [-8.8, -9.8, -10.8, -11.8]) {
     trim.box([8.76, 1.62, z], [.06, .12, .42], '#3e3b34');
     trim.box([8.72, 1.64, z], [.032, .06, .27], '#c18f63');
   }
