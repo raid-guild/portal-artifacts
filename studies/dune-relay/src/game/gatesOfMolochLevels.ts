@@ -33,6 +33,7 @@ type BoardDetails = {
   mask: string;
   groups: [RelayMode, number, ...number[]][];
   crates: number[];
+  reversibleGate?: number;
   salt?: number[];
   water?: number;
   eastbound?: true;
@@ -56,7 +57,7 @@ function watchCurrent(): CurrentRoute {
 }
 
 function board<Id extends GatesLevelId>(id: Id, details: BoardDetails): GatesLevel<Id> {
-  const { title, seed, moves, mask, groups, crates, salt = [], water = 0, eastbound, briefing, victoryMessage } = details;
+  const { title, seed, moves, mask, groups, crates, reversibleGate, salt = [], water = 0, eastbound, briefing, victoryMessage } = details;
   return {
     id,
     chapter: "gatesOfMoloch",
@@ -70,7 +71,7 @@ function board<Id extends GatesLevelId>(id: Id, details: BoardDetails): GatesLev
     lesson: "practice",
     squareMatches: true,
     goals: { water, leaf: 0, crate: crates.length, ...(salt.length ? { crust: salt.length } : {}) },
-    relayGroups: groups.map(([mode, gate, ...inputs]) => ({ mode, gate: cell(gate), inputs: inputs.map(cell) })),
+    relayGroups: groups.map(([mode, gate, ...inputs]) => ({ mode, gate: cell(gate), inputs: inputs.map(cell), ...(gate === reversibleGate ? { reversible: true } : {}) })),
     crates: crates.map(cell),
     ...(salt.length ? { crust: salt.map(position => ({ ...cell(position), hp: 1 })) } : {}),
     ...(eastbound ? { currents: [watchCurrent()] } : {}),
@@ -120,8 +121,8 @@ export const GATES_OF_MOLOCH_LEVELS = {
   }),
   doubleWatch: board("doubleWatch", {
     title: "Double Watch", seed: 14706, moves: 21, mask: "BBAFFFFFF",
-    groups: [["xor", 73, 32, 34], ["or", 77, 26, 48]], crates: [63, 57, 67],
-    briefing: "Crates are stacked in the supply hoist. Settle the competing orders at one gate and call either watch at the other.",
+    groups: [["xor", 73, 32, 34], ["or", 77, 26, 48]], crates: [63, 27, 37], reversibleGate: 77,
+    briefing: "The right gate is spring-loaded. Keep either switch lit while both crates descend.",
     victoryMessage: "The hoist lowers its load. For the first time, both watches see which orders held it up.",
   }),
   watchCurrent: board("watchCurrent", {
@@ -132,8 +133,8 @@ export const GATES_OF_MOLOCH_LEVELS = {
   }),
   oldOrders: board("oldOrders", {
     title: "Old Orders", seed: 14908, moves: 24, mask: "FFFFFFFFF",
-    groups: [["and", 72, 23, 41], ["xor", 76, 35, 37]], crates: [52, 62, 66], salt: [44, 48, 83, 85],
-    briefing: "The Warden recognizes orders from different generations. Both are still engaged, and the balance has held this shutter shut ever since.",
+    groups: [["and", 72, 23, 41], ["xor", 76, 35, 37]], crates: [52, 62, 26], reversibleGate: 76, salt: [44, 48, 83, 85],
+    briefing: "The right gate needs exactly one light. Keep it balanced until the crate passes.",
     victoryMessage: "The balance tips. The Warden can finally read the dates on the orders that held it.",
   }),
   openTheLavaRoute: board("openTheLavaRoute", {

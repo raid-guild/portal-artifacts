@@ -158,3 +158,108 @@ if (LEVELS.balanceLock) {
   console.log('Verified authored Balance Lock 11 recovery and single-input alternative.');
 }
 console.log('Grouped relay wave, tools, duplicate strikes, Scarab combo, boosters, finale, validation and legacy checks passed.');
+
+const reversibleLevel = (mode, overrides = {}) => ({
+  ...level(mode), crates: [cell(52)], ...overrides,
+  relayGroups: [{ ...level(mode).relayGroups[0], reversible: true }],
+});
+const withRelay = (state, relay) => ({ ...clone(state), relays: [clone(relay)] });
+const relayFrame = (turn, kind) => turn.steps.find(step => step.kind === kind && step.relayChanges);
+const expectPhysical = (frame, open, pendingClose, requestedOpen) => {
+  assert(frame);
+  const relay = frame.relays[0];
+  assert.equal(relay.reversible, true);
+  assert.deepEqual({ open: relay.open, pendingClose: relay.pendingClose, requestedOpen: relay.requestedOpen },
+    { open, pendingClose, requestedOpen });
+};
+const openedFixture = (mode, occupant) => {
+  const state = clone(bomb(createPuzzle(reversibleLevel(mode)), 34).state);
+  const gate = cell(65);
+  const previous = at(state.board, gate);
+  state.board[gate.row][gate.col] = { id: previous.id, kind: 'leaf', ...occupant };
+  return state;
+};
+
+for (const mode of ['or', 'xor']) {
+  const original = createPuzzle(reversibleLevel(mode));
+  const opened = bomb(original, 34);
+  expectPhysical(opened.steps[0], false, false, false);
+  const openedClear = relayFrame(opened, 'clear');
+  expectPhysical(openedClear, true, false, true);
+  assert.deepEqual(openedClear.relaysOpened, [0]);
+  const held = bomb(opened.state, 34);
+  expectPhysical(relayFrame(held, 'clear'), true, true, false);
+  assert.deepEqual(relayFrame(held, 'clear').relayChanges, [{index: 0, changedInputs: [0]}]);
+  assert.equal(at(held.state.board, cell(65)).id, at(opened.state.board, cell(65)).id);
+  assert.equal(at(occupancyMask(held.state.mask, held.state.relays), cell(65)), true);
+
+  const heldFrame = relayFrame(held, 'clear');
+  const heldState = withRelay(held.state, heldFrame.relays[0]);
+  const restored = bomb(heldState, 34);
+  expectPhysical(relayFrame(restored, 'clear'), true, false, true);
+  assert(!restored.steps.some(step => step.relaysOpened || step.relaysClosed));
+
+  const clearFixture = clone(heldState);
+  clearFixture.board[cell(65).row][cell(65).col] = { id: at(heldState.board, cell(65)).id, kind: "leaf" };
+  const cleared = bomb(clearFixture, 65);
+  const closed = cleared.steps.find(step => step.relaysClosed);
+  expectPhysical(closed, false, false, false);
+  assert.equal(closed.kind, 'clear');
+  assert.deepEqual(closed.relaysClosed, [0]);
+  assert(cleared.steps.slice(cleared.steps.indexOf(closed)).every(step => at(step.board, cell(65)) === null));
+  const reopened = bomb(cleared.state, 34);
+  assert.deepEqual(relayFrame(reopened, 'clear').relaysOpened, [0]);
+
+  const simultaneous = clone(original);
+  at(simultaneous.board, cell(33)).jet = 'row';
+  const both = relayFrame(swap(simultaneous, 33, 33), 'clear');
+  assert.deepEqual(both.relays[0].lit, [true, true]);
+  assert.deepEqual(both.relayChanges, [{ index: 0, changedInputs: [0, 1] }]);
+  expectPhysical(both, mode === 'or', false, mode === 'or');
+
+  const powerSetup = openedFixture(mode, { jet: 'row' });
+  const power = at(powerSetup.board, cell(65));
+  const powerClosing = bomb(powerSetup, 34);
+  const powerHeld = withRelay(powerClosing.state, relayFrame(powerClosing, "clear").relays[0]);
+  assert.equal(at(powerHeld.board, cell(65)).id, power.id);
+  const activation = swap(powerHeld, 65, 65);
+  assert(activation.valid);
+  assert.equal(activation.stats.powersActivated.jet, 1);
+  const lastMove = swap({ ...powerHeld, moves: 1 }, 65, 65);
+  assert.equal(lastMove.state.status, "lost");
+  assert.deepEqual(lastMove.steps.find(step => step.relaysClosed)?.relaysClosed, [0]);
+  assert.deepEqual(activation.steps.find(step => step.relaysClosed)?.relaysClosed, [0]);
+
+  const cargoSetup = clone(opened.state);
+  const cargoPosition = cargoSetup.board.flatMap((row, rowIndex) => row.map((tile, col) =>
+    ({ tile, row: rowIndex, col }))).find(({ tile }) => tile?.kind === 'crate');
+  assert(cargoPosition);
+  cargoSetup.board[cargoPosition.row][cargoPosition.col] = { ...at(cargoSetup.board, cell(65)) };
+  cargoSetup.board[cell(65).row][cell(65).col] = cargoPosition.tile;
+  const cargoClosing = bomb(cargoSetup, 34);
+  const cargoHeld = withRelay(cargoClosing.state, relayFrame(cargoClosing, "clear").relays[0]);
+  assert.equal(at(cargoHeld.board, cell(65))?.id, cargoPosition.tile.id);
+  assert.equal(swap(cargoHeld, 65, 66).valid, false);
+  const falling = bomb(cargoHeld, 75);
+  const afterFall = falling.steps.find(step => step.relaysClosed);
+  assert.equal(afterFall?.kind, 'fall');
+  assert.deepEqual(afterFall.relaysClosed, [0]);
+  assert.equal(at(afterFall.board, cell(75))?.id, cargoPosition.tile.id);
+  assert.equal(falling.stats.cratesDelivered, 0);
+  assert(falling.steps.slice(falling.steps.indexOf(afterFall)).every(step => at(step.board, cell(65)) === null));
+}
+
+const cascadeSetup = createPuzzle(reversibleLevel('or', {crates: [cell(55)]}));
+const cascadeOpen = bomb(cascadeSetup, 34).state;
+const cascade = bomb(cascadeOpen, 34);
+assert.deepEqual(cascade.steps.filter(step => step.relayChanges).map(step => step.relays[0].lit),
+  [[false, false], [true, false]], 'the same input can flip again on a separate cascade wave');
+
+const reversibleOverlap = createPuzzle(reversibleLevel('xor'));
+at(reversibleOverlap.board, cell(33)).power = 'flywheel';
+at(reversibleOverlap.board, cell(34)).jet = 'row';
+const duplicateWave = relayFrame(swap(reversibleOverlap, 33, 34), 'clear');
+assert.deepEqual(duplicateWave.relayChanges[0].changedInputs, [0, 1]);
+assert.deepEqual(duplicateWave.relays[0].lit, [true, true]);
+assert.throws(() => createPuzzle(reversibleLevel('and')), /Only OR and XOR/);
+console.log('Reversible OR/XOR passed physical reopen, simultaneous toggles, held cargo, symbol and power, falling closure, and refill protection.');

@@ -1,5 +1,5 @@
 import type { RegionId } from "./chapters";
-import type { Cell, CurrentRoute, Goals, RelayLink, SymbolKind } from "./core";
+import type { Cell, CurrentRoute, Goals, RelayGroup, RelayLink, SymbolKind } from "./core";
 import { GATES_OF_MOLOCH_LEVEL_ORDER, GATES_OF_MOLOCH_LEVELS } from "./gatesOfMolochLevels";
 import { OBSERVATORY_LEVEL_ORDER, OBSERVATORY_LEVELS } from "./observatoryLevels";
 import { createSkyPointLevels, SKY_POINT_LEVEL_IDS } from "./skyPointLevels";
@@ -14,12 +14,7 @@ export const LEVEL_ORDER = ["pumpHouse", "primePump", "prismTower", "oasisRelay"
   ...GATES_OF_MOLOCH_LEVEL_ORDER,
 ] as const;
 export type LevelId = (typeof LEVEL_ORDER)[number];
-export type RelayMode = "and" | "or" | "xor";
-export type RelayGroup = {
-  mode: RelayMode;
-  inputs: Cell[];
-  gate: Cell;
-};
+export type { RelayGroup, RelayMode } from "./core";
 
 export type LevelDefinition = {
   id: LevelId;

@@ -78,7 +78,7 @@ if (require.main === module) {
       noScarab[companion] = witness(level, companion, true, offset);
       assert(standard[companion] && noScarab[companion], `${id}/${companion}`);
     }
-    const noGrants = witness(level, null, true);
+    const noGrants = witness(level, null, true, id === 'restoreTheCascade' ? 1 : 0);
     assert(noGrants, `${id}/no grants`);
     fixtures[id] = {standard, noScarab, noGrants};
   }

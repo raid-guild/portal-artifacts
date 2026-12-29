@@ -98,6 +98,42 @@ async function main() {
   assert.deepEqual(xor.lit, [false, false]);
   assert.deepEqual(both.lit, [true, true]);
 
+  for (const mode of ['or', 'xor']) {
+    const initial = { ...relay(mode, gate, inputs), reversible: true, requestedOpen: false, pendingClose: false };
+    const open = { ...initial, lit: [true, false], requestedOpen: true, open: true };
+    const held = { ...initial, open: true, pendingClose: true };
+    const view = paintFixture(initial);
+    const movements = [];
+    const finishTween = async (target, config) => {
+      movements.push(config.travel);
+      target.travel = config.travel;
+      config.onUpdate();
+    };
+    await view.terrain.update(open, [0], false, finishTween, alive);
+    assert.deepEqual(view.phase, ['closed', 'pulse', 'retracting', 'open']);
+    const openHardware = view.hardware.operations.slice();
+    await view.terrain.update(held, [0], false, finishTween, alive);
+    assert.equal(view.phase.at(-1), 'pending');
+    assert(!view.shutterPresent(), 'a held shutter leaves its aperture free for the occupant');
+    assert.notDeepEqual(view.hardware.operations, openHardware, 'the lintel spring reflects the pending signal');
+    assert.equal(view.layers[0].operations.filter(([method, , color]) => method === 'lineStyle' && color === energized).length, 0);
+    assert.deepEqual(movements, [1, 1, 0], 'a pending signal moves the input without moving the shutter');
+    await view.terrain.update(initial, [], false, finishTween, alive);
+    assert.deepEqual(view.phase.slice(-2), ['closing', 'closed']);
+    assert(view.shutterPresent());
+    assert.deepEqual(movements, [1, 1, 0, 0], 'a closure-only snapshot animates the shutter');
+    await view.terrain.update(open, [0], true, failTween, alive);
+    assert.deepEqual(view.phase.slice(-2), ['closed', 'open']);
+    assert(!view.shutterPresent());
+    await view.terrain.update(held, [0], true, failTween, alive);
+    assert.equal(view.phase.at(-1), 'pending');
+    await view.terrain.update(open, [0], true, failTween, alive);
+    assert.equal(view.phase.at(-1), 'open', 'restoring the request cancels a held closure');
+    const resumed = paintFixture(held);
+    assert.deepEqual(resumed.phase, ['pending']);
+    assert(!resumed.shutterPresent(), 'restoring a pending snapshot leaves its occupant unobscured');
+  }
+
   const mixed = [
     relay('and', { row: 5, col: 5 }, [{ row: 1, col: 0 }, { row: 0, col: 2 }, { row: 4, col: 2 }]),
     relay('or', { row: 0, col: 3 }, [{ row: 2, col: 0 }, { row: 2, col: 6 }]),

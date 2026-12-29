@@ -137,7 +137,23 @@ export function createGroupedRelayTerrain(
       hardware.fillStyle(shadow).fillRoundedRect(x - 20, y - 19, 40, height, 3);
       hardware.fillStyle(0x46575d).fillRect(x - 17, y - 17, 34, Math.max(0, height - 4));
     }
-    hardware.lineStyle(2, released ? energized : dormant).strokeRoundedRect(x - 21, y - 21, 42, 42, 4);
+    const holding = released && (!snapshot.reversible || snapshot.requestedOpen);
+    hardware.lineStyle(2, holding ? energized : dormant).strokeRoundedRect(x - 21, y - 21, 42, 42, 4);
+    if (snapshot.reversible) {
+      // The return spring lives on the lintel, away from pieces in the aperture.
+      const span = snapshot.pendingClose ? 16 : 24;
+      const coil = snapshot.pendingClose ? 3 : 2;
+      const start = x - span / 2;
+      hardware.lineStyle(1.5, snapshot.pendingClose ? energized : dormant)
+        .lineBetween(x - 17, y - 20, start, y - 20);
+      for (let turn = 0; turn < 8; turn++) {
+        const first = turn === 0 ? 0 : turn % 2 ? coil : -coil;
+        const last = turn === 7 ? 0 : turn % 2 ? -coil : coil;
+        hardware.lineBetween(start + turn * span / 8, y - 20 + first,
+          start + (turn + 1) * span / 8, y - 20 + last);
+      }
+      hardware.lineBetween(start + span, y - 20, x + 17, y - 20);
+    }
     ports.forEach((port, index) => {
       const color = snapshot.lit?.[index] ? energized : dormant;
       hardware.fillStyle(shadow).fillCircle(port.x, port.y, 4);
@@ -173,14 +189,16 @@ export function createGroupedRelayTerrain(
     }
   }
 
+  const restingPhase = () => snapshot.pendingClose ? "pending" : snapshot.open ? "open" : "closed";
   paint();
-  setPhase(initial.open ? "open" : "closed");
+  setPhase(restingPhase());
   return {
     async update(next: RelayState, changed: number[], reducedMotion: boolean, tween: Tween, isAlive: () => boolean) {
-      if (snapshot.open || !isAlive()) return;
+      if ((snapshot.open && !snapshot.reversible) || !isAlive()) return;
+      const moved = snapshot.open !== next.open;
       const changing = new Set(changed);
       const value = (index: number) => Number(next.lit?.[index] ?? next.open);
-      if (!reducedMotion) {
+      if (!reducedMotion && changed.length) {
         setPhase("pulse");
         paint(changing);
         await Promise.all(changed.map(index => tween(positions[index], {
@@ -190,14 +208,14 @@ export function createGroupedRelayTerrain(
       }
       changed.forEach(index => { positions[index].travel = value(index); });
       snapshot = next;
-      if (next.open && !reducedMotion) {
-        setPhase("retracting");
-        await tween(shutter, { travel: 1, duration: 160, ease: "Cubic.easeInOut", onUpdate: () => paint() });
+      if (moved && !reducedMotion) {
+        setPhase(next.open ? "retracting" : "closing");
+        await tween(shutter, { travel: Number(next.open), duration: 160, ease: "Cubic.easeInOut", onUpdate: () => paint() });
         if (!isAlive()) return;
       }
       shutter.travel = Number(next.open);
       paint();
-      setPhase(next.open ? "open" : "closed");
+      setPhase(restingPhase());
     },
   };
 }
