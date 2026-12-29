@@ -1354,11 +1354,15 @@ function makeCollectionScene(props: Props): typeof Phaser.Scene {
 }
 
 function skyRouteMarker(scene: Phaser.Scene, destination: typeof MAP_DESTINATIONS[keyof typeof MAP_DESTINATIONS],
-  caption: string, reducedMotion: boolean, depth = 3) {
+  caption: string, reducedMotion: boolean, depth = 3, solidCenter = false) {
   const { marker, hit, label: labelPosition } = destination;
-  const ring = scene.add.circle(marker.x, marker.y, 17, 0xffdd8d, .36)
+  if (solidCenter) {
+    scene.add.circle(marker.x, marker.y, 15, 0x173c46, .96)
+      .setStrokeStyle(2, 0xffdf9e).setDepth(depth);
+  }
+  const ring = scene.add.circle(marker.x, marker.y, 17, 0xffdd8d, solidCenter ? 0 : .36)
     .setStrokeStyle(2, 0xffe6a2).setDepth(depth);
-  if (!reducedMotion) scene.tweens.add({ targets: ring, alpha: .12, scale: 1.45, duration: 850, yoyo: true, repeat: -1 });
+  if (!reducedMotion) scene.tweens.add({ targets: ring, alpha: solidCenter ? .5 : .12, scale: 1.45, duration: 850, yoyo: true, repeat: -1 });
   const zone = scene.add.zone(hit.x, hit.y, hit.width, hit.height).setInteractive({ useHandCursor: true });
   const text = label(scene, labelPosition.x, labelPosition.y, caption, 13).setOrigin(.5)
     .setDepth(depth + 1).setInteractive({ useHandCursor: true });
@@ -1535,7 +1539,7 @@ function makeTerraceScene(props: Props, region: TerraceRegion): typeof Phaser.Sc
       const route = inChapter && !arriving && !props.replayMode ? next : null;
       const destination = route ? MAP_DESTINATIONS[route.destination] : null;
       const stop = route && destination ? skyRouteMarker(this, destination,
-        `${chapterNumber}.${LEVEL_ORDER.indexOf(props.nextLevel!) % 10 + 1} ${route.title}`, props.reducedMotion, 9) : null;
+        `${chapterNumber}.${LEVEL_ORDER.indexOf(props.nextLevel!) % 10 + 1} ${route.title}`, props.reducedMotion, 9, true) : null;
       if (stop) {
         const labelMargin = stop.text.width / 2 + 18;
         stop.text.x = Phaser.Math.Clamp(stop.text.x, labelMargin, WIDTH - labelMargin);
@@ -1637,6 +1641,9 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
   const showCompanion = props.prototype !== "scarab" && !relayPrototype && (!terraceBoard || (props.level.keeperTarget ?? 0) < Number.MAX_SAFE_INTEGER);
   const goalCount = Object.values(props.level.goals).filter(count => count > 0).length;
   const crowded = goalCount >= 4;
+  const hudPanel = { x: 24, y: 92, width: 271, bottom: 516, maxBottom: HEIGHT - 10 };
+  const messageFontSize = crowded ? 11 : 12;
+  const messageInset = 8;
   const hudLayout = {
     movesHeight: crowded ? 54 : 66,
     headingY: crowded ? 212 : goalCount > 2 ? 216 : 227,
@@ -1684,6 +1691,8 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
     goalIconScales = new Map<GoalKind, { x: number; y: number }>();
     selection?: Phaser.GameObjects.Graphics;
     message?: Phaser.GameObjects.Text;
+    messagePanel?: Phaser.GameObjects.Graphics;
+    messagePanelBottom = hudPanel.bottom;
     keeperPortrait?: Phaser.GameObjects.Image;
     portraitY = hudLayout.portraitY;
     revealPlan?: FinalePlan;
@@ -1733,7 +1742,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       const veil = this.add.graphics();
       sceneLayouts.set(this, { mode: "puzzle", backdrop, veil });
       layoutScene(this, Number(this.game.config.width), Number(this.game.config.height));
-      panel(this, 24, 92, 271, 424, 0.96);
+      this.messagePanel = panel(this, hudPanel.x, hudPanel.y, hudPanel.width, hudPanel.bottom - hudPanel.y, 0.96);
       panel(this, 318, 20, 474, 500, 0.98);
       const title=label(this, 50, 106, props.level.title, props.level.title.length > 15 ? 19 : props.level.title.length > 13 ? 21 : 24);
       title.setScale(Math.min(1, 225 / title.width));
@@ -1832,7 +1841,9 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         if (!props.reducedMotion) this.exitPulse = this.tweens.add({ targets: this.exitMarkers, alpha: 0.58, duration: 1450, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
         if (isPlaytestMode(window.location.search)) this.game.canvas.dataset.crateExitCount = String(exits.length);
       }
-      this.message = label(this, 51, hudLayout.messageY, "Drag or tap adjacent symbols to swap", crowded ? 11 : 12, "#d2c5a5").setWordWrapWidth(220).setMaxLines(crowded ? 3 : 4);
+      const messageX = 51;
+      this.message = label(this, messageX, hudLayout.messageY, "Drag or tap adjacent symbols to swap", messageFontSize, "#d2c5a5")
+        .setWordWrapWidth(hudPanel.x + hudPanel.width - messageX - 16, true);
       if (showCompanion) {
         this.add.circle(75, this.portraitY, 30, 0x264d59).setStrokeStyle(2, 0xe0bd82);
         this.keeperPortrait = this.add.image(75, this.portraitY, prepareSmallTexture(this, "companionAvatar", "companionAvatar-small", 162)).setDisplaySize(54, 54);
@@ -2229,7 +2240,26 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       return row >= 0 && col >= 0 && row < BOARD_SIZE && col < BOARD_SIZE && this.puzzle.mask[row][col] && !this.displayCrust[row][col] && !isClosedRelayGate(this.displayRelays, { row, col }) && !(["seedpod","crate"].includes(this.displayBoard[row][col]?.kind ?? "")) ? { row, col } : null;
     }
     center(cell: Cell) { return { x: GRID_X + cell.col * CELL + CELL / 2, y: GRID_Y + cell.row * CELL + CELL / 2 }; }
-    setMessage(message: string) { this.message?.setText(message); }
+    setMessage(message: string) {
+      const text = this.message;
+      if (!text || text.text === message) return;
+      text.setLineSpacing(0).setFontSize(messageFontSize).setText(message);
+      const maxHeight = hudPanel.maxBottom - text.y - messageInset;
+      for (let fontSize = messageFontSize - 1; text.height > maxHeight && fontSize >= 10; fontSize--) {
+        text.setFontSize(fontSize);
+      }
+      if (text.height > maxHeight) text.setLineSpacing(-3);
+      const bottom = Math.max(hudPanel.bottom, text.y + text.height + messageInset);
+      if (bottom === this.messagePanelBottom) return;
+      this.messagePanelBottom = bottom;
+      const height = bottom - hudPanel.y;
+      const background = this.messagePanel;
+      if (background) {
+        background.clear();
+        background.fillStyle(INK, 0.96).fillRoundedRect(hudPanel.x, hudPanel.y, hudPanel.width, height, 16);
+        background.lineStyle(3, 0xe6c891, 0.96).strokeRoundedRect(hudPanel.x, hudPanel.y, hudPanel.width, height, 16);
+      }
+    }
     clearChainCallout() {
       this.chainCallout?.remove();
       this.chainCallout = undefined;
