@@ -10,7 +10,7 @@ const points = {
   oasis: [420,575], caravan: [650,625], gatehouse: [1195,768], farmland: [1453,699],
   town: [1260,570], castle: [1030,470], river: [750,290], collection: [330,450],
   balloon: [555,280], raida: [365,105], skyPoint: [695,112], observatory: [1200,235],
-  waterfall: [1255,330], gatesOfMoloch: [1590,125], lavaPool: [1695,235],
+  waterfall: [1255,330], gatesOfMoloch: [1600,314], lavaPool: [1695,235],
 };
 const viewports = [
   [1917,1067,false], [1920,1080,false], [1440,900,false], [1180,660,false], [1100,650,false],
@@ -26,7 +26,8 @@ async function account(context, count) {
   const stamp = '2026-12-01T00:00:00.000Z';
   const chapters = Object.keys(points).slice(2, -1);
   const completed = levels.slice(0,count).map(level => level.id);
-  const region = count === 140 ? 'gatesOfMoloch' : 'castle';
+  const region = count === 140 ? 'gatesOfMoloch' : count === 130 ? 'waterfall' : 'castle';
+  const readyThrough = count === 140 ? chapters.length : count === 130 ? chapters.indexOf('gatesOfMoloch') : chapters.indexOf('river');
   const checkpointWrites = [];
   let profile = rules.normalizeProfile({
     revision: 9, campaignGeneration: 2, imported: true, rewardClaims: {fieldToolkitV1:stamp},
@@ -34,8 +35,8 @@ async function account(context, count) {
     campaign: {...rules.emptyCampaign(), completed, region, coins: 1473, activeCompanion:'artificer',
       oasisTransition: 'ready', demoEnding: 'done',
       companions: ['keeper','wayfinder','gatewright','fieldkeeper','towncrier','artificer'],
-      ...Object.fromEntries(chapters.map(chapter => [chapter+'Ready', count === 140 || ['gatehouse','farmland','town','castle'].includes(chapter)])),
-      ...Object.fromEntries(chapters.slice(1).map(chapter => [chapter+'Ending', count === 140 || ['farmland','town'].includes(chapter) ? 'done' : 'locked'])),
+      ...Object.fromEntries(chapters.map((chapter,index) => [chapter+'Ready', index < readyThrough])),
+      ...Object.fromEntries(chapters.slice(1).map(chapter => [chapter+'Ending', count >= 130 && chapters.indexOf(chapter) < readyThrough || ['farmland','town'].includes(chapter) ? 'done' : 'locked'])),
       ...(count === 60 ? {castleEnding:'done',transition:{from:'castle',to:'river',stage:'atlas'}} : {})},
   });
   assert.equal(profile.campaign.region, region);
@@ -45,8 +46,8 @@ async function account(context, count) {
     if (endpoint === '/session') return send({accountId:'4242', displayName:'Atlas fixture', contentVersion});
     if (endpoint === '/ready') return send({ready:true,missing:[]});
     if (endpoint === '/campaign') return send({accountId:'4242',hasCampaign:true,profile});
-    if (endpoint === '/entitlements') return send({accountId:'4242',farmland:{eligible:true,unlocked:true},
-      campaignPass:{state:'active',unlocked:true,checkedAt:stamp}});
+    if (endpoint === '/entitlements') return send({accountId:'4242',farmland:{eligible:true,unlocked:true,unlockedAt:stamp},
+      campaignPass:{state:'active',unlocked:true,unlockedAt:stamp,checkedAt:stamp,storeUrl:null}});
     if (endpoint === '/rewards') return send({catalogVersion:1,serverDay:'2026-12-29',
       nextResetAt:'2026-12-30T00:00:00.000Z',rewards:[],unpresented:[]});
     if (endpoint === '/rewards/visit') return send({},404);
@@ -87,12 +88,12 @@ async function assertGeometry(page, width, height, scrolls) {
       ...bounds(element),
       fits:element.scrollWidth <= element.clientWidth + 1 && element.scrollHeight <= element.clientHeight + 1,
     }));
-    return {plane:bounds(plane), map:bounds(map), labels,
+    return {plane:bounds(plane), map:bounds(map), labels, gatesAnchor:bounds(map.querySelector(".gates-anchor")),
       header:bounds(document.querySelector('.atlas-header')), footer:bounds(document.querySelector('.atlas-footer')),
       markers:map.querySelectorAll('.atlas-anchor,.atlas-preview-anchor').length,
       mapWidth:map.clientWidth, scrollWidth:map.scrollWidth, scrollLeft:map.scrollLeft, outerWidth:document.documentElement.scrollWidth};
   });
-  const {plane,map,labels,markers,header,footer,mapWidth,scrollWidth,scrollLeft,outerWidth} = geometry;
+  const {plane,map,labels,markers,header,footer,mapWidth,scrollWidth,scrollLeft,outerWidth,gatesAnchor} = geometry;
   assert.equal(labels.length,15);
   assert.equal(markers,15);
   assert.equal(outerWidth,width,'page never scrolls horizontally');
@@ -107,7 +108,22 @@ async function assertGeometry(page, width, height, scrolls) {
     assert(label.fits && label.width <= 216 && label.height >= 43, label.region+' fits inside its intrinsic tap target');
     for (const other of labels) if (other !== label) assert(!intersects(label,other), `${label.region} overlaps ${other.region}`);
   }
+  const project = (x,y) => [plane.left + plane.width*x/1774, plane.top + plane.height*y/887];
+  const [summitLeft,summitTop] = project(1450,20);
+  const [summitRight,summitBottom] = project(1740,185);
+  const summit = {left:summitLeft,top:summitTop,right:summitRight,bottom:summitBottom};
+  for (const label of labels) assert(!intersects(label,summit), label.region+' leaves the summit clear');
+  const [gateX,gateY] = project(...points.gatesOfMoloch);
+  assert(Math.abs(gatesAnchor.left+gatesAnchor.width/2-gateX)<1 &&
+    Math.abs(gatesAnchor.top+gatesAnchor.height/2-gateY)<1,'the Gates marker sits in the foothills');
   const gates = labels.find(label => label.region === 'gatesOfMoloch');
+  assert(gates.width <= 201 && gates.top >= gateY+7,'the Gates label is centered below the waypoint');
+  const svg = page.locator('.atlas-path');
+  const route = 'M1255 330 Q1430 265 1600 314';
+  assert.equal(await svg.locator('.atlas-path-shadow').evaluateAll((paths,route) =>
+    paths.filter(path => path.getAttribute('d') === route).length,route),1);
+  assert.equal(await svg.locator('[data-route="waterfall-gates"]').getAttribute('d'),route);
+  assert.equal(await svg.locator('[data-route="gates-lava-pool"]').getAttribute('d'),'M1600 314 C1650 315 1720 286 1695 235');
   assert(gates.left >= map.left - 1 && gates.right <= map.right + 1 && gates.top >= map.top - 1 && gates.bottom <= map.bottom + 1,
     'current destination starts fully visible');
   if (scrolls) assert(scrollWidth > mapWidth && scrollLeft > 0,'scrolling map opens at the current route with both ends reachable');
@@ -122,8 +138,10 @@ async function panFromButton(page, context) {
   const finger = await context.newCDPSession(page);
   const start={x:Math.round(box.x+box.width/2), y:Math.round(box.y+box.height/2)};
   await finger.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[start]});
-  for(let delta=24;delta<=144;delta+=24) await finger.send('Input.dispatchTouchEvent',{
-    type:'touchMove',touchPoints:[{x:start.x+delta,y:start.y}],});
+  const swipe = Math.min(144,page.viewportSize().width-start.x-12);
+  assert(swipe >= 24,'room for a swipe starting on the Gates label');
+  for(let step=1;step<=6;step++) await finger.send('Input.dispatchTouchEvent',{
+    type:'touchMove',touchPoints:[{x:start.x+Math.round(swipe*step/6),y:start.y}],});
   await finger.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   assert(await htmlMap(page).isVisible(),'panning from a waypoint never activates it');
   await page.waitForFunction(before => document.querySelector('.atlas-map')?.scrollLeft < before - 8, scrollBefore);
@@ -191,6 +209,8 @@ async function panFromButton(page, context) {
         if (touch) await destination.tap(); else await destination.click();
         await htmlMap(page).waitFor({state:'detached'});
         await page.locator('.awning-wipe').waitFor({state:'detached'});
+        const mapTitle = width === 390 ? 'Gates of Moloch' : touch ? 'Waterfall' : 'oasis';
+        await page.locator(`.frame[data-overlay="none"] .game-canvas[aria-label="Walkable ${mapTitle}"] canvas`).waitFor();
         assert.deepEqual(fixture.checkpointWrites,[],'visiting an opened waypoint leaves campaign and rewards unchanged');
         console.log(`Kingdom Map ${width}×${height} ${touch?'touch':'desktop'} passed`);
       } finally { await context.close(); }
@@ -208,6 +228,24 @@ async function panFromButton(page, context) {
       await capture(page,'kingdom-early-667x375.png');
       console.log('Early route gates preserve the six existing destinations and hide future stops.');
     } finally { await early.close(); }
+    const returning = await browser.newContext({viewport:{width:844,height:390},isMobile:true,hasTouch:true,
+      reducedMotion:'reduce',serviceWorkers:'block'});
+    try {
+      await account(returning,130);
+      const page = await returning.newPage();
+      await openAtlas(page);
+      const gate = page.locator('.atlas-gates');
+      assert.equal(await page.locator('[data-preview="lavaPool"]').count(),0);
+      assert.equal(await page.locator('[data-route="waterfall-gates"]').getAttribute('d'),'M1255 330 Q1430 265 1600 314');
+      await gate.scrollIntoViewIfNeeded();
+      await capture(page,'kingdom-waterfall-return-844x390.png');
+      await gate.tap();
+      await htmlMap(page).waitFor({state:'detached'});
+      const handoff = page.locator('.frame[data-overlay="handoff"]');
+      await handoff.getByRole('button',{name:/Travel to Gates of Moloch/i}).tap();
+      await page.locator('.frame[data-overlay="relayGuide"]').getByRole('button',{name:/Begin the chapter/i}).waitFor();
+      console.log('Returning from completed Waterfall, one Gates selection and its travel confirmation reach the Warden.');
+    } finally { await returning.close(); }
     const handoff = await browser.newContext({viewport:{width:375,height:667},isMobile:true,hasTouch:true,
       reducedMotion:'reduce',serviceWorkers:'block'});
     try {

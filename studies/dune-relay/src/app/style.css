@@ -234,9 +234,10 @@ button { font: inherit; cursor: pointer; }
 .atlas-sky-point, .atlas-preview-label[data-preview="skyPoint"], .sky-point-anchor { --x: 39.17700%; --y: 12.62683%; }
 .atlas-observatory, .atlas-preview-label[data-preview="observatory"], .observatory-anchor { --x: 67.64374%; --y: 26.49380%; }
 .atlas-waterfall, .waterfall-anchor { --x: 70.74408%; --y: 37.20406%; }
-.atlas-gates, .gates-anchor { --x: 89.62796%; --y: 14.09245%; }
+.atlas-gates, .gates-anchor { --x: 90.19166%; --y: 35.40023%; }
+.atlas-route .atlas-gates { max-width: 200px; }
 .atlas-route .atlas-stamp, .atlas-route .atlas-farmland, .atlas-route .atlas-dune-pass, .atlas-route .atlas-collection, .atlas-route .atlas-balloon { top: calc(var(--y) - 8px); transform: translate(-50%, -100%); }
-.atlas-route .atlas-castle, .atlas-route .atlas-observatory, .atlas-route .atlas-gates, .atlas-preview-label[data-preview="observatory"], .atlas-preview-label[data-preview="lavaPool"] { left: calc(var(--x) - 8px); top: var(--y); transform: translate(-100%, -50%); }
+.atlas-route .atlas-castle, .atlas-route .atlas-observatory, .atlas-preview-label[data-preview="observatory"], .atlas-preview-label[data-preview="lavaPool"] { left: calc(var(--x) - 8px); top: var(--y); transform: translate(-100%, -50%); }
 .atlas-preview-label[data-preview="lavaPool"] { --x: 95.54679%; --y: 26.49380%; border-color: #efb77f; }
 .atlas-active { border-color: #efb77f; }
 @media (pointer: coarse) {

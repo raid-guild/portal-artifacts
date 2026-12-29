@@ -23,20 +23,21 @@ const decode = commands => commands.split(' ').map(command => {
 const xorFixtures = {
   balanceLock: ['2535', '2627', '2636'],
   doubleWatch: ['2333', '2333', '5262'],
-  oldOrders: ['4636', '3435', '3536'],
   openTheLavaRoute: ['2535', '2627', '2434'],
 };
 const center = ({row, col}) => ({x: 355 + col * 50, y: 70 + row * 50});
 
-function playback(level, companion, commands, {noScarab = false} = {}) {
+function playback(level, companion, commands, {noScarab = false, requireHeldCrate = false} = {}) {
   const authored = withCompanion(level, companion);
   const initial = createPuzzle(authored);
   const cargo = new Set(level.crates.map(position => at(initial.board, position).id));
   assert.equal(cargo.size, level.goals.crate, level.id);
   const delivered = new Set();
+  const finaleCurrents = level.id === "restoreTheCascade" ? new Set() : null;
   let state = initial, grants = 0;
   const moves = decode(commands);
   const settledMoves = [];
+  let reversibleClosed = false, reversibleRecovered = false, heldCrate = false;
   for (const [index, {from, to}] of moves.entries()) {
     const label = `${level.id}/${companion ?? 'no grants'} move ${index + 1}`;
     assert.equal(state.status, 'playing', label);
@@ -48,22 +49,44 @@ function playback(level, companion, commands, {noScarab = false} = {}) {
     assert.equal(JSON.stringify(state), serialized, label + ' immutable input');
     let previous = state.relays;
     for (const step of turn.steps) {
+      if (finaleCurrents && step.kind === 'current') {
+        for (const id of step.currentRouteIds ?? []) {
+          const current = initial.currents.find(route => route.id === id);
+          assert(current.cells.every(({row,col}) => step.crust[row][col] === 0), label + ' ice blocks motion');
+          finaleCurrents.add(id);
+        }
+      }
       assert.equal(step.relays.length, previous.length, label);
-      const opened = [], changes = [];
+      const opened = [], closed = [], changes = [];
       for (const [relayIndex, relay] of step.relays.entries()) {
         const before = previous[relayIndex];
         if (!relay.open) assert.equal(at(step.board, relay.gate), null, label);
-        if (before.open) assert.deepEqual(relay, before, label + ' permanently released');
-        if (!before.open && relay.open) opened.push(relayIndex);
+        if (before.open && !relay.reversible) assert.deepEqual(relay, before, label + ' permanently released');
+        if (!before.open && relay.open) {
+          opened.push(relayIndex);
+          if (relay.reversible && reversibleClosed) reversibleRecovered = true;
+        }
+        if (before.open && !relay.open) {
+          closed.push(relayIndex);
+          assert(relay.reversible, label);
+          reversibleClosed = true;
+        }
         if (relay.lit) {
           const changedInputs = relay.lit.flatMap((lit, i) => lit === before.lit[i] ? [] : [i]);
           if (changedInputs.length) changes.push({index: relayIndex, changedInputs});
           const count = relay.lit.filter(Boolean).length;
           const released = relay.mode === 'and' ? count === relay.lit.length : relay.mode === 'or' ? count > 0 : count === 1;
-          assert.equal(relay.open, released, label + ' truth table');
+          if (relay.reversible) {
+            const occupant = at(step.board, relay.gate);
+            assert.equal(relay.requestedOpen, released, label + ' signal truth table');
+            assert.equal(relay.pendingClose, !released && before.open && Boolean(occupant), label);
+            assert.equal(relay.open, released || relay.pendingClose, label);
+            if (relay.pendingClose && occupant?.kind === 'crate') heldCrate = true;
+          } else assert.equal(relay.open, released, label + ' truth table');
         }
       }
       assert.deepEqual(step.relaysOpened ?? [], opened, label);
+      assert.deepEqual(step.relaysClosed ?? [], closed, label);
       assert.deepEqual(step.relayChanges ?? [], changes, label);
       if (opened.length || changes.length) assert.equal(step.kind, 'clear', label);
       for (const {id, cell: position} of step.deliveries ?? []) {
@@ -80,9 +103,17 @@ function playback(level, companion, commands, {noScarab = false} = {}) {
     settledMoves.push(state.moves);
   }
   assert.equal(state.status, 'won', level.id);
+  if (finaleCurrents) assert.deepEqual([...finaleCurrents].sort(), ['drop0','drop1','drop2','drop3','drop4'],
+    'all five finale streams moved before the win');
   assert(Object.values(state.goals).every(goal => goal === 0), level.id);
-  assert(state.relays.every(relay => relay.open), level.id);
+  assert(state.relays.every(relay => relay.reversible || relay.open), level.id);
   assert.deepEqual(delivered, cargo, level.id);
+  if (level.id === 'doubleWatch' || level.id === 'oldOrders') {
+    assert.equal(reversibleRecovered, true, level.id + ' physical close and recovery');
+  }
+  if (requireHeldCrate || (level.id === 'oldOrders' && companion === 'wayfinder')) {
+    assert(heldCrate, level.id + ' closure deferred for cargo');
+  }
   assert.deepEqual(createPuzzle(authored), initial, level.id + ' fresh retry');
   if (!companion) assert.equal(grants, 0, level.id);
   return {initial, moves, settledMoves, remaining: state.moves, grants, reward: coinReward(state.moves)};
@@ -156,6 +187,9 @@ function verifyLayout(level) {
     }
   }
   assert.equal(connected.size, cells.length, level.id + ' connected mask');
+  const reversible = initial.relays.filter(relay => relay.reversible);
+  const expected = {doubleWatch: ['or', '77'], oldOrders: ['xor', '76']}[level.id];
+  assert.deepEqual(reversible.map(({mode, gate}) => [mode, `${gate.row + 1}${gate.col + 1}`]), expected ? [expected] : []);
   const endpoints = new Set(initial.relays.flatMap(relay => [relay.gate, ...(relay.inputs ?? [relay.switch])]).map(coord));
   for (const current of level.currents ?? []) {
     assert.equal(current.closure, 'edgeWrap', level.id);
@@ -171,12 +205,50 @@ function verifyLayout(level) {
     assert(initial.mask.slice(row).every(line => line[col]), level.id);
     assert(initial.relays.some(relay => relay.gate.col === col && relay.gate.row > row), level.id);
   }
+  if (level.id === 'restoreTheCascade') {
+    assert.equal(level.moves,24);
+    assert.deepEqual(initial.goals,{water:40,leaf:0,crate:3,crust:5});
+    assert.deepEqual(initial.currents.map(route => route.cells.map(({row,col}) => [row,col+1])),
+      [3,4,5,6,7].map(col => Array.from({length:9},(_,row) => [row,col])));
+    assert.deepEqual(initial.currents.filter(route => route.cells.some(({row,col}) => initial.crust[row][col]))
+      .map(route => route.id), ['drop1','drop3']);
+    assert.equal(initial.currents.reduce((cells, route) => cells + route.cells.length, 0),45);
+    // Six distinct valid routes fit the mask; only the route count should reject them.
+    const six = [2,3,4,5,6,7].map(col => ({
+      id: 'column'+col, closure:'edgeWrap', entry:'top', exit:'bottom',
+      cells:Array.from({length:9},(_,row) => ({row,col:col-1})),
+    }));
+    assert.throws(() => createPuzzle({...level,currents:six}), /one to five routes/);
+  }
   return initial;
+}
+
+function verifyFinaleFlow(level, commands) {
+  let state = createPuzzle(withCompanion(level, 'artificer'));
+  const stages = new Set();
+  for (const {from, to} of decode(commands)) {
+    const turn = playTurn(state, from, to);
+    for (const step of turn.steps.filter(step => step.kind === 'current')) {
+      stages.add(step.cells.length);
+      assert.equal(step.currentMotions.length, step.cells.length, 'every thawed cell moves once');
+      for (const routeId of step.currentRouteIds) {
+        const motions = step.currentMotions.filter(motion => motion.routeId === routeId);
+        assert.equal(motions.length, 9, 'each active column moves independently');
+        for (const {from: start, to: end, wrap} of motions) {
+          assert.equal(end.col, start.col);
+          assert.equal(end.row, (start.row + 1) % 9);
+          assert.deepEqual(wrap, start.row === 8 ? {entry:'top',exit:'bottom'} : undefined);
+        }
+      }
+    }
+    state = turn.state;
+  }
+  assert.deepEqual([...stages], [27,36,45], 'the two iced lanes thaw independently');
 }
 
 async function verify() {
   const rules = await import('../../../services/leaderboards/src/dune-rules.js');
-  assert.equal(contentVersion, 'chapter-14-2');
+  assert.equal(contentVersion, 'chapter-14-4');
   assert.equal(rules.content.contentVersion, contentVersion);
   assert.equal(LEVEL_ORDER.length, 140);
   assert.equal(new Set(LEVEL_ORDER).size, 140);
@@ -226,6 +298,10 @@ async function verify() {
     console.log(`${id}: ${index < 10 ? 13 : 7} no-purchase fixtures passed`);
   }
   assert.equal(masks.size, 20, 'new boards have distinct masks');
+  verifyFinaleFlow(LEVELS.restoreTheCascade, waterfall.restoreTheCascade.standard.artificer);
+  playback(LEVELS.doubleWatch, null,
+    '5262 3646 6566 8384 6373 7373 4757 3536 6465 5657 3848 4858 4748 3536 5556 5666 4656 7888',
+    {requireHeldCrate: true});
   verifyLogic();
   console.log('Campaign 14 checks passed: 200 primary routes, version caps, masks, currents, cargo, and grouped relay recovery.');
   return routes;

@@ -2804,8 +2804,8 @@ export default function GameShell() {
             {save.raidaEnding === "done" && <><path className="atlas-path-shadow" d="M365 105 Q560 55 695 112"/><path className="atlas-path-light" data-route="raida-sky-point" d="M365 105 Q560 55 695 112"/></>}
             {save.skyPointEnding === "done" && <><path className="atlas-path-shadow" d="M695 112 Q985 84 1200 235"/><path className="atlas-path-light" data-route="sky-point-observatory" d="M695 112 Q985 84 1200 235"/></>}
             {save.observatoryEnding === "done" && <><path className="atlas-path-shadow" d="M1200 235 Q1230 258 1255 330"/><path className="atlas-path-light" data-route="observatory-waterfall" d="M1200 235 Q1230 258 1255 330"/></>}
-            {save.waterfallEnding === "done" && <><path className="atlas-path-shadow" d="M1255 330 Q1380 245 1590 125"/><path className="atlas-path-light" data-route="waterfall-gates" d="M1255 330 Q1380 245 1590 125"/></>}
-            {kingdomPreview?.id === "lavaPool" && <path className="atlas-preview-line" data-route="gates-lava-pool" d="M1590 125 Q1660 145 1695 235"/>}
+            {save.waterfallEnding === "done" && <><path className="atlas-path-shadow" d="M1255 330 Q1430 265 1600 314"/><path className="atlas-path-light" data-route="waterfall-gates" d="M1255 330 Q1430 265 1600 314"/></>}
+            {kingdomPreview?.id === "lavaPool" && <path className="atlas-preview-line" data-route="gates-lava-pool" d="M1600 314 C1650 315 1720 286 1695 235"/>}
             {kingdomPreview?.id === "skyPoint" && save.raidaEnding !== "done" && <path className="atlas-preview-line" data-route="raida-sky-point" d="M365 105 Q560 55 695 112"/>}
           </svg>
           <span className="atlas-anchor oasis-anchor" /><span className="atlas-anchor caravan-anchor" /><span className="atlas-anchor bridge-anchor" />{demoComplete && <><span className="atlas-anchor farmland-anchor" /><span className="atlas-anchor town-anchor" /><span className="atlas-anchor castle-anchor" /></>}

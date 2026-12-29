@@ -153,10 +153,10 @@ export const WATERFALL_LEVELS = {
     victoryMessage: "All three crews signal ready. The last controls are within reach.",
   }),
   restoreTheCascade: board("restoreTheCascade", {
-    title: "Restore the Cascade", seed: 13103, moves: 24, goals: { water: 40 },
-    rows: "28-28-29-19", flows: ["14 34 33 63 64 94", "16 36 37 67 66 96"], crates: [32, 35, 38],
-    relays: [4272, 5575, 4878], salt: [43, 47, 62, 68, 85], thickSalt: [43, 47],
-    briefing: "The water is ready. Free both channels, open the spillways and send the last repair crates down.",
+    title: "Restore the Cascade", seed: 13191, moves: 24, goals: { water: 40 },
+    rows: "28-28-29-19", flows: [3, 4, 5, 6, 7], crates: [32, 38, 39],
+    relays: [4272, 4878, 5979], salt: [44, 56, 62, 68, 89], thickSalt: [44, 56],
+    briefing: "Five channels feed the falls. Break the ice on the two frozen streams and send the repair crates through all three spillways.",
     victoryMessage: "The waterfall roars back to life. Through the rising spray, a pair of enormous gates emerges from the rock.",
   }),
 } satisfies { [Id in WaterfallLevelId]: WaterfallLevel<Id> };
@@ -171,7 +171,7 @@ export const WATERFALL_STORY = {
     ],
   },
   closing: {
-    scene: "The last spillway opens. Water rolls down both bending channels and drops into the gorge. Sunlight catches the mist. Downstream, two immense gates emerge from the rock.",
+    scene: "The last spillway opens. Five channels join at the falls and drop into the gorge. Sunlight catches the mist. Downstream, two immense gates emerge from the rock.",
     lines: [
       { speaker: "restorer", text: "Every crew was waiting for another crew to give the order. Nobody could see the whole system." },
       { speaker: "party", text: "We can see where it leads now." },

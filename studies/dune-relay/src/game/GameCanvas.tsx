@@ -1770,7 +1770,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       if (isPlaytestMode(window.location.search)) this.game.canvas.dataset.completedTurn = "0";
       const routes=this.puzzle.currents ?? (this.puzzle.current ? [{id:"main",cells:this.puzzle.current,closure:"loop" as const}] : []);
       for (const [routeIndex, path] of routes.entries()) {
-        const colors=currentColors[routeIndex % currentColors.length];
+        const colors=currentColors[props.level.id === "restoreTheCascade" && routes.length === 5 ? 0 : routeIndex % currentColors.length];
         const route=this.add.graphics().setDepth(2);
         const glints: Phaser.GameObjects.Graphics[]=[];
         this.boardRoot.add(route);
@@ -1932,6 +1932,8 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         delete canvas.dataset.relayPhase;
         delete canvas.dataset.relayInputs;
         delete canvas.dataset.relayOpen;
+        delete canvas.dataset.relayPending;
+        delete canvas.dataset.relayRequested;
         resetGesture(); this.cancelGesture = undefined;
         this.cancelIdleHint();
         this.revealSkipped = true;
@@ -1968,6 +1970,10 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       const canvas = this.game.canvas;
       canvas.dataset.relayInputs = this.displayRelays?.map(relay => relay.lit?.map(Number).join("") ?? "").join(",") ?? "";
       canvas.dataset.relayOpen = this.displayRelays?.map(relay => Number(relay.open)).join("") ?? "";
+      if (this.displayRelays?.some(relay => relay.reversible)) {
+        canvas.dataset.relayPending = this.displayRelays.map(relay => Number(Boolean(relay.pendingClose))).join("");
+        canvas.dataset.relayRequested = this.displayRelays.map(relay => Number(relay.requestedOpen ?? relay.open)).join("");
+      }
     }
 
     addCurrentPort(path: Extract<CurrentRoute,{closure:"edgeWrap"}>, colors:(typeof currentColors)[number]) {
@@ -2852,7 +2858,37 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       if(!this.sceneAlive) return;
       await this.syncTiles(board,0,"current");
     }
+    async animateRelayStep(step: TurnStep) {
+      const after = step.relays;
+      if (!this.sceneAlive || !after) return;
+      const opened = step.relaysOpened ?? [];
+      const closed = step.relaysClosed ?? [];
+      const changes = new Map(step.relayChanges?.map(change => [change.index, change.changedInputs]));
+      const touched = new Set([...opened, ...closed, ...changes.keys()]);
+      if (!touched.size) return;
+      const short = props.reducedMotion;
+      const alive = () => this.sceneAlive;
+      props.audio?.play("relayBuzz", touched.size - 1);
+      await Promise.all([
+        ...Array.from(touched, index => this.groupedRelayTerrain[index]?.update(
+          after[index], changes.get(index) ?? [], short, (target, config) => this.tween(target, config), alive,
+        )),
+        ...opened.map(index => this.relayTerrain[index]?.open(
+          short, ms => this.wait(ms), (target, config) => this.tween(target, config), alive,
+        )),
+      ]);
+      if (!this.sceneAlive) return;
+      this.displayRelays = after;
+      this.publishGroupedRelays();
+      this.paintCurrentFreeze();
+      this.renderHud(this.displayedGoals, this.puzzle.moves, step.keeperCharge);
+    }
     async animateStep(step: TurnStep) {
+      await this.animateBoardStep(step);
+      // A held shutter closes only after the departing piece has cleared the aperture.
+      await this.animateRelayStep(step);
+    }
+    async animateBoardStep(step: TurnStep) {
       if (!this.sceneAlive) return;
       const short = props.reducedMotion;
       if (step.kind === "symbolCycle") {
@@ -3010,27 +3046,6 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         if (!this.sceneAlive) return;
         this.renderHud(this.displayedGoals, this.puzzle.moves, step.keeperCharge);
         this.displayBoard = step.board;
-        const opened = step.relaysOpened ?? [];
-        const changed = step.relayChanges ?? [];
-        const waveSize = new Set([...opened, ...changed.map(change => change.index)]).size;
-        if (waveSize && step.relays) {
-          const after = step.relays;
-          props.audio?.play("relayBuzz", waveSize - 1);
-          const alive = () => this.sceneAlive;
-          await Promise.all([
-            ...changed.map(({ index, changedInputs }) => this.groupedRelayTerrain[index]?.update(
-              after[index], changedInputs, short, (target, config) => this.tween(target, config), alive,
-            )),
-            ...opened.map(index => this.relayTerrain[index]?.open(
-              short, ms => this.wait(ms), (target, config) => this.tween(target, config), alive,
-            )),
-          ]);
-          if (!this.sceneAlive) return;
-          this.displayRelays = step.relays;
-          this.publishGroupedRelays();
-          this.paintCurrentFreeze();
-          this.renderHud(this.displayedGoals, this.puzzle.moves, step.keeperCharge);
-        }
         return;
       }
       if(step.kind==='bomb') {
@@ -3245,6 +3260,8 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         }
         const duration = props.reducedMotion ? 30 : step.kind === "clear" ? 75 : step.kind === "fall" ? 130 : 155;
         await this.syncTiles(step.board, duration, step.kind);
+        if (this.revealSkipped) return;
+        await this.animateRelayStep(step);
         if (this.revealSkipped) return;
         before = step.board;
       }

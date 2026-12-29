@@ -1,6 +1,8 @@
 import { normalizeSave, type CompanionId, type Save } from './save';
 import type { BoosterKind } from './boosters';
 import { LEVELS, LEVEL_ORDER, type LevelDefinition, type LevelId } from './levels';
+import { legacyChapter14Boards } from './legacyChapter14Boards';
+import { legacyWaterfallFinale } from './legacyWaterfallFinale';
 import type { CompanionSnapshot } from './companionAbilities';
 import type { Puzzle, PuzzleAction } from './core';
 import type { Inventory } from './inventory';
@@ -136,7 +138,9 @@ export function guestImportId(accountId: string): string {
 export function clearGuestImportId(accountId: string): void {
   try { localStorage.removeItem(`dune-relay-import-${accountId}-v1`); } catch { /* Storage may be unavailable. */ }
 }
-export const contentVersion = 'chapter-14-2';
+export const contentVersion = 'chapter-14-4';
+export const chapter14WaterfallVersion = 'chapter-14-3';
+export const chapter14PairedVersion = 'chapter-14-2';
 export const chapter14Version = 'chapter-14-1';
 export const chapter12Version = 'chapter-12-1';
 // Unversioned prepares were first written before Chapter 10 was tuned.
@@ -286,11 +290,17 @@ const chapter14InitialCaps: Readonly<Partial<Record<LevelId, number>>> = {
 };
 
 export function preparedAttemptLevel(id: LevelId, version: string): LevelDefinition {
-  const level = LEVELS[id];
   if (!recoverableToolJournalVersion(version, id)) {
     throw new Error('The saved attempt uses an unsupported content version.');
   }
-  if (version === contentVersion) return level;
+  if (version === contentVersion) return LEVELS[id];
+  let level = LEVELS[id];
+  if (id === 'doubleWatch' || id === 'oldOrders') {
+    level = legacyChapter14Boards[id];
+  } else if (id === 'restoreTheCascade') {
+    level = version === chapter14WaterfallVersion ? legacyChapter14Boards.restoreTheCascade : legacyWaterfallFinale;
+  }
+  if (version === chapter14PairedVersion || version === chapter14WaterfallVersion) return level;
   const historical = level.squareMatches ? { ...level, legacyScarabPair: true as const } : level;
   if (version === chapter14Version) return { ...historical, moves: chapter14InitialCaps[id] ?? level.moves };
   if (version !== previousContentVersion && version !== chapter10TunedVersion && version !== chapter12Version) return historical;
@@ -301,13 +311,15 @@ export function preparedAttemptLevel(id: LevelId, version: string): LevelDefinit
   return { ...historical, moves: original?.moves ?? moves, goals: original ? { ...goals, leaf: original.leaf } : { ...goals } };
 }
 
-// A tool can be charged before a browser reloads into this budget-only update.
+// A tool can be charged before a browser reloads into a new content version.
 // Keep its original version and request ID while recovering that one attempt.
 const journalLevelCounts: Readonly<Record<string,number>> = {
   [previousContentVersion]: 100,
   [chapter10TunedVersion]: 100,
   [chapter12Version]: 120,
   [chapter14Version]: 140,
+  [chapter14PairedVersion]: 140,
+  [chapter14WaterfallVersion]: 140,
   'chapter-8-2': 80,
   'chapter-8-1': 80,
   'chapter-7-7': 70,
