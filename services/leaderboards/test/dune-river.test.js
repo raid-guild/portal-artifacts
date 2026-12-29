@@ -17,7 +17,7 @@ const castleFields = {
 const step = (profile, fields) => applyCheckpoint(profile, { ...profile.campaign, ...fields });
 
 test('River catalog extends the campaign without moving Castle completion', () => {
-  assert.equal(content.contentVersion, 'chapter-14-1');
+  assert.equal(content.contentVersion, 'chapter-14-2');
   assert.equal(CASTLE_LEVEL_COUNT, 60);
   assert.equal(content.levels.length, 140);
   assert.equal(RIVER_LEVEL_COUNT, 70);

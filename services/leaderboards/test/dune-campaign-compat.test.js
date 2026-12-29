@@ -21,16 +21,19 @@ test('the ordered manifests and the historical cohorts remain disjoint from new 
   assert.deepEqual([RAIDA_LEVEL_COUNT,SKY_POINT_LEVEL_COUNT,OBSERVATORY_LEVEL_COUNT],[100,110,120]);
   assert.deepEqual(content.levels.slice(100,120).map(({id,moves,chapter})=>[id,moves,chapter]),[
     ['wingedSignal',24,'skyPoint'],['twinDispatches',24,'skyPoint'],['brassArray',25,'skyPoint'],
-    ['freightTerrace',24,'skyPoint'],['twinBeacons',23,'skyPoint'],['sunCourt',22,'skyPoint'],
-    ['brassLocks',23,'skyPoint'],['prismGallery',24,'skyPoint'],['evidenceLift',24,'skyPoint'],
-    ['restoreTheRelay',26,'skyPoint'],['silentHoist',10,'observatory'],['twinReceivers',14,'observatory'],
+    ['freightTerrace',24,'skyPoint'],['twinBeacons',21,'skyPoint'],['sunCourt',22,'skyPoint'],
+    ['brassLocks',21,'skyPoint'],['prismGallery',22,'skyPoint'],['evidenceLift',24,'skyPoint'],
+    ['restoreTheRelay',24,'skyPoint'],['silentHoist',10,'observatory'],['twinReceivers',14,'observatory'],
     ['upperGantry',18,'observatory'],['saltWorks',20,'observatory'],['seedVault',22,'observatory'],
     ['mirrorPool',17,'observatory'],['eastGallery',22,'observatory'],['meridian',25,'observatory'],
     ['nightWatch',24,'observatory'],['openTheFallsRoute',27,'observatory'],
   ]);
+  const previousCaps = { twinBeacons:23, brassLocks:23, prismGallery:24, restoreTheRelay:26 };
   for (const level of levels.values()) {
-    assert.equal(moveCapForVersion(level,'chapter-14-1'),level.moves);
-    assert.equal(moveCapForVersion(level,'chapter-12-1'),level.index<120?level.moves:null);
+    const previous = previousCaps[level.id] ?? level.moves;
+    assert.equal(moveCapForVersion(level,content.contentVersion),level.moves);
+    assert.equal(moveCapForVersion(level,'chapter-14-1'),previous);
+    assert.equal(moveCapForVersion(level,'chapter-12-1'),level.index<120?previous:null);
     if (level.index >= 100) {
       assert.equal(moveCapForVersion(level,'chapter-10-1'),null);
       assert.equal(moveCapForVersion(level,'chapter-10-2'),null);
