@@ -413,6 +413,70 @@ test('Sky campaign API gates, old cohorts, new arrivals, active finish, replay, 
         assert.equal((await ok(await finish(current,21))).reward,0);
         skyProfile=restoredWin.profile;
       }
+      if (to==='waterfall') {
+        const levelId='restoreTheCascade';
+        const prefix=content.levels.slice(0,129).map(level=>level.id);
+        skyProfile={...skyProfile,revision:skyProfile.revision+1,campaign:deriveCampaign(prefix,skyProfile.campaign.coins,skyProfile.campaign)};
+        await pool.query('UPDATE artifact_leaderboards.dune_profiles SET profile=$2 WHERE player_id=$1',[accountId,skyProfile]);
+        for (const version of ['chapter-14-1','chapter-14-2','chapter-14-3']) {
+          const body={attemptId:randomUUID(),levelId,boosters:[],companionId:'artificer',contentVersion:version};
+          const prepared=await ok(await post('/attempts',body));
+          const retry=await ok(await post('/attempts',body));
+          assert.equal(retry.attemptId,prepared.attemptId);
+          assert.equal(retry.contentVersion,version);
+          assert.deepEqual(retry.companionSnapshot,prepared.companionSnapshot);
+          const route=`/attempts/${body.attemptId}`;
+          await ok(await post(route+'/activate',{expectedRevision:prepared.profile.revision}));
+          if (version!=='chapter-14-3') continue;
+          const tool={requestId:randomUUID(),kind:'freeSwap',expectedRevision:prepared.profile.revision,toolSequence:1,stateFingerprint:'a'.repeat(64),movesRemaining:24,contentVersion:version};
+          const used=await ok(await post(route+'/tools',tool));
+          assert.equal((await ok(await post(route+'/tools',tool))).profile.inventory.freeSwap,used.profile.inventory.freeSwap);
+          const win={levelId,remainingMoves:24,contentVersion:version};
+          assert.equal((await post(route+'/finish',{...win,contentVersion:content.contentVersion})).status,409);
+          const finished=await ok(await post(route+'/finish',win));
+          assert.equal(finished.reward,92);
+          assert.equal((await ok(await post(route+'/finish',win))).alreadyFinished,true);
+          skyProfile=finished.profile;
+        }
+      }
+      if (to==='gatesOfMoloch') {
+        const version='chapter-14-3';
+        for (const [levelId,cap] of [['doubleWatch',21],['oldOrders',24]]) {
+          const levelIndex=content.levels.findIndex(level=>level.id===levelId);
+          const completed=content.levels.slice(0,levelIndex).map(level=>level.id);
+          skyProfile={...skyProfile,revision:skyProfile.revision+1,
+            campaign:deriveCampaign(completed,1200,skyProfile.campaign),
+            inventory:{...skyProfile.inventory,jet:0,freeSwap:1}};
+          await pool.query('UPDATE artifact_leaderboards.dune_profiles SET profile=$2 WHERE player_id=$1',[accountId,skyProfile]);
+          const body={attemptId:randomUUID(),levelId,boosters:['jet'],companionId:'artificer',contentVersion:version};
+          const route=`/attempts/${body.attemptId}`;
+          const prepared=await ok(await post('/attempts',body));
+          assert.deepEqual(prepared.boosterFunding,{owned:[],purchased:['jet'],coinCost:300});
+          const retry=await ok(await post('/attempts',body));
+          assert.deepEqual(retry,prepared);
+          assert.equal((await post('/attempts',{...body,contentVersion:content.contentVersion})).status,409);
+          const activate={expectedRevision:prepared.profile.revision};
+          const active=await ok(await post(route+'/activate',activate));
+          assert.deepEqual(active.companionSnapshot,prepared.companionSnapshot);
+          assert.equal(active.profile.campaign.coins,900);
+          assert.equal((await ok(await post(route+'/activate',activate))).profile.campaign.coins,900);
+          const tool={requestId:randomUUID(),kind:'freeSwap',expectedRevision:active.profile.revision,toolSequence:1,stateFingerprint:'b'.repeat(64),movesRemaining:cap,contentVersion:version};
+          assert.equal((await post(route+'/tools',{...tool,contentVersion:content.contentVersion})).status,409);
+          assert.equal((await post(route+'/tools',{...tool,movesRemaining:cap+1})).status,409);
+          const used=await ok(await post(route+'/tools',tool));
+          assert.equal(used.profile.inventory.freeSwap,0);
+          assert.deepEqual(await ok(await post(route+'/tools',tool)),used);
+          const win={levelId,remainingMoves:cap,contentVersion:version};
+          assert.equal((await post(route+'/finish',{...win,remainingMoves:cap+1})).status,400);
+          const finished=await ok(await post(route+'/finish',win));
+          assert.equal(finished.reward,20+3*cap);
+          assert.equal(finished.profile.campaign.coins,900+finished.reward);
+          assert.equal((await ok(await post(route+'/finish',win))).alreadyFinished,true);
+          const {rows:[stored]}=await pool.query('SELECT remaining_moves,reward FROM artifact_leaderboards.dune_attempts WHERE id=$1',[body.attemptId]);
+          assert.deepEqual(stored,{remaining_moves:cap,reward:finished.reward});
+          skyProfile=finished.profile;
+        }
+      }
       const ending=to+'Ending';
       const finale=deriveCampaign(content.levels.slice(0,boundary).map(level=>level.id),skyProfile.campaign.coins,{...skyProfile.campaign,[ending]:'film'});
       skyProfile={...skyProfile,revision:skyProfile.revision+1,campaign:finale};
@@ -614,12 +678,13 @@ test('Field Toolkit catches up, and tool stock spends once through account-scope
   const campaign=deriveCampaign(completed,1800,{...emptyCampaign(),oasisTransition:'ready',gatehouseReady:true,farmlandReady:true,demoEnding:'done',region:'farmland'});
   await pool.query('INSERT INTO artifact_leaderboards.dune_profiles(player_id,profile) VALUES($1,$2)',[playerId,{revision:5,campaign,imported:true}]);
   await pool.query("INSERT INTO artifact_leaderboards.dune_entitlements(player_id,entitlement_key,source) VALUES($1,'farmland','test')",[playerId]);
-  const claimId=randomUUID();
-  const [a,b]=await Promise.all([call('/inventory/field-toolkit',cookie,{requestId:claimId}),call('/inventory/field-toolkit',cookie,{requestId:randomUUID()})]);
-  const gift=await ok(a),duplicate=await ok(b);
-  assert.equal(gift.granted,true);assert.equal(duplicate.granted,false);
-  assert.equal((await ok(await call('/inventory/field-toolkit',cookie,{requestId:claimId}))).granted,true,'same receipt returns first outcome');
-  assert.equal(gift.profile.inventory.tileBomb,1);assert.equal(duplicate.profile.inventory.tileBomb,1);
+  const claimIds=[randomUUID(),randomUUID()];
+  const replies=await Promise.all(claimIds.map(requestId=>call('/inventory/field-toolkit',cookie,{requestId}).then(ok)));
+  assert.equal(replies.filter(reply=>reply.granted).length,1);
+  for (const [index,requestId] of claimIds.entries()) {
+    assert.equal((await ok(await call('/inventory/field-toolkit',cookie,{requestId}))).granted,replies[index].granted,'same receipt returns its original outcome');
+    assert.equal(replies[index].profile.inventory.tileBomb,1);
+  }
   const attemptId=randomUUID();
   const prepared=await ok(await call('/attempts',cookie,{attemptId,levelId:'seedStore',boosters:['jet']}));
   const quote=(await pool.query('SELECT booster_funding FROM artifact_leaderboards.dune_attempts WHERE id=$1',[attemptId])).rows[0].booster_funding;

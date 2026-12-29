@@ -29,10 +29,15 @@ test('the ordered manifests and the historical cohorts remain disjoint from new 
     ['nightWatch',24,'observatory'],['openTheFallsRoute',27,'observatory'],
   ]);
   const previousCaps = { twinBeacons:23, brassLocks:23, prismGallery:24, restoreTheRelay:26 };
+  const permanentGateCaps = { doubleWatch:21, oldOrders:24 };
   for (const level of levels.values()) {
-    const previous = previousCaps[level.id] ?? level.moves;
+    const paired = permanentGateCaps[level.id] ?? level.moves;
+    const previous = previousCaps[level.id] ?? paired;
     assert.equal(moveCapForVersion(level,content.contentVersion),level.moves);
     assert.equal(moveCapForVersion(level,'chapter-14-1'),previous);
+    assert.equal(moveCapForVersion(level,'chapter-14-2'),paired);
+    assert.equal(moveCapForVersion(level,'chapter-14-3'),paired);
+    assert.equal(moveCapForVersion(level,'chapter-14-5'),null);
     assert.equal(moveCapForVersion(level,'chapter-12-1'),level.index<120?previous:null);
     if (level.index >= 100) {
       assert.equal(moveCapForVersion(level,'chapter-10-1'),null);

@@ -8,7 +8,7 @@ const base = { ...emptyCampaign(), oasisTransition:'ready', gatehouseReady:true,
 const step = (profile,changes) => applyCheckpoint(profile,{...profile.campaign,...changes});
 
 test('chapters 9 and 10 have stable 100-level catalog and historical caps',()=>{
-  assert.equal(content.contentVersion,'chapter-14-2');
+  assert.equal(content.contentVersion,'chapter-14-4');
   assert.equal(content.levels.length,140);
   assert.equal(new Set(content.levels.map(level=>level.id)).size,140);
   assert.deepEqual([COLLECTION_LEVEL_COUNT,BALLOON_LEVEL_COUNT,RAIDA_LEVEL_COUNT],[80,90,100]);
