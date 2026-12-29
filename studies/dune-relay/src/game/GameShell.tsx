@@ -29,6 +29,7 @@ import { useInstallApp } from "./useInstallApp";
 import { InstallDialog } from "./InstallDialog";
 import { ModalCloseButton } from "./ModalCloseButton";
 import { CHAPTER_ARRIVALS, CHAPTER_FINALES } from "./chapterFinales";
+import { KingdomMapViewport } from "./KingdomMapViewport";
 import { pendingKingdomPreview } from "./kingdomPreview";
 
 const PLAYTEST_STARTING_INVENTORY: Inventory = { tileBomb: 2, freeSwap: 2, jet: 1, flywheel: 1, prism: 1 };
@@ -198,13 +199,15 @@ export default function GameShell() {
   const [reducedMotion, setReducedMotion] = useState(false);
   const [settings, setSettings] = useState(false);
   const settingsCardRef = useRef<HTMLDivElement>(null);
+  const settingsScrollRef = useRef<HTMLDivElement>(null);
   const settingsCloseRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!settings) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    settingsCloseRef.current?.focus();
+    if (playtest && settingsScrollRef.current) settingsScrollRef.current.scrollTop = 0;
+    settingsCloseRef.current?.focus({ preventScroll: playtest });
     return () => { requestAnimationFrame(() => { if (previous?.isConnected && previous.getClientRects().length && !document.querySelector('[role="dialog"][aria-modal="true"]')) previous.focus(); }); };
-  }, [settings]);
+  }, [settings, playtest]);
   const [resetConfirm,setResetConfirm]=useState(false);
   const [resetBusy,setResetBusy]=useState(false);
   const [resetError,setResetError]=useState<string|null>(null);
@@ -2659,12 +2662,12 @@ export default function GameShell() {
         {handoff ? <p>{handoff.handoff}</p> : save.transition?.from === "balloon" ? <p>The twin towers finally agree, but the shared cloud signal above them still changes. Queen Raida is coordinating the routes there. Meet her and decide how the party will cross.</p> : save.transition?.from === "collection" ? <p>The reservoirs lifted the airship. At the twin towers, the landing relays disagree. Find the Artificer at the balloon landing zone and compare the signals.</p> : save.transition?.from === "river" ? <p>The last bend brought us to the second oasis. The Artificer keeps its water collection nets, but the reservoirs are dry. Step onto the maintenance deck and help refill them before the balloon route can launch.</p> : save.transition?.from === "castle" ? <p>The castle manifest points upstream, where water has vanished from the route. Skiff has readied a repair boat. Follow the current together and see where the missing flow goes.</p> : save.transition?.from === "town" ? <p>The market records point to Castle Island across the river. The Quartermaster keeps the dock manifest. Let’s take our ledger to him and trace the missing shipments upstream.</p> : save.transition?.from === "farmland" ? <p>The harvest is moving, but the town ledger reports crates delivered to two different addresses. Take this tally to the Crier at the evening market. He knows the routes and can help us follow the missing castle shipments.</p> : save.transition?.from === "gatehouse" ? <p>The bridge is open, but the seed ledger is wrong: stores are sealed while the harvest route waits. The Fieldkeeper keeps the terrace records. Follow me across and ask him what was diverted.</p> : save.transition?.from === "caravan" ? <p>The beacon connects the desert road, but the river crossing is sealed. Walkers cannot carry the caravan over it. The Gatewright tends the bridge winches. Let’s bring her the keys and reopen the way into farmland.</p> : <p>Listen to that water. The pump can run without us now. Beyond the dunes, the walker train needs a marked route. Take the map, and find the Wayfinder. A shared road is how we carry this oasis to the rest of the kingdom.</p>}
         <button className="primary" onClick={acceptHandoff}>Open the kingdom map <span>→</span></button>
       </div></div>}
-      {(overlay === "atlas" || overlay === "kingdom") && <div className="atlas-screen">
+      {(overlay === "atlas" || overlay === "kingdom") && <div className="atlas-screen" role="dialog" aria-label="Kingdom Map">
         <header className="atlas-header">
           <div className="atlas-heading">THE KINGDOM <span>{overlay === "atlas" ? "A NEW ROUTE OPENS" : "THE JOURNEY"}</span></div>
           <button className="quiet atlas-close" onClick={() => setOverlay(null)}>{overlay === "atlas" ? "Stay here" : "Return to the path"}</button>
         </header>
-        <div className="atlas-map"><div className="atlas-plane">
+        <KingdomMapViewport focusRegion={save.transition?.to ?? displayRegion} landscapeLocked={isFullscreen || installApp.isAppWindow}>
           <img src={assetUrl("/kingdom.webp")} alt="Illustrated kingdom with the oasis, camel caravan, river bridge, farmland, and distant regions" />
           <svg className="atlas-path" viewBox="0 0 1774 887" aria-hidden="true">
             <path className="atlas-path-shadow" d="M420 575 Q550 582 650 625 Q920 710 1195 768" />
@@ -2682,27 +2685,31 @@ export default function GameShell() {
           </svg>
           <span className="atlas-anchor oasis-anchor" /><span className="atlas-anchor caravan-anchor" /><span className="atlas-anchor bridge-anchor" />{demoComplete && <><span className="atlas-anchor farmland-anchor" /><span className="atlas-anchor town-anchor" /><span className="atlas-anchor castle-anchor" /></>}
           {save.completed.includes("openTheUpstreamRoute") && <span className="atlas-anchor river-anchor" aria-hidden="true" />}{save.completed.includes("openTheCollectionRoute") && <span className="atlas-anchor collection-anchor" aria-hidden="true" />}
+          {save.completed.includes("openTheSkyRoute") && <span className="atlas-anchor balloon-anchor" aria-hidden="true" />}
+          {save.completed.includes("openTheCloudRoute") && <span className="atlas-anchor raida-anchor" aria-hidden="true" />}
+          {save.raidaEnding === "done" && <span className="atlas-anchor sky-point-anchor" aria-hidden="true" />}
+          {save.skyPointEnding === "done" && <span className="atlas-anchor observatory-anchor" aria-hidden="true" />}
           {save.observatoryEnding === "done" && <span className="atlas-anchor waterfall-anchor" aria-hidden="true" />}
           {save.waterfallEnding === "done" && <span className="atlas-anchor gates-anchor" aria-hidden="true" />}
           {kingdomPreview && <span className="atlas-preview-anchor" style={{left:`${kingdomPreview.anchor.x/1774*100}%`,top:`${kingdomPreview.anchor.y/887*100}%`}} aria-hidden="true" />}
           <div className="atlas-route">
             {kingdomPreview && <div className="atlas-preview-label" data-preview={kingdomPreview.id} aria-label={`${kingdomPreview.title} · ${kingdomPreview.subtitle}`}><strong>{kingdomPreview.title}</strong><small>{kingdomPreview.subtitle}</small></div>}
-            <button className="atlas-stamp" disabled={save.oasisTransition !== "ready"} onClick={() => visitRegion("oasis")}>OASIS ✓<small>Waterway restored · visit</small></button>
-            <button className="atlas-active" disabled={save.oasisTransition !== "ready"} onClick={() => visitRegion("caravan")}>OPEN DESERT {save.completed.includes("lightTheRoute") ? "✓" : ""}<small>{save.completed.includes("lightTheRoute") ? "Route beacon lit · visit" : "Walker train · route beacon"}</small></button>
-            {save.completed.includes("lightTheRoute") && <button className="atlas-gatehouse" disabled={!save.gatehouseReady} onClick={() => visitRegion("gatehouse")}>RIVER GATEHOUSE {save.completed.includes("openTheCrossing") ? "✓" : ""}<small>{save.gatehouseReady ? "Visit" : "River crossing ahead"}</small></button>}
-            {save.completed.includes("openTheCrossing") && <button className="atlas-farmland" onClick={() => farmlandUnlocked ? beginFarmland() : setOverlay("farmland")}><span>FARMLAND {save.completed.includes("openTheHarvestRoad") ? "✓" : farmlandUnlocked ? "●" : <span className="atlas-lock" role="img" aria-label="Locked">🔒</span>}</span><small>{save.completed.includes("openTheHarvestRoad") ? "Harvest road · visit" : farmlandUnlocked ? "Unlocked · travel" : "Chapter 4 · locked"}</small></button>}
-            {save.completed.includes("openTheHarvestRoad") && <button className="atlas-dune-pass" onClick={() => { if (campaignPass?.state === "active" || playtest) void beginTown(); else { setOverlay("dunePass"); void refreshPass(); } }}><span>TOWN ON THE HILL {save.completed.includes("openTheMarket") ? "✓" : campaignPass?.state === "active" || playtest ? "✦" : <span className="atlas-lock" role="img" aria-label="Dune Pass">🔒</span>}</span><small>{save.completed.includes("openTheMarket") ? "Visit" : campaignPass?.state === "active" || playtest ? "Travel" : "Dune Pass"}</small></button>}
-            {save.completed.includes("openTheMarket") && <button className="atlas-castle" onClick={() => void beginCastle()}>CASTLE ISLAND {save.completed.includes("openTheUpstreamRoute") ? "✓" : "✦"}<small>{save.castleReady ? "Visit" : "Cross the water"}</small></button>}
-            {save.completed.includes("openTheUpstreamRoute") && <button className="atlas-river" onClick={() => void beginRiver()}>RIVER JOURNEY {save.completed.includes("openTheCollectionRoute") ? "✓" : "✦"}<small>{save.riverReady ? "Visit the river boat" : "Board with Skiff"}</small></button>}
-            {save.completed.includes("openTheCollectionRoute") && <button className="atlas-collection" onClick={() => void beginCollection()}>WATER COLLECTION STATION {save.completed.includes("openTheSkyRoute") ? "✓" : "✦"}<small>{save.collectionReady ? "Visit the collection deck" : "Meet the Artificer"}</small></button>}
-            {save.completed.includes("openTheSkyRoute") && <button className="atlas-balloon" onClick={() => void beginSky("balloon")}>BALLOON LANDING {save.completed.includes("openTheCloudRoute") ? "✓" : "✦"}<small>{save.balloonReady ? "Visit" : "Check the relays"}</small></button>}
-            {save.raidaEnding === "done" && <button className="atlas-sky-point" onClick={() => void beginSky("skyPoint")}>SKY POINT CASTLE {save.completed.includes("restoreTheRelay") ? "✓" : "✦"}<small>{save.skyPointReady ? "Visit" : "Follow the skyway"}</small></button>}
-            {save.skyPointEnding === "done" && <button className="atlas-observatory" onClick={() => void beginSky("observatory")}>MOUNTAIN OBSERVATORY {save.completed.includes("openTheFallsRoute") ? "✓" : "✦"}<small>{save.observatoryReady ? "Visit" : "Follow the warning"}</small></button>}
-            {save.observatoryEnding === "done" && <button className="atlas-waterfall" onClick={() => void beginSky("waterfall")}>WATERFALL STATION {save.completed.includes("restoreTheCascade") ? "✓" : "✦"}<small>{save.waterfallReady ? "Visit" : "Follow the descent"}</small></button>}
-            {save.waterfallEnding === "done" && <button className="atlas-gates" onClick={() => void beginSky("gatesOfMoloch")}>GATES OF MOLOCH {save.completed.includes("openTheLavaRoute") ? "✓" : "✦"}<small>{save.gatesOfMolochReady ? "Visit" : "Meet the Warden"}</small></button>}
-            {save.completed.includes("openTheCloudRoute") && <button className="atlas-raida" onClick={() => void beginSky("raida")}>QUEEN RAIDA {save.completed.includes("openTheSkyway") ? "✓" : "✦"}<small>{save.raidaReady ? "Visit" : "Meet Raida"}</small></button>}
+            <button className="atlas-stamp" data-atlas-region="oasis" disabled={save.oasisTransition !== "ready"} onClick={() => visitRegion("oasis")}>OASIS ✓<small>Waterway restored · visit</small></button>
+            <button className="atlas-active" data-atlas-region="caravan" disabled={save.oasisTransition !== "ready"} onClick={() => visitRegion("caravan")}>OPEN DESERT {save.completed.includes("lightTheRoute") ? "✓" : ""}<small>{save.completed.includes("lightTheRoute") ? "Route beacon lit · visit" : "Walker train · route beacon"}</small></button>
+            {save.completed.includes("lightTheRoute") && <button className="atlas-gatehouse" data-atlas-region="gatehouse" disabled={!save.gatehouseReady} onClick={() => visitRegion("gatehouse")}>RIVER GATEHOUSE {save.completed.includes("openTheCrossing") ? "✓" : ""}<small>{save.gatehouseReady ? "Visit" : "River crossing ahead"}</small></button>}
+            {save.completed.includes("openTheCrossing") && <button className="atlas-farmland" data-atlas-region="farmland" onClick={() => farmlandUnlocked ? beginFarmland() : setOverlay("farmland")}><span>FARMLAND {save.completed.includes("openTheHarvestRoad") ? "✓" : farmlandUnlocked ? "●" : <span className="atlas-lock" role="img" aria-label="Locked">🔒</span>}</span><small>{save.completed.includes("openTheHarvestRoad") ? "Harvest road · visit" : farmlandUnlocked ? "Unlocked · travel" : "Chapter 4 · locked"}</small></button>}
+            {save.completed.includes("openTheHarvestRoad") && <button className="atlas-dune-pass" data-atlas-region="town" onClick={() => { if (campaignPass?.state === "active" || playtest) void beginTown(); else { setOverlay("dunePass"); void refreshPass(); } }}><span>TOWN ON THE HILL {save.completed.includes("openTheMarket") ? "✓" : campaignPass?.state === "active" || playtest ? "✦" : <span className="atlas-lock" role="img" aria-label="Dune Pass">🔒</span>}</span><small>{save.completed.includes("openTheMarket") ? "Visit" : campaignPass?.state === "active" || playtest ? "Travel" : "Dune Pass"}</small></button>}
+            {save.completed.includes("openTheMarket") && <button className="atlas-castle" data-atlas-region="castle" onClick={() => void beginCastle()}>CASTLE ISLAND {save.completed.includes("openTheUpstreamRoute") ? "✓" : "✦"}<small>{save.castleReady ? "Visit" : "Cross the water"}</small></button>}
+            {save.completed.includes("openTheUpstreamRoute") && <button className="atlas-river" data-atlas-region="river" onClick={() => void beginRiver()}>RIVER JOURNEY {save.completed.includes("openTheCollectionRoute") ? "✓" : "✦"}<small>{save.riverReady ? "Visit the river boat" : "Board with Skiff"}</small></button>}
+            {save.completed.includes("openTheCollectionRoute") && <button className="atlas-collection" data-atlas-region="collection" onClick={() => void beginCollection()}>WATER COLLECTION STATION {save.completed.includes("openTheSkyRoute") ? "✓" : "✦"}<small>{save.collectionReady ? "Visit the collection deck" : "Meet the Artificer"}</small></button>}
+            {save.completed.includes("openTheSkyRoute") && <button className="atlas-balloon" data-atlas-region="balloon" onClick={() => void beginSky("balloon")}>BALLOON LANDING {save.completed.includes("openTheCloudRoute") ? "✓" : "✦"}<small>{save.balloonReady ? "Visit" : "Check the relays"}</small></button>}
+            {save.raidaEnding === "done" && <button className="atlas-sky-point" data-atlas-region="skyPoint" onClick={() => void beginSky("skyPoint")}>SKY POINT CASTLE {save.completed.includes("restoreTheRelay") ? "✓" : "✦"}<small>{save.skyPointReady ? "Visit" : "Follow the skyway"}</small></button>}
+            {save.skyPointEnding === "done" && <button className="atlas-observatory" data-atlas-region="observatory" onClick={() => void beginSky("observatory")}>MOUNTAIN OBSERVATORY {save.completed.includes("openTheFallsRoute") ? "✓" : "✦"}<small>{save.observatoryReady ? "Visit" : "Follow the warning"}</small></button>}
+            {save.observatoryEnding === "done" && <button className="atlas-waterfall" data-atlas-region="waterfall" onClick={() => void beginSky("waterfall")}>WATERFALL STATION {save.completed.includes("restoreTheCascade") ? "✓" : "✦"}<small>{save.waterfallReady ? "Visit" : "Follow the descent"}</small></button>}
+            {save.waterfallEnding === "done" && <button className="atlas-gates" data-atlas-region="gatesOfMoloch" onClick={() => void beginSky("gatesOfMoloch")}>GATES OF MOLOCH {save.completed.includes("openTheLavaRoute") ? "✓" : "✦"}<small>{save.gatesOfMolochReady ? "Visit" : "Meet the Warden"}</small></button>}
+            {save.completed.includes("openTheCloudRoute") && <button className="atlas-raida" data-atlas-region="raida" onClick={() => void beginSky("raida")}>QUEEN RAIDA {save.completed.includes("openTheSkyway") ? "✓" : "✦"}<small>{save.raidaReady ? "Visit" : "Meet Raida"}</small></button>}
           </div>
-        </div></div>
+        </KingdomMapViewport>
         <footer className="atlas-footer">
           <div className="atlas-future" role="region" aria-label="Route status" tabIndex={0}>{save.gatesOfMolochEnding === "done" ? "The Gates of Moloch are open. The Lava Pool lies beyond." : save.waterfallEnding === "done" ? "The restored cascade reveals the road to the Gates of Moloch." : save.observatoryEnding === "done" ? "The reopened channel leads to Waterfall Station." : save.skyPointEnding === "done" ? "Follow the warning to Mountain Observatory." : save.raidaEnding === "done" ? "Follow the skyway to Sky Point Castle." : kingdomPreview?.id==="skyPoint" ? "Sky Point Castle is next." : save.completed.includes("openTheCloudRoute") ? "The twin towers agree. Meet Queen Raida in the cloud domain." : save.completed.includes("openTheSkyRoute") ? "The airship reached the twin towers. Help the Artificer settle the conflicting landing signals." : save.completed.includes("openTheCollectionRoute") ? "Skiff reached the second oasis. The Artificer needs the water collection nets restored." : save.completed.includes("openTheUpstreamRoute") ? "The route runs upstream. Board Skiff’s boat to trace the missing water." : save.completed.includes("openTheMarket") ? "The market ledger points across the water to Castle Island." : save.completed.includes("openTheHarvestRoad") ? "The harvest road is open. The town on the hill is next." : save.completed.includes("openTheCrossing") ? "The bridge is open. The Fieldkeeper is waiting beyond the river." : save.completed.includes("lightTheRoute") ? "The caravan has reached the river bridge." : "Follow the lighted road through the desert."}</div>
           {overlay === "atlas" && <button className="primary atlas-action" onClick={travelToCaravan}>{isNewDestination(save.transition?.to) ? `Travel to ${NEW_DESTINATIONS[save.transition.to].name}` : save.transition?.to === "raida" ? "Enter the cloud domain" : save.transition?.to === "balloon" ? "Visit the twin towers" : save.transition?.to === "collection" ? "Visit the Collection Station" : save.transition?.to === "river" ? "Board the river boat" : save.transition?.to === "castle" ? "Cross to Castle Island" : save.transition?.to === "town" ? "Travel to Town on the Hill" : save.transition?.to === "farmland" ? "Cross into Farmland" : save.transition?.to === "gatehouse" ? "Travel to the river bridge" : "Travel to the caravan"} <span>→</span></button>}
@@ -2820,10 +2827,10 @@ export default function GameShell() {
       {tutorialSession && <TutorialDialog key={`${tutorialSession.mode}-${tutorialSession.tutorial.id}`} tutorial={tutorialSession.tutorial} mode={tutorialSession.mode} reducedMotion={reducedMotion} onSkip={()=>dismissTutorial(true)} onContinue={()=>dismissTutorial(true)} onBack={()=>dismissTutorial(false)} />}
       {toolLesson && <ToolLesson kind={toolLesson.kind} replay={toolLesson.replay} reducedMotion={reducedMotion} onDone={()=>finishToolLesson(true)} onBack={()=>finishToolLesson(false)} />}
       {tutorialLibrary && !tutorialSession && !toolLesson && <div className="scrim tutorial-scrim"><div className="dialog-card tutorial-library" role="dialog" aria-modal="true" aria-label="How to play"><div className="modal-sticky-header"><div><span className="speaker">HOW TO PLAY</span><h2>Lessons</h2></div><ModalCloseButton label="Close lesson library" onClick={()=>{setTutorialLibrary(false);setSettings(true);}}/></div><div className="tutorial-library-list modal-scroll-body">{TUTORIALS.filter(t=>tutorialAvailable(t,save.completed,mapLevel,farmlandUnlocked,playtest,seenTutorials())).map(t=><button key={t.id} data-tutorial-item={t.id} onClick={()=>openTutorialReplay(t)}>{t.title}<small>{t.summary}</small></button>)}{(save.farmlandReady||playtest)&&TOOLS.map(item=><button key={item.kind} onClick={()=>{setTutorialLibrary(false);setToolLesson({kind:item.kind,replay:true});}}>{item.title}<small>{item.instruction}</small></button>)}</div><button className="quiet" onClick={()=>{setTutorialLibrary(false);setSettings(true);}}>Back to Settings</button></div></div>}
-      {settings && <div className="scrim"><div ref={settingsCardRef} className="dialog-card settings-card" role="dialog" aria-modal="true" aria-label="Settings" onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();setSettings(false);return;}if(event.key!=='Tab')return;const controls=Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]),a[href],select:not([disabled]),input:not([disabled])')).filter(item=>item.getClientRects().length>0);if(!controls.length)return;const first=controls[0],last=controls[controls.length-1];if(event.shiftKey&&(document.activeElement===first||!event.currentTarget.contains(document.activeElement))){event.preventDefault();last.focus();}else if(!event.shiftKey&&(document.activeElement===last||!event.currentTarget.contains(document.activeElement))){event.preventDefault();first.focus();}}}>
+      {settings && <div className="scrim"><div ref={settingsCardRef} className="dialog-card settings-card" role="dialog" aria-modal="true" aria-label="Settings" onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();setSettings(false);return;}if(event.key!=='Tab')return;const controls=Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]),a[href],select:not([disabled]),input:not([disabled]),summary')).filter(item=>item.getClientRects().length>0 && (item.matches('details > summary') || !item.closest('details:not([open])')));if(!controls.length)return;const first=controls[0],last=controls[controls.length-1];if(event.shiftKey&&(document.activeElement===first||!event.currentTarget.contains(document.activeElement))){event.preventDefault();last.focus();}else if(!event.shiftKey&&(document.activeElement===last||!event.currentTarget.contains(document.activeElement))){event.preventDefault();first.focus();}}}>
         <header className="modal-sticky-header"><span className="speaker">SETTINGS</span><ModalCloseButton buttonRef={settingsCloseRef} label="Close settings" onClick={()=>setSettings(false)}/></header>
-        <div className="settings-scroll">
-        {playtest && <button className="setting" onClick={openChapterPicker}>Chapter Select <span aria-hidden="true">→</span></button>}
+        {playtest && <button className="setting settings-chapter-select" onClick={openChapterPicker}>Chapter Select <span aria-hidden="true">→</span></button>}
+        <div className="settings-scroll" ref={settingsScrollRef}>
         {(save.farmlandReady || playtest || Object.values(inventory).some(count=>count>0)) && <div className="settings-inventory"><strong>Inventory</strong><div>{[...TOOLS,...BOOSTERS].map(item=><span key={item.kind}><img src={assetUrl(item.image as `/${string}`)} alt=""/>{item.title} × {inventory[item.kind]}</span>)}</div></div>}
         {!playtest && cloudRef.current?.profile.campaign.farmlandReady && !cloudRef.current.profile.rewardClaims?.fieldToolkitV1 && <button className="setting" onClick={()=>{setSettings(false);setGiftError(null);setOverlay('toolGift');}}>Claim Fieldkeeper's toolkit <span>→</span></button>}
         {!playtest && cloudRef.current && cloudStatus==='account' && mode==='map' && <button className="setting" onClick={openGifts}>Gifts <strong>{rewardAvailable.length} waiting</strong></button>}
@@ -2845,30 +2852,35 @@ export default function GameShell() {
         <button className="setting" onClick={downloadDiagnostics}>Export diagnostics (JSON)</button>
         {archiveKey.current && cloudStatus !== "checking" && (playtest || cloudStatus !== "expired") && <><small className="setting-note">Level stats stay on this device{chapterPlaytest.current ? " in the chapter playtest archive" : playtest ? " in a separate playtest archive" : cloudRef.current ? " for this Portal account" : " for this guest campaign"}. Export a copy here.</small><button className="setting" onClick={() => downloadStats("json")}>Export level stats (JSON)</button><button className="setting" onClick={() => downloadStats("csv")}>Export level stats (CSV)</button></>}
         {playtest ? <>
-          <a className="setting" href={`${assetUrl("/soundboard/")}?playtest=1`}>Open soundboard <span aria-hidden="true">→</span></a>
-          <a className="setting" href={`${assetUrl("/condensation/")}?playtest=1`}>Test Condensation <span aria-hidden="true">→</span></a>
-          <a className="setting" href={`${assetUrl("/glitch/")}?playtest=1`}>Test 9.1 · Countdown tiles <span aria-hidden="true">→</span></a>
-          <button className="setting" onClick={() => setFarmlandPreview(value=>!value)}>Preview Farmland access <strong>{farmlandPreview ? "Unlocked" : "Locked"}</strong></button>
-          <button className="setting" onClick={()=>{giftPreviewClaimed.current=false;setGiftError(null);setSettings(false);setOverlay('toolGift');}}>Preview Fieldkeeper gift</button>
-          <button className="setting" onClick={()=>{rewardReturnOverlay.current=overlay==='start'?'start':null;rewardPreview.current=true;setSettings(false);setOverlay('gifts');}}>Preview daily and chapter gifts</button>
           <button className="setting" onClick={() => window.location.assign(window.location.pathname)}>Return to campaign</button>
-          <button className="setting" onClick={() => previewTransition("oasis")}>Preview Oasis → desert transition</button>
-          <button className="setting" onClick={() => previewTransition("caravan")}>Preview desert → gatehouse transition</button>
-          <button className="setting" onClick={() => previewTransition("gatehouse")}>Preview Gatehouse → demo ending</button>
-          <button className="setting" onClick={previewFarmlandStory}>Preview Gatehouse → Farmland story</button>
-          <button className="setting" onClick={previewFarmlandEnding}>Preview Farmland → harvest ending</button>
-          <button className="setting" onClick={previewTownStory}>Preview Farmland → Town story</button>
-          <button className="setting" onClick={previewTownEnding}>Preview Town finale</button>
-          <button className="setting" onClick={previewCastleStory}>Preview Town → Castle story</button>
-          <button className="setting" onClick={previewCastleEnding}>Preview Castle → upstream ending</button>
-          <button className="setting" onClick={previewRiverStory}>Preview Castle → River story</button>
-          <button className="setting" onClick={previewRiverEnding}>Preview River chapter ending</button>
-          <button className="setting" onClick={previewCollectionStory}>Preview River → Collection Station story</button>
-          <button className="setting" onClick={previewCollectionEnding}>Preview Collection Station finale</button>
-          <button className="setting" onClick={()=>previewSkyStory("balloon")}>Preview Collection → Balloon Landing story</button>
-          <button className="setting" onClick={()=>previewSkyEnding("balloon")}>Preview Balloon Landing ending</button>
-          <button className="setting" onClick={()=>previewSkyStory("raida")}>Preview Balloon → Queen Raida story</button>
-          <button className="setting" onClick={()=>previewSkyEnding("raida")}>Preview Queen Raida ending</button>
+          <details className="settings-developer-previews">
+            <summary className="setting">Developer previews</summary>
+            <div className="settings-developer-actions">
+              <a className="setting" href={`${assetUrl("/soundboard/")}?playtest=1`}>Open soundboard <span aria-hidden="true">→</span></a>
+              <a className="setting" href={`${assetUrl("/condensation/")}?playtest=1`}>Test Condensation <span aria-hidden="true">→</span></a>
+              <a className="setting" href={`${assetUrl("/glitch/")}?playtest=1`}>Test 9.1 · Countdown tiles <span aria-hidden="true">→</span></a>
+              <button className="setting" onClick={() => setFarmlandPreview(value=>!value)}>Preview Farmland access <strong>{farmlandPreview ? "Unlocked" : "Locked"}</strong></button>
+              <button className="setting" onClick={()=>{giftPreviewClaimed.current=false;setGiftError(null);setSettings(false);setOverlay('toolGift');}}>Preview Fieldkeeper gift</button>
+              <button className="setting" onClick={()=>{rewardReturnOverlay.current=overlay==='start'?'start':null;rewardPreview.current=true;setSettings(false);setOverlay('gifts');}}>Preview daily and chapter gifts</button>
+              <button className="setting" onClick={() => previewTransition("oasis")}>Preview Oasis → desert transition</button>
+              <button className="setting" onClick={() => previewTransition("caravan")}>Preview desert → gatehouse transition</button>
+              <button className="setting" onClick={() => previewTransition("gatehouse")}>Preview Gatehouse → demo ending</button>
+              <button className="setting" onClick={previewFarmlandStory}>Preview Gatehouse → Farmland story</button>
+              <button className="setting" onClick={previewFarmlandEnding}>Preview Farmland → harvest ending</button>
+              <button className="setting" onClick={previewTownStory}>Preview Farmland → Town story</button>
+              <button className="setting" onClick={previewTownEnding}>Preview Town finale</button>
+              <button className="setting" onClick={previewCastleStory}>Preview Town → Castle story</button>
+              <button className="setting" onClick={previewCastleEnding}>Preview Castle → upstream ending</button>
+              <button className="setting" onClick={previewRiverStory}>Preview Castle → River story</button>
+              <button className="setting" onClick={previewRiverEnding}>Preview River chapter ending</button>
+              <button className="setting" onClick={previewCollectionStory}>Preview River → Collection Station story</button>
+              <button className="setting" onClick={previewCollectionEnding}>Preview Collection Station finale</button>
+              <button className="setting" onClick={()=>previewSkyStory("balloon")}>Preview Collection → Balloon Landing story</button>
+              <button className="setting" onClick={()=>previewSkyEnding("balloon")}>Preview Balloon Landing ending</button>
+              <button className="setting" onClick={()=>previewSkyStory("raida")}>Preview Balloon → Queen Raida story</button>
+              <button className="setting" onClick={()=>previewSkyEnding("raida")}>Preview Queen Raida ending</button>
+            </div>
+          </details>
           <button className="setting" onClick={reset}>Restart sequence</button>
         </> : <button className="reset" disabled={cloudStatus==='checking'||cloudStatus==='expired'} onClick={()=>{setResetError(null);setResetConfirm(true);}}>Start over</button>}
         </div>
