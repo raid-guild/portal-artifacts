@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const routes = require('./fixtures/sky-winning-routes.json');
-const levelIds = require('../../../services/leaderboards/src/dune-content.json').levels.map(level => level.id);
+const levelIds = require('../../../services/leaderboards/src/dune-content.json').levels.slice(0, 100).map(level => level.id);
 
 const url = process.env.DUNE_TEST_URL || 'http://127.0.0.1:3101/dune-relay/?playtest=1';
 const path = '/tmp/dune-sky-browser';
@@ -78,7 +78,14 @@ async function previewChapter(page, chapter, mobile) {
     assert.equal(await page.locator('.coin-pill').getAttribute('aria-label'), coins, 'film replay must not award coins');
   }
   await page.getByRole('button', { name: 'Kingdom Map' }).click();
-  await page.getByText(balloon ? /QUEEN RAIDA/ : /Sky Point Castle is next/).waitFor();
+  if (balloon) {
+    await page.getByText(/QUEEN RAIDA/).waitFor();
+  } else {
+    const skyPoint = page.locator('.atlas-route').getByRole('button', {name: /Sky Point Castle.*Follow the skyway/i});
+    await skyPoint.waitFor();
+    assert.equal(await skyPoint.isEnabled(), true);
+    assert.equal(await page.locator('.atlas-future').innerText(), 'Follow the skyway to Sky Point Castle.');
+  }
   await page.screenshot({ path: `${path}-${chapter}-${mobile ? 'mobile' : 'desktop'}-kingdom.png` });
 }
 

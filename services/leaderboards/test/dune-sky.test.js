@@ -8,23 +8,28 @@ const base = { ...emptyCampaign(), oasisTransition:'ready', gatehouseReady:true,
 const step = (profile,changes) => applyCheckpoint(profile,{...profile.campaign,...changes});
 
 test('chapters 9 and 10 have stable 100-level catalog and historical caps',()=>{
-  assert.equal(content.contentVersion,'chapter-10-1');
-  assert.equal(content.levels.length,100);
-  assert.equal(new Set(content.levels.map(level=>level.id)).size,100);
+  assert.equal(content.contentVersion,'chapter-14-1');
+  assert.equal(content.levels.length,140);
+  assert.equal(new Set(content.levels.map(level=>level.id)).size,140);
   assert.deepEqual([COLLECTION_LEVEL_COUNT,BALLOON_LEVEL_COUNT,RAIDA_LEVEL_COUNT],[80,90,100]);
   assert.deepEqual(content.levels.slice(80,90).map(({id,moves,chapter})=>[id,moves,chapter]),[
     ['signalDrift',26,'balloon'],['mooringLines',26,'balloon'],['towerSignals',25,'balloon'],['landingChecks',26,'balloon'],['crossedOrders',27,'balloon'],['saltedRelays',27,'balloon'],['pairedTowers',27,'balloon'],['signalGarden',26,'balloon'],['clearTheAir',28,'balloon'],['openTheCloudRoute',28,'balloon'],
   ]);
-  assert.deepEqual(content.levels.slice(90).map(({id,moves,chapter})=>[id,moves,chapter]),[
-    ['sharedSignal',28,'raida'],['cloudCourtyard',28,'raida'],['echoGalleries',28,'raida'],['signalWindows',29,'raida'],['cloudDeliveries',28,'raida'],['pairedInstructions',29,'raida'],['highCourtyard',29,'raida'],['sharedManifest',30,'raida'],['resolveTheEcho',29,'raida'],['openTheSkyway',30,'raida'],
+  assert.deepEqual(content.levels.slice(90,100).map(({id,moves,chapter})=>[id,moves,chapter]),[
+    ['sharedSignal',28,'raida'],['cloudCourtyard',28,'raida'],['echoGalleries',28,'raida'],['signalWindows',29,'raida'],['cloudDeliveries',28,'raida'],['pairedInstructions',29,'raida'],['highCourtyard',29,'raida'],['sharedManifest',30,'raida'],['resolveTheEcho',32,'raida'],['openTheSkyway',30,'raida'],
   ]);
   for(const level of content.levels.slice(0,80))assert.equal(moveCapForVersion(level,'chapter-8-2'),level.moves,level.id);
   for(const level of content.levels.slice(80)){
     assert.equal(moveCapForVersion(level,'chapter-8-2'),null);
-    assert.equal(moveCapForVersion(level,'chapter-10-1'),level.moves);
     assert.equal(accessTierForLevel(levels.get(level.id)),'campaign-pass');
   }
-  assert.equal(moveCapForVersion(levels.get('signalDrift'),'unknown'),null);
+  for (const level of content.levels.slice(0,100)) {
+    assert.equal(moveCapForVersion(level,'chapter-10-1'),level.id==='resolveTheEcho'?29:level.moves);
+    assert.equal(moveCapForVersion(level,'chapter-10-2'),level.moves);
+  }
+  for (const version of ['unknown','__proto__',undefined]) {
+    assert.equal(moveCapForVersion(levels.get('resolveTheEcho'),version),null);
+  }
 });
 
 test('old completed Chapter 8 account opens Chapter 9 without replay or lost state',()=>{

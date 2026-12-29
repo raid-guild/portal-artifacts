@@ -1,4 +1,4 @@
-import { BOARD_SIZE, type Board, type Cell, type Direction, type Power, type Puzzle, type TurnStep, isSpecial, resolveFinaleRefill } from "./core";
+import { BOARD_SIZE, type Board, type Cell, type Direction, type Power, type Puzzle, type TurnStep, isSpecial, isCrate, isPod, occupancyMask, resolveFinaleRefill } from "./core";
 
 export type FinaleWave = { jets: TurnStep["jets"]; effects: NonNullable<TurnStep["effects"]>; removed: Cell[]; before: Board; after: Board };
 export type FinalePlan = { conversions: { board: Board; moves: number }[]; waves: FinaleWave[]; refill: ReturnType<typeof resolveFinaleRefill>; board: Board };
@@ -8,7 +8,9 @@ const key = (cell: Cell) => `${cell.row},${cell.col}`;
 /** Build the complete finale before animating it, so Skip lands on exactly the same board. */
 export function planFinale(puzzle: Puzzle): FinalePlan {
   const board = clone(puzzle.board);
-  const cells: Cell[] = puzzle.mask.flatMap((row, r) => row.flatMap((yes, c) => yes && !puzzle.crust[r][c] ? [{ row: r, col: c }] : []));
+  const occupancy = occupancyMask(puzzle.mask, puzzle.relays);
+  const protectsTerrain = !!(puzzle.squareMatches || puzzle.relays?.length);
+  const cells: Cell[] = occupancy.flatMap((row, r) => row.flatMap((yes, c) => yes && !puzzle.crust[r][c] ? [{ row: r, col: c }] : []));
   const conversions: FinalePlan["conversions"] = [];
   for (let i = 0; i < puzzle.moves; i++) {
     const start = (i * 11 + 9) % cells.length;
@@ -16,7 +18,7 @@ export function planFinale(puzzle: Puzzle): FinalePlan {
     for (let offset = 0; offset < cells.length; offset++) {
       const candidate = cells[(start + offset) % cells.length];
       const tile = board[candidate.row][candidate.col];
-      if (tile && tile.kind !== "seedpod" && !isSpecial(tile)) { cell = candidate; break; }
+      if (tile && (!protectsTerrain || !isCrate(tile)) && !isPod(tile) && !isSpecial(tile)) { cell = candidate; break; }
     }
     if (!cell) break;
     const tile = board[cell.row][cell.col]!;
@@ -28,7 +30,7 @@ export function planFinale(puzzle: Puzzle): FinalePlan {
   const pending = new Map<string, FinalePower>();
   for (let row = 0; row < BOARD_SIZE; row++) for (let col = 0; col < BOARD_SIZE; col++) {
     const tile = board[row][col];
-    // Idle Prisms are not auto-fired by other powers or by the victory spectacle.
+    // Jets and Flywheels participate. Idle Scarabs can be swept away by these hits, but never launch remote strikes in the finale.
     if (tile?.jet || tile?.power === "flywheel") pending.set(key({ row, col }), { cell: { row, col }, jet: tile.jet, power: tile.power });
   }
   const waves: FinaleWave[] = [];
@@ -41,7 +43,8 @@ export function planFinale(puzzle: Puzzle): FinalePlan {
     const effects: FinaleWave["effects"] = [];
     const hits = new Map<string, Cell>();
     const add = (cell: Cell) => {
-      if (!puzzle.mask[cell.row]?.[cell.col] || board[cell.row][cell.col]?.power === "prism" || board[cell.row][cell.col]?.kind === "seedpod") return;
+      const tile = board[cell.row]?.[cell.col];
+      if (!occupancy[cell.row]?.[cell.col] || tile?.power === "prism" || isPod(tile) || (protectsTerrain && isCrate(tile))) return;
       hits.set(key(cell), cell);
     };
     for (const item of wave) {

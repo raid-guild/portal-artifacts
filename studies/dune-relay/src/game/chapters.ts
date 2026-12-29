@@ -1,6 +1,23 @@
 import { assetUrl } from "./assetUrl";
+import type { SymbolKind } from "./core";
+import { GATES_OF_MOLOCH_LEVEL_ORDER } from "./gatesOfMolochLevels";
+import type { LevelId } from "./levels";
+import { OBSERVATORY_LEVEL_ORDER } from "./observatoryLevels";
 import type { CompanionId } from "./save";
-export type ChapterId = "oasis" | "caravan" | "gatehouse" | "farmland" | "town" | "castle" | "river" | "collection" | "balloon" | "raida";
+import { SKY_POINT_LEVEL_IDS } from "./skyPointLevels";
+import { WATERFALL_LEVEL_ORDER } from "./waterfallLevels";
+
+export type RegionId = "oasis" | "caravan" | "gatehouse" | "farmland" | "town" | "castle" | "river" | "collection" | "balloon" | "raida" | "skyPoint" | "observatory" | "waterfall" | "gatesOfMoloch";
+export type ChapterId = RegionId;
+
+type ChapterMetadata = {
+  title: string;
+  endpoint: LevelId;
+  image: string;
+  companion?: CompanionId;
+  chargeSymbol?: SymbolKind;
+  grant?: { kind: "jet" | "flywheel" | "prism"; count: number };
+};
 export const CHAPTERS = {
   oasis: { title: "The Oasis", endpoint: "openWaterway", image: assetUrl("/oasis.webp"), companion: "keeper", chargeSymbol: "leaf", grant: { kind: "jet", count: 2 } },
   caravan: { title: "The Open Desert", endpoint: "lightTheRoute", image: assetUrl("/caravan.webp"), companion: "wayfinder", chargeSymbol: "pennant", grant: { kind: "flywheel", count: 2 } },
@@ -12,7 +29,59 @@ export const CHAPTERS = {
   castle: { title: "Castle Island", endpoint: "openTheUpstreamRoute", image: assetUrl("/castle.webp"), companion: "towncrier", chargeSymbol: "pennant", grant: { kind: "jet", count: 2 } },
   balloon: { title: "Balloon Landing Zone", endpoint: "openTheCloudRoute", image: assetUrl("/balloon-landing-zone.webp"), companion: "artificer", chargeSymbol: "key", grant: { kind: "prism", count: 1 } },
   raida: { title: "Queen Raida's Domain", endpoint: "openTheSkyway", image: assetUrl("/raida-cloud-domain.webp"), companion: "artificer", chargeSymbol: "key", grant: { kind: "prism", count: 1 } },
-} as const;
+  skyPoint: { title: "Sky Point Castle", endpoint: "restoreTheRelay", image: assetUrl("/sky-point-castle.webp") },
+  observatory: { title: "Mountain Observatory", endpoint: "openTheFallsRoute", image: assetUrl("/mountain-observatory.webp") },
+  waterfall: { title: "Waterfall", endpoint: "restoreTheCascade", image: assetUrl("/waterfall.webp") },
+  gatesOfMoloch: { title: "Gates of Moloch", endpoint: "openTheLavaRoute", image: assetUrl("/gates-of-moloch.webp") },
+} as const satisfies Record<RegionId, ChapterMetadata>;
+
+type MapPoint = { x: number; y: number };
+
+type CampaignMapScene = {
+  chapterNumber: number;
+  levelIds: readonly LevelId[];
+  backdrop: string;
+  guide: { id: "raida" | "restorer" | "warden"; name: string; position: MapPoint };
+  spawn: MapPoint;
+  walkBounds: { left: number; top: number; right: number; bottom: number };
+};
+
+// Coordinates are in the campaign map's 960 × 540 scene space.
+export const CAMPAIGN_MAP_SCENES = {
+  skyPoint: {
+    chapterNumber: 11,
+    levelIds: SKY_POINT_LEVEL_IDS,
+    backdrop: CHAPTERS.skyPoint.image,
+    guide: { id: "raida", name: "Queen Raida", position: { x: 88, y: 401 } },
+    spawn: { x: 62, y: 478 },
+    walkBounds: { left: 48, top: 375, right: 916, bottom: 506 },
+  },
+  observatory: {
+    chapterNumber: 12,
+    levelIds: OBSERVATORY_LEVEL_ORDER,
+    backdrop: CHAPTERS.observatory.image,
+    guide: { id: "restorer", name: "The Restorer", position: { x: 95, y: 404 } },
+    spawn: { x: 60, y: 476 },
+    walkBounds: { left: 48, top: 375, right: 916, bottom: 506 },
+  },
+  waterfall: {
+    chapterNumber: 13,
+    levelIds: WATERFALL_LEVEL_ORDER,
+    backdrop: CHAPTERS.waterfall.image,
+    guide: { id: "restorer", name: "The Restorer", position: { x: 94, y: 416 } },
+    spawn: { x: 60, y: 476 },
+    walkBounds: { left: 48, top: 392, right: 916, bottom: 508 },
+  },
+  gatesOfMoloch: {
+    chapterNumber: 14,
+    levelIds: GATES_OF_MOLOCH_LEVEL_ORDER,
+    backdrop: CHAPTERS.gatesOfMoloch.image,
+    guide: { id: "warden", name: "The Warden", position: { x: 90, y: 418 } },
+    spawn: { x: 60, y: 478 },
+    walkBounds: { left: 48, top: 388, right: 916, bottom: 508 },
+  },
+} as const satisfies Partial<Record<RegionId, CampaignMapScene>>;
+
 export const COMPANIONS: Record<CompanionId, { name: string; portrait: string; biography: string; symbol: string; power: string; chapter: ChapterId }> = {
   keeper: { name: "The Keeper", portrait: assetUrl("/sprites/keeper-avatar.png"), biography: "The pump's engineer knows the old relay network. He joins the water caravan when the Oasis can tend its own machines.", symbol: "Reed seals", power: "Two Pressure Jets every nine reeds", chapter: "oasis" },
   wayfinder: { name: "The Wayfinder", portrait: assetUrl("/sprites/wayfinder-avatar.png"), biography: "Navigator of the walker caravan. She reads the wind pennants and guides travelers between buried beacons.", symbol: "Wind pennants", power: "Two Flywheels every nine pennants", chapter: "caravan" },

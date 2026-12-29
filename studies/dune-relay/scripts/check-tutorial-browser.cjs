@@ -78,10 +78,43 @@ async function main(){
   assert.equal(await heldFinal.locator('[role="status"]').innerText(),finalText);
   await heldFinal.locator('.tutorial-actions .primary').click();
   await page.getByRole('dialog',{name:'How to play'}).waitFor();
+  for (const id of ['andGate','orGate','xorGate']) {
+    const entry = page.locator(`[data-tutorial-item="${id}"]`);
+    await entry.click();
+    const logic = page.locator(`.tutorial-card[data-tutorial="${id}"]`);
+    await logic.getByRole('button',{name:'Pause',exact:true}).click();
+    await logic.getByRole('button',{name:'Next'}).click();
+    const inputs = logic.locator('[class*="input"][data-lit="true"]');
+    assert.equal(await inputs.count(),id === 'xorGate' ? 2 : 1);
+    const gate = logic.locator('[class*="gate"][data-open]');
+    assert.equal(await gate.getAttribute('data-open'),String(id === 'orGate'));
+    await logic.getByRole('button',{name:'Next'}).click();
+    assert.equal(await gate.getAttribute('data-open'),'true');
+    if (id === 'xorGate') assert.equal(await inputs.count(),1);
+    await logic.getByRole('button',{name:'Next'}).click();
+    assert.equal(await gate.getAttribute('data-open'),'true');
+    assert.equal(await logic.locator('.tutorial-board').getAttribute('data-reduced'),'true');
+    const marker = logic.locator('[data-logic-delivered]');
+    await marker.waitFor({ state: 'visible' });
+    assert.equal(await marker.innerText(),'✓', `${id}: reduced motion visibly confirms delivery`);
+    assert.equal(await logic.locator('img[class*="crate"]').count(),0,`${id}: no moving cargo in reduced motion`);
+    await page.keyboard.press('Escape');
+    await entry.waitFor();
+  }
+  assert.deepEqual(await page.evaluate(()=>({wallet:localStorage.getItem('dune-relay-playtest-wallet-v1'),archive:localStorage.getItem('dune-relay-playtest-v1')})),snapshot,
+    'Logic lesson replay leaves wallet and attempt unchanged');
   assert.deepEqual(errors,[]);await context.close();
 
   const narrow=await browser.newContext({viewport:{width:667,height:375},reducedMotion:'reduce'});
-  const n=await narrow.newPage();await n.goto(devUrl);await n.getByRole('button',{name:/Enter the oasis/}).click();await n.getByRole('button',{name:'Settings'}).click();await n.getByRole('button',{name:/How to play/}).click();await n.getByRole('button',{name:/^Prism / }).click();
+  const n=await narrow.newPage();
+  await n.goto(devUrl);
+  await n.getByRole('button',{name:/Enter the oasis/}).click();
+  await n.getByRole('button',{name:'Settings'}).click();
+  await n.getByRole('button',{name:/^Replay 1[.]1 · PUMP HOUSE$/}).waitFor({timeout:10000});
+  await n.getByRole('button',{name:/How to play/}).click();
+  const narrowLibrary = n.getByRole('dialog',{name:'How to play'});
+  await narrowLibrary.locator('[data-tutorial-item="prism"]').click({timeout:10000});
+  await n.getByRole('dialog',{name:'Prism lesson'}).waitFor({timeout:10000});
   const box=await n.locator('.tutorial-card').boundingBox();assert.ok(box&&box.x>=0&&box.y>=0&&box.x+box.width<=667&&box.y+box.height<=375,'small landscape lesson fits viewport');
   assert.equal(await n.locator('.tutorial-card img').first().evaluate(el=>el.complete&&el.naturalWidth>0),true,'portrait sprite loads');await narrow.close();
 

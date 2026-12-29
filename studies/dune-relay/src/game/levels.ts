@@ -1,14 +1,33 @@
-import type { Cell, CurrentRoute, Goals, SymbolKind } from "./core";
+import type { RegionId } from "./chapters";
+import type { Cell, CurrentRoute, Goals, RelayLink, SymbolKind } from "./core";
+import { GATES_OF_MOLOCH_LEVEL_ORDER, GATES_OF_MOLOCH_LEVELS } from "./gatesOfMolochLevels";
+import { OBSERVATORY_LEVEL_ORDER, OBSERVATORY_LEVELS } from "./observatoryLevels";
+import { createSkyPointLevels, SKY_POINT_LEVEL_IDS } from "./skyPointLevels";
+import { WATERFALL_LEVEL_ORDER, WATERFALL_LEVELS } from "./waterfallLevels";
 
-export const LEVEL_ORDER = ["pumpHouse", "primePump", "prismTower", "oasisRelay", "palmIntake", "irrigationChannels", "twinTanks", "pressureManifold", "aqueductRise", "openWaterway", "caravanPennants", "pennantLine", "walkersFoot", "caravanLaunch", "saltSealedIntake", "cisternFlush", "saltwindCrossing", "twinReservoirs", "beaconAscent", "lightTheRoute", "gatehouseApproach", "gatewrightWorkshop", "signalBalcony", "bridgeControls", "saltboundHinges", "riverSluice", "counterweightRoom", "pairedWinches", "gatehouseCrown", "openTheCrossing", "seedStore", "threshingYard", "irrigationBeds", "terraceChannels", "saltedFurrows", "pairedGranaries", "sluiceGarden", "harvestTerraces", "convoyStores", "openTheHarvestRoad", "marketArrival", "courierSteps", "terraceDeliveries", "splitMarket", "saltedStorefronts", "awningLanes", "seedExchange", "neighborhoodRounds", "townLedger", "openTheMarket", "castleReceivingDock", "provisionStores", "saltboundStorehouse", "castleSeedVault", "dividedCourtyard", "terraceDispatch", "contradictoryOrders", "reservoirLedger", "reservoirControls", "openTheUpstreamRoute", "riverBend", "reedwaterReach", "broadwaterTurn", "saltlockedEddy", "clearingTheBend", "driftingCargo", "reedbankDeliveries", "splitwaterCargo", "saltwindMooring", "openTheCollectionRoute", "firstDew", "meshWalk", "pairedCollectors", "reservoirGlass", "saltedFittings", "supplyGantry", "condensingBanks", "collectionTwinTanks", "recirculationDeck", "openTheSkyRoute", "signalDrift", "mooringLines", "towerSignals", "landingChecks", "crossedOrders", "saltedRelays", "pairedTowers", "signalGarden", "clearTheAir", "openTheCloudRoute", "sharedSignal", "cloudCourtyard", "echoGalleries", "signalWindows", "cloudDeliveries", "pairedInstructions", "highCourtyard", "sharedManifest", "resolveTheEcho", "openTheSkyway"] as const;
+export { GATES_OF_MOLOCH_LEVEL_ORDER, OBSERVATORY_LEVEL_ORDER, SKY_POINT_LEVEL_IDS, WATERFALL_LEVEL_ORDER };
+
+export const LEVEL_ORDER = ["pumpHouse", "primePump", "prismTower", "oasisRelay", "palmIntake", "irrigationChannels", "twinTanks", "pressureManifold", "aqueductRise", "openWaterway", "caravanPennants", "pennantLine", "walkersFoot", "caravanLaunch", "saltSealedIntake", "cisternFlush", "saltwindCrossing", "twinReservoirs", "beaconAscent", "lightTheRoute", "gatehouseApproach", "gatewrightWorkshop", "signalBalcony", "bridgeControls", "saltboundHinges", "riverSluice", "counterweightRoom", "pairedWinches", "gatehouseCrown", "openTheCrossing", "seedStore", "threshingYard", "irrigationBeds", "terraceChannels", "saltedFurrows", "pairedGranaries", "sluiceGarden", "harvestTerraces", "convoyStores", "openTheHarvestRoad", "marketArrival", "courierSteps", "terraceDeliveries", "splitMarket", "saltedStorefronts", "awningLanes", "seedExchange", "neighborhoodRounds", "townLedger", "openTheMarket", "castleReceivingDock", "provisionStores", "saltboundStorehouse", "castleSeedVault", "dividedCourtyard", "terraceDispatch", "contradictoryOrders", "reservoirLedger", "reservoirControls", "openTheUpstreamRoute", "riverBend", "reedwaterReach", "broadwaterTurn", "saltlockedEddy", "clearingTheBend", "driftingCargo", "reedbankDeliveries", "splitwaterCargo", "saltwindMooring", "openTheCollectionRoute", "firstDew", "meshWalk", "pairedCollectors", "reservoirGlass", "saltedFittings", "supplyGantry", "condensingBanks", "collectionTwinTanks", "recirculationDeck", "openTheSkyRoute", "signalDrift", "mooringLines", "towerSignals", "landingChecks", "crossedOrders", "saltedRelays", "pairedTowers", "signalGarden", "clearTheAir", "openTheCloudRoute", "sharedSignal", "cloudCourtyard", "echoGalleries", "signalWindows", "cloudDeliveries", "pairedInstructions", "highCourtyard", "sharedManifest", "resolveTheEcho", "openTheSkyway",
+  ...SKY_POINT_LEVEL_IDS,
+  ...OBSERVATORY_LEVEL_ORDER,
+  ...WATERFALL_LEVEL_ORDER,
+  ...GATES_OF_MOLOCH_LEVEL_ORDER,
+] as const;
 export type LevelId = (typeof LEVEL_ORDER)[number];
+export type RelayMode = "and" | "or" | "xor";
+export type RelayGroup = {
+  mode: RelayMode;
+  inputs: Cell[];
+  gate: Cell;
+};
+
 export type LevelDefinition = {
   id: LevelId;
   title: string;
   seed: number;
   moves: number;
   goals: Goals;
-  chapter?: "oasis" | "caravan" | "gatehouse" | "farmland" | "town" | "castle" | "river" | "collection" | "balloon" | "raida";
+  chapter?: RegionId;
   symbols?: SymbolKind[];
   chargeSymbol?: SymbolKind;
   grantedPower?: "jets" | "flywheels" | "prism";
@@ -16,6 +35,9 @@ export type LevelDefinition = {
   grantedJetDirection?: "row" | "column";
   lesson: "jet" | "flywheel" | "prism" | "combo" | "practice" | "pennant" | "key" | "crust" | "seedpod" | "crate" | "current" | "wrapCurrent" | "frozenCurrent" | "condensation";
   opening?: [Cell, Cell];
+  squareMatches?: true;
+  relays?: RelayLink[];
+  relayGroups?: RelayGroup[];
   boardShape?: "clippedCorners" | "twinChambers" | "steppedBasin";
   boardLayout?: string[];
   keeperTarget?: number;
@@ -265,13 +287,16 @@ export const LEVELS: Record<LevelId, LevelDefinition> = {
   cloudCourtyard: raidaLevel("cloudCourtyard", "CLOUD COURTYARD", 20157, 28, {water:60,leaf:30}, "The cloud courtyard keeps the signal cycling. Watch the reeds change as fresh symbols fall.", {boardLayout:["..#####..","#########","#########","#########","#########","#########","#########","#########","..#####.."]}),
   echoGalleries: raidaLevel("echoGalleries", "ECHO GALLERIES", 20197, 28, {water:44,leaf:22}, "Each gallery reflects the same shared signal. Clear water and reeds through both chambers.", {boardLayout:["##.....##","##.....##","#########","#########","#########","#########","#########","##.....##","##.....##"]}),
   signalWindows: raidaLevel("signalWindows", "SIGNAL WINDOWS", 20237, 29, {water:46,leaf:24}, "The stepped windows narrow the pattern. Time your matches as the symbols change together.", {boardLayout:["...###...","..#####..",".#######.",".#######.","#########","#########","#########","#########","#########"]}),
-  cloudDeliveries: raidaLevel("cloudDeliveries", "CLOUD DELIVERIES", 20277, 28, {water:46,leaf:36,crate:3}, "Raida needs three crates at the exits. The shared signal can open water matches beneath them.", {boardLayout:["..#####..",".#######.","#########","#########","#########","#########","#########","#########","#########"],crates:[{row:0,col:3},{row:0,col:5},{row:1,col:7}]}),
+  cloudDeliveries: raidaLevel("cloudDeliveries", "CLOUD DELIVERIES", 20277, 28, {water:46,leaf:30,crate:3}, "Raida needs three crates at the exits. The shared signal can open water matches beneath them.", {boardLayout:["..#####..",".#######.","#########","#########","#########","#########","#########","#########","#########"],crates:[{row:0,col:3},{row:0,col:5},{row:1,col:7}]}),
   pairedInstructions: raidaLevel("pairedInstructions", "PAIRED INSTRUCTIONS", 20317, 29, {water:50,leaf:26}, "The paired courts carry one instruction. Use the changing reeds to join long chains.", {boardLayout:["###...###","###...###","#########","#########","#########","#########","#########","##.....##","##.....##"]}),
-  highCourtyard: raidaLevel("highCourtyard", "HIGH COURTYARD", 20357, 29, {water:60,leaf:36}, "The high courtyard bends around open sky. Track the shared three-move rhythm.", {boardLayout:["..#####..",".#######.","#########","#########","#########","#########","#########","..#####..","...###..."]}),
+  highCourtyard: raidaLevel("highCourtyard", "HIGH COURTYARD", 20357, 29, {water:60,leaf:30}, "The high courtyard bends around open sky. Track the shared three-move rhythm.", {boardLayout:["..#####..",".#######.","#########","#########","#########","#########","#########","..#####..","...###..."]}),
   sharedManifest: raidaLevel("sharedManifest", "SHARED MANIFEST", 20397, 30, {water:50,leaf:28,crate:4}, "Four manifest crates need exits. A phase change can open lanes without costing another move.", {boardLayout:[".#######.","#########","#########","#########","#########","#########","#########","#########","..#####.."],crates:[{row:0,col:1},{row:0,col:3},{row:0,col:5},{row:0,col:7}]}),
-  resolveTheEcho: raidaLevel("resolveTheEcho", "RESOLVE THE ECHO", 20437, 29, {water:62,leaf:32}, "Two cloud terraces echo the same command. Clear both colors through the changing pattern.", {boardLayout:["..#####..",".#######.","#########","#########","###...###","#########","#########",".#######.","..#####.."]}),
+  resolveTheEcho: raidaLevel("resolveTheEcho", "RESOLVE THE ECHO", 20437, 32, {water:62,leaf:24}, "Two cloud terraces echo the same command. Clear both colors through the changing pattern.", {boardLayout:["..#####..",".#######.","#########","#########","###...###","#########","#########",".#######.","..#####.."]}),
   openTheSkyway: raidaLevel("openTheSkyway", "OPEN THE SKYWAY", 20477, 30, {water:64,leaf:40}, "Follow the last shared instruction through the skyway. The mountain route appears beyond the clouds.", {boardLayout:[".#######.","#########","#########","#########","#########","#########","#########","..#####..","..#####.."]}),
-
+  ...createSkyPointLevels({ crossBoardCurrent, currentPerimeter }),
+  ...OBSERVATORY_LEVELS,
+  ...WATERFALL_LEVELS,
+  ...GATES_OF_MOLOCH_LEVELS,
 };
 
 
@@ -324,6 +349,15 @@ function saltCells(rows: [number, number[]][]): { row: number; col: number }[] {
 
 export function nextLevel(completed: readonly LevelId[]): LevelId | null {
   return LEVEL_ORDER.find(id => !completed.includes(id)) ?? null;
+}
+
+function terraceStop(x: number, y: number) {
+  return {
+    marker: { x, y },
+    label: { x, y: y - 31 },
+    walk: { x, y: y + 22 },
+    hit: { x, y, width: 64, height: 60 },
+  };
 }
 
 export const MAP_DESTINATIONS = {
@@ -425,4 +459,44 @@ export const MAP_DESTINATIONS = {
   resolveTheEcho: {marker:{x:440,y:445},label:{x:440,y:403},walk:{x:440,y:480},hit:{x:440,y:445,width:64,height:64}},
   openTheSkyway: {marker:{x:265,y:450},label:{x:265,y:408},walk:{x:265,y:480},hit:{x:265,y:450,width:64,height:64}},
   openTheHarvestRoad: { marker:{x:875,y:360},label:{x:855,y:310},walk:{x:835,y:440},hit:{x:875,y:375,width:100,height:100} },
+  wingedSignal: terraceStop(160, 398),
+  twinDispatches: terraceStop(240, 468),
+  brassArray: terraceStop(320, 398),
+  freightTerrace: terraceStop(400, 468),
+  twinBeacons: terraceStop(480, 398),
+  sunCourt: terraceStop(560, 468),
+  brassLocks: terraceStop(640, 398),
+  prismGallery: terraceStop(720, 468),
+  evidenceLift: terraceStop(800, 398),
+  restoreTheRelay: terraceStop(880, 468),
+  silentHoist: terraceStop(145, 464),
+  twinReceivers: terraceStop(225, 394),
+  upperGantry: terraceStop(305, 464),
+  saltWorks: terraceStop(385, 394),
+  seedVault: terraceStop(465, 464),
+  mirrorPool: terraceStop(545, 394),
+  eastGallery: terraceStop(625, 464),
+  meridian: terraceStop(705, 394),
+  nightWatch: terraceStop(785, 464),
+  openTheFallsRoute: terraceStop(865, 394),
+  stillLip: terraceStop(150, 418),
+  splitChute: terraceStop(230, 474),
+  whiteCrust: terraceStop(310, 418),
+  siltBaskets: terraceStop(390, 474),
+  crossedSluices: terraceStop(470, 418),
+  rainbowPool: terraceStop(550, 474),
+  saltCurtain: terraceStop(630, 418),
+  counterweightRun: terraceStop(710, 474),
+  lowerRace: terraceStop(790, 418),
+  restoreTheCascade: terraceStop(870, 474),
+  twinBolts: terraceStop(158, 414),
+  basaltSteps: terraceStop(237, 470),
+  eitherWatch: terraceStop(316, 414),
+  splitGuard: terraceStop(395, 470),
+  thirdBolt: terraceStop(474, 414),
+  balanceLock: terraceStop(553, 470),
+  doubleWatch: terraceStop(632, 414),
+  watchCurrent: terraceStop(711, 470),
+  oldOrders: terraceStop(790, 414),
+  openTheLavaRoute: terraceStop(869, 470),
 } as const;

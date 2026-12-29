@@ -66,6 +66,7 @@ async function playOpening(page) {
       await tapMap(page,447,375);await page.getByRole('button',{name:/Let's do it/}).click();await page.locator('.awning-wipe').waitFor({state:'detached'});
       for (const [x,y] of [[756,289],[730,310],[756,356]]) { if (await page.locator('.booster-shop').count()) break; await tapMap(page,x,y);await page.waitForTimeout(300); }
       await page.locator('.booster-shop').waitFor();await page.getByRole('button',{name:/Start level/}).click();
+      await page.locator('.tutorial-card[data-tutorial="jet"]').getByRole('button', {name: 'Skip lesson'}).click();
       await page.locator('canvas[data-play-ready="true"]').waitFor({timeout:30000});
       await checkLayout(page,`board ${viewport.width}`);
       const position=await page.evaluate(()=>{ const frame=document.querySelector('.frame').getBoundingClientRect(),hud=document.querySelector('.save-hud').getBoundingClientRect();return {hudRight:hud.right,boardLeft:frame.left+frame.width/2-150*frame.height/540}; });
@@ -98,6 +99,7 @@ async function playOpening(page) {
     await tapMap(page,447,375);await page.getByRole('button',{name:/Let's do it/}).click();await page.locator('.awning-wipe').waitFor({state:'detached'});
     for (const [x,y] of [[756,289],[730,310],[756,356]]) { if (await page.locator('.booster-shop').count()) break; await tapMap(page,x,y);await page.waitForTimeout(300); }
     await page.locator('.booster-shop').waitFor();await page.getByRole('button',{name:/Start level/}).click();
+    await page.locator('.tutorial-card[data-tutorial="jet"]').getByRole('button', {name: 'Skip lesson'}).click();
     await page.locator('canvas[data-play-ready="true"]').waitFor({timeout:30000});
     await checkLayout(page,'account board');
     await page.screenshot({path:path.join(__dirname,'../test-results','stats-hud-account-board-1100x650.png')});

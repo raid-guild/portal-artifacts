@@ -54,7 +54,7 @@ const common: Record<CompanionId, CompanionLine[]> = {
   ],
 };
 
-const companionForRegion: Record<Region, CompanionId> = { oasis: "keeper", caravan: "wayfinder", gatehouse: "gatewright", farmland: "fieldkeeper", town: "towncrier", castle: "towncrier", river: "towncrier", collection: "artificer", balloon: "artificer", raida: "artificer" };
+const companionForRegion: Record<Region, CompanionId> = { oasis: "keeper", caravan: "wayfinder", gatehouse: "gatewright", farmland: "fieldkeeper", town: "towncrier", castle: "towncrier", river: "towncrier", collection: "artificer", balloon: "artificer", raida: "artificer", skyPoint: "artificer", observatory: "artificer", waterfall: "artificer", gatesOfMoloch: "artificer" };
 const balloonLines: CompanionLine[] = [
   { id: "balloon-signals", kind: "observation", text: "Two tower relays are giving different answers. The marked symbols change every three moves; clear one to settle its signal." },
   { id: "balloon-judgment", kind: "handbook", text: "Queen Raida helps preserve Guild knowledge. People still choose what to do with it.", source: handbook.prism },
@@ -71,11 +71,31 @@ const skiffLines: CompanionLine[] = [
   { id: "skiff-cargo", kind: "tip", text: "Clear space beneath a crate. It delivers when it reaches a glowing bottom exit." },
   { id: "skiff-raid", kind: "handbook", text: "A Raid joins different skills around one problem. Even this boat needs more than a pilot.", source: handbook.raiding },
 ];
+const skyPointLines: CompanionLine[] = [
+  { id: "sky-point-warning", kind: "observation", text: "A warning vanished between the castle and the mountain. Listen to what the recovered relays tell us." },
+  { id: "sky-point-scarab", kind: "tip", text: "Four matching symbols in a square make a Sky Scarab. Its flight can reach distant targets." },
+];
+const observatoryLines: CompanionLine[] = [
+  { id: "observatory-route", kind: "tip", text: "Trace a cable from the lamp to its shutter. A match over the lamp or a direct power hit opens that gate." },
+  { id: "observatory-cargo", kind: "tip", text: "When a shutter opens, keep clearing the tiles below the cargo to reach the exit." },
+];
+const waterfallLines: CompanionLine[] = [
+  { id: "waterfall-cascade", kind: "observation", text: "The channel above is open. Clear the blockages here so the cascade can carry the water down again." },
+  { id: "waterfall-spillway", kind: "tip", text: "Trace the current before moving. A blocked channel stops until you clear its last salt block." },
+];
+const wardenLines: CompanionLine[] = [
+  { id: "warden-orders", kind: "observation", text: "Both messages carry the old seal. I can follow the orders once we see which lamps the gate reads." },
+  { id: "warden-lamps", kind: "tip", text: "Check the gate’s rule before lighting a lamp. One rule needs both lit, another at least one, and the balance lock needs exactly one." },
+];
+const localGuideLines: Partial<Record<Region, CompanionLine[]>> = {
+  river: skiffLines, balloon: balloonLines, raida: raidaLines, skyPoint: skyPointLines,
+  observatory: observatoryLines, waterfall: waterfallLines, gatesOfMoloch: wardenLines,
+};
 const symbolName = { water: "water", gear: "gears", leaf: "reeds", pennant: "pennants", key: "keys" } as const;
 
 export function eligibleCompanionLines(region: Region, pendingLevel: LevelId | null): CompanionLine[] {
   const companion = companionForRegion[region];
-  const lines = region === "river" ? skiffLines : region === "balloon" ? balloonLines : region === "raida" ? raidaLines : common[companion];
+  const lines = localGuideLines[region] ?? common[companion];
   const candidate = pendingLevel ? LEVELS[pendingLevel] : null;
   const level = candidate && (candidate.chapter ?? "oasis") === region ? candidate : null;
   if (!level) return [...lines];
@@ -85,7 +105,7 @@ export function eligibleCompanionLines(region: Region, pendingLevel: LevelId | n
   if (level.glitchCount || level.glitches?.length) tips.push({id:`artificer-glitch-${level.id}`,kind:"tip",text:"The marked symbols toggle after three moves. Clear them to settle the conflicting relays."});
   const charge = symbolName[level.chargeSymbol ?? "leaf"];
   const grant = level.grantedPower === "flywheels" ? "Flywheels" : level.grantedPower === "prism" ? "Prism" : "Jets";
-  tips.push({ id: `${voice}-charge-${level.keeperTarget ?? 9}-${charge}-${grant}`, kind: "tip", text: `Clear ${level.keeperTarget ?? 9} ${charge} to call in ${level.grantCount ?? 2} ${grant}. The meter starts again after each charge.` });
+  if (region !== "skyPoint" && region !== "observatory" && region !== "waterfall" && region !== "gatesOfMoloch") tips.push({ id: `${voice}-charge-${level.keeperTarget ?? 9}-${charge}-${grant}`, kind: "tip", text: `Clear ${level.keeperTarget ?? 9} ${charge} to call in ${level.grantCount ?? 2} ${grant}. The meter starts again after each charge.` });
   tips.push({ id: `${voice}-goal-${level.id}`, kind: "tip", text: `Next stop: ${level.title.toLowerCase()}. Check the goals before making your first move.` });
   if (level.lesson === "jet" || level.lesson === "flywheel" || level.lesson === "prism" || level.lesson === "combo" || level.lesson === "practice") {
     tips.push({ id: `${voice}-jet`, kind: "tip", text: "Four in a line makes a Jet. Its arrow shows the direction it will fire." });

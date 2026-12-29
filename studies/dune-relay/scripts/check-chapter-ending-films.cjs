@@ -33,8 +33,8 @@ async function preview(browser, chapter, finishMode) {
     else await page.getByRole('button', { name: /Skip scene/ }).click();
     await page.getByRole('heading', { name: expected }).waitFor();
     if (chapter === 'Castle') {
-      await page.getByRole('button', { name: /Board the river boat/ }).click();
-      await page.getByRole('button', { name: /Open the kingdom map/ }).click();
+      await page.getByRole('button', { name: /^View the river route/ }).click();
+      await page.locator('.frame[data-overlay="atlas"]').waitFor();
       await page.getByRole('button', { name: /Board the river boat/ }).click();
       await page.locator('.game-canvas[aria-label="Walkable river boat"] canvas').waitFor({timeout:30000});
       await page.getByRole('button', { name: 'Kingdom Map' }).click();

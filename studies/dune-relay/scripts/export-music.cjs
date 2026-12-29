@@ -15,7 +15,7 @@ const sourceArg = process.argv.indexOf('--source');
 if (sourceArg >= 0 && !process.argv[sourceArg + 1]) throw new Error('--source requires a TypeScript file');
 const sourceFile = path.resolve(sourceArg >= 0 ? process.argv[sourceArg + 1] : path.join(__dirname, '../src/game/music.ts'));
 const trackArg = process.argv.indexOf('--track');
-if (trackArg >= 0 && !process.argv[trackArg + 1]) throw new Error('--track requires an ID');
+if (trackArg >= 0 && !process.argv[trackArg + 1]) throw new Error('--track requires a track ID or comma-separated IDs');
 const requestedTrack = trackArg >= 0 ? process.argv[trackArg + 1] : undefined;
 const stemArg = process.argv.indexOf('--stem');
 if (stemArg >= 0 && !process.argv[stemArg + 1]) throw new Error('--stem requires full or drums');
@@ -33,9 +33,16 @@ const tracks = [
   { id: 'castle', chapter: 6, title: 'The Ledger at Dusk' },
   { id: 'river', chapter: 7, title: 'Morning on the Current' },
   { id: 'collection', chapter: 8, title: 'Dew Above the Dunes' },
+  { id: 'balloon', chapter: 9, title: "Between Two Towers" },
+  { id: 'raida', chapter: 10, title: "The Answer in the Cloud" },
+  { id: 'skyPoint', chapter: 11, title: "Signal on the Wing" },
+  { id: 'observatory', chapter: 12, title: "The Star Escapement" },
+  { id: 'waterfall', chapter: 13, title: "The Falls Carry Us" },
+  { id: 'gatesOfMoloch', chapter: 14, title: "The Keeper’s Measure" },
 ];
-const selectedTracks = requestedTrack ? tracks.filter(track => track.id === requestedTrack) : tracks;
-if (!selectedTracks.length) throw new Error(`Unknown track ${requestedTrack}`);
+const requestedIds = requestedTrack?.split(',');
+if (requestedIds?.some(id => !tracks.some(track => track.id === id))) throw new Error(`Unknown track in ${requestedTrack}`);
+const selectedTracks = requestedIds ? tracks.filter(track => requestedIds.includes(track.id)) : tracks;
 function command(name, args, cwd) {
   const result = spawnSync(name, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   if (result.status !== 0) throw new Error(`${name} failed: ${result.stderr || result.stdout}`);
@@ -100,6 +107,10 @@ async function render(page, id) {
 }
 
 (async () => {
+  if (process.argv.includes('--list')) {
+    console.log(JSON.stringify(selectedTracks, null, 2));
+    return;
+  }
   fs.mkdirSync(out, { recursive: true });
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   const page = await browser.newPage();
@@ -118,7 +129,7 @@ async function render(page, id) {
       manifest.tracks.push({ chapter: track.chapter, levels: `${track.chapter}.1–${track.chapter}.10`, title: track.title, id: track.id, bpm: result.bpm,
         file: path.basename(mp3), durationSeconds: Math.round(result.duration * 1000) / 1000,
         cycleSeconds: Math.round(result.cycleSeconds * 1000) / 1000, notes: result.noteCount, percussionEvents: result.percussionEvents, totalEvents: result.totalEvents,
-        exportGain: Math.round(result.exportGain * 1000) / 1000 });
+        sourcePeak: Math.round(result.sourcePeak * 1000) / 1000, exportGain: Math.round(result.exportGain * 1000) / 1000 });
     }
   } finally { await browser.close(); }
   fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');

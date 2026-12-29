@@ -8,7 +8,7 @@ Module._extensions['.ts'] = (module, filename) => {
   const result = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true } });
   module._compile(result.outputText, filename);
 };
-const { createPuzzle, playTurn, isSpecial, coinReward, legalMove, resolveFinaleRefill } = require('../src/game/core.ts');
+const { createPuzzle, playTurn, isSpecial, coinReward, legalMove, occupancyMask, resolveFinaleRefill } = require('../src/game/core.ts');
 const { LEVELS, LEVEL_ORDER, nextLevel } = require('../src/game/levels.ts');
 const { COMPANION_ABILITIES, companionSnapshot, castleLevelForCompanion } = require('../src/game/companionAbilities.ts');
 const { completeLevel, EMPTY_SAVE, readSave, advanceTransition, advanceChapterTransition, normalizeSave } = require('../src/game/save.ts');
@@ -88,7 +88,8 @@ assert.deepEqual(Object.fromEntries(LEVEL_ORDER.slice(0,40).map(id=>[id,LEVELS[i
 assert.deepEqual(Object.fromEntries(BOOSTERS.map(item=>[item.kind,item.cost])), {jet:300,flywheel:300,prism:500}, 'cloud booster prices track the shop');
 for (const moves of [0,1,10,50]) assert.equal(coinReward(moves),20+3*moves,'cloud reward formula tracks the game');
 
-for (const [index, id] of LEVEL_ORDER.entries()) {
+// The original authored intro hints and lesson power expectations belong to Chapters 1–12.
+for (const [index, id] of LEVEL_ORDER.slice(0, 120).entries()) {
   const level = LEVELS[id];
   const puzzle = createPuzzle(level);
   if (index < 20) assert.equal(crypto.createHash('sha256').update(JSON.stringify(puzzle.board)).digest('hex'), priorBoards[id], `${id}: first twenty opening boards unchanged`);
@@ -116,9 +117,18 @@ for (const [index, id] of LEVEL_ORDER.entries()) {
     if (row < 7) assert.ok(!(puzzle.board[row + 1][col]?.kind === tile.kind && !isSpecial(puzzle.board[row + 1][col]) && puzzle.board[row + 1][col]?.kind !== 'seedpod' && puzzle.board[row + 2][col]?.kind === tile.kind && !isSpecial(puzzle.board[row + 2][col]) && puzzle.board[row + 2][col]?.kind !== 'seedpod'), `${id}: no vertical prematch`);
   }
   if (level.lesson === 'practice' || level.lesson === 'crate' || level.lesson === 'wrapCurrent' || level.lesson === 'frozenCurrent' || (level.lesson === 'condensation' && !level.opening)) {
-    assert.equal(puzzle.opening, undefined, `${id}: unguided`);
-    assert.ok(legalMove(puzzle.board), `${id}: legal opening`);
-    const expected = puzzle.mask.flat().filter(Boolean).length - (level.crust?.length ?? 0);
+    const hints = {
+      wingedSignal: [{row:4,col:5}, {row:4,col:4}],
+      twinDispatches: [{row:6,col:3}, {row:6,col:4}],
+      brassArray: [{row:1,col:2}, {row:1,col:3}],
+      restoreTheRelay: [{row:2,col:4}, {row:2,col:5}],
+      silentHoist: [{row:2,col:2}, {row:3,col:2}],
+    };
+    const hint = hints[id];
+    assert.deepEqual(puzzle.opening, hint, `${id}: authored opening hint`);
+    if (hint) assert(playTurn(puzzle, ...hint).valid, `${id}: hint is playable`);
+    assert.ok(legalMove(puzzle.board, puzzle.squareMatches), `${id}: legal opening`);
+    const expected = occupancyMask(puzzle.mask, puzzle.relays).flat().filter(Boolean).length - (level.crust?.length ?? 0);
     assert.equal(puzzle.board.flat().filter(Boolean).length, expected, `${id}: playable cells`);
     assert.equal(puzzle.keeperTarget, level.keeperTarget ?? 9, `${id}: Keeper requirement`);
     const gaps = [];
@@ -129,7 +139,7 @@ for (const [index, id] of LEVEL_ORDER.entries()) {
         .find(cell => cell.row>=0&&cell.row<9&&cell.col>=0&&cell.col<9&&puzzle.mask[cell.row][cell.col]);
       if (neighbor) assert.equal(playTurn(puzzle, gap, neighbor).valid, false, `${id}: cannot swap into a gap`);
     }
-    const [from, to] = legalMove(puzzle.board);
+    const [from, to] = legalMove(puzzle.board, puzzle.squareMatches);
     const turn = playTurn(puzzle, from, to);
     assert.ok(turn.valid, `${id}: valid move`);
     for (const step of turn.steps) for (const gap of gaps)
@@ -137,7 +147,7 @@ for (const [index, id] of LEVEL_ORDER.entries()) {
     const finaleBoard = turn.state.board.map(row => row.map(tile => tile && { ...tile }));
     for (const cell of [{row:4,col:1},{row:4,col:4},{row:8,col:7}]) finaleBoard[cell.row][cell.col] = null;
     const refill = resolveFinaleRefill(turn.state, finaleBoard);
-    assert.equal(refill.board.flat().filter(Boolean).length, puzzle.mask.flat().filter(Boolean).length - turn.state.crust.flat().filter(Boolean).length, `${id}: finale keeps the mask and current blockers`);
+    assert.equal(refill.board.flat().filter(Boolean).length, occupancyMask(turn.state.mask, turn.state.relays).flat().filter(Boolean).length - turn.state.crust.flat().filter(Boolean).length, `${id}: finale keeps the mask and current blockers`);
     for (const step of refill.steps) for (const gap of gaps)
       assert.equal(step.board[gap.row][gap.col], null, `${id}: finale ${step.kind} preserves missing cell`);
   } else {
@@ -207,7 +217,7 @@ function cargoFixture(shape = 'marketArrival', spots = [{row:2,col:4}], salt = [
   return {puzzle,ids};
 }
 function cargoTurn(puzzle, from, to) {
-  const move = from ? [from,to] : legalMove(puzzle.board);
+  const move = from ? [from,to] : legalMove(puzzle.board, puzzle.squareMatches);
   assert.ok(move,'fixture has a legal move');
   const turn=playTurn(puzzle,...move);
   assert.ok(turn.valid,'fixture move is valid');

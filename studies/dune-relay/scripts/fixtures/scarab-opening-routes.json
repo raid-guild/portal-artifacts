@@ -1,0 +1,26 @@
+[
+  {
+    "board": "11.2",
+    "scenario": "left cargo",
+    "remainingMoves": 13,
+    "swaps": "63-64 63-63 42-43 65-75 85-86 55-56 33-43 62-72 32-42 63-73 71-72"
+  },
+  {
+    "board": "11.2",
+    "scenario": "right cargo",
+    "remainingMoves": 15,
+    "swaps": "76-77 33-34 63-64 31-41 51-52 34-35 55-56 25-35 54-55"
+  },
+  {
+    "board": "11.3",
+    "scenario": "Jet carry",
+    "remainingMoves": 11,
+    "swaps": "12-13 23-33 13-23 42-52 65-66 57-58 33-34 12-22 63-64 42-43 22-32 53-63 73-74 83-84"
+  },
+  {
+    "board": "11.3",
+    "scenario": "no combinations",
+    "remainingMoves": 14,
+    "swaps": "54-55 65-66 56-57 43-53 67-77 27-37 47-57 65-66 55-56 67-77 43-53"
+  }
+]

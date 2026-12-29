@@ -2,10 +2,11 @@
 
 import { assetUrl } from "./assetUrl";
 import { CompanionPace } from "./companionPace";
+import { CAMPAIGN_MAP_SCENES, CHAPTERS } from "./chapters";
 import { isPlaytestMode } from "./playtestMode";
 
 import { useEffect, useRef } from "react";
-import Phaser from "phaser";
+import * as Phaser from "phaser";
 import spriteFrames from "../../public/sprites/frames.json";
 import wayfinderFrames from "../../public/sprites/wayfinder-frames.json";
 import gatewrightFrames from "../../public/sprites/gatewright-frames.json";
@@ -16,11 +17,14 @@ import skiffFrames from "../../public/sprites/skiff-frames.json";
 import artificerFrames from "../../public/sprites/artificer-frames.json";
 import { CascadeFlair, cascadeVisualStrength, showCascadeWord } from "./cascadeFlair";
 import { crateExitCells } from "./crateExits";
+import { createRelayTerrain, isClosedRelayGate, relayCableLayout } from "./experiments/relayTerrain";
+import { createGroupedRelayTerrain, groupedRelayCableLayout } from "./experiments/groupedRelayTerrain";
 import type { CompanionId, Region } from "./save";
 import { BOARD_SIZE, Board, Cell, legalMove, createPuzzle, playTurn, resolveAction, Puzzle, resolveFinaleRefill, SymbolKind, TurnStep, Power, isSpecial, CrustGrid, GoalKind, Goals, type BoardMask, type CurrentEdge, type CurrentRoute, type CurrentMotion, type PuzzleAction, type Turn } from "./core";
 import type {ToolKind} from './inventory';
 import type { GameAudio } from "./audio";
 import { beamTravelDelay } from "./timing";
+import { scarabFlight } from "./experiments/scarabFlight";
 import { planFinale, type FinalePlan } from "./finale";
 import { reserveGame, enqueueGameWork } from "./gameLifecycle";
 import { logDiagnostic } from "./diagnostics";
@@ -50,6 +54,8 @@ export type GameEvent =
   | { type: "towncrier"; position: { x: number; y: number } }
   | { type: "fieldkeeper"; position: { x: number; y: number } }
   | { type: "artificer"; position: { x: number; y: number } }
+  | { type: "restorer"; position: { x: number; y: number } }
+  | { type: "warden"; position: { x: number; y: number } }
   | { type: "raida"; position: { x: number; y: number } }
   | { type: "skiff"; position: { x: number; y: number } }
   | { type: "quartermaster"; position: { x: number; y: number } }
@@ -63,7 +69,8 @@ export type GameEvent =
   | { type: "lose"; puzzle: Puzzle };
 
 type Props = {
-  prototype?: "condensation" | "glitch";
+  prototype?: "condensation" | "glitch" | "scarab" | "relay";
+  prototypeHint?: string;
   mode: "map" | "puzzle";
   region: Region;
   activeCompanion: CompanionId | null;
@@ -101,13 +108,27 @@ const GRID_X = 330;
 const GRID_Y = 45;
 const CELL = 50;
 
-type SceneLayout = { mode: "map" | "puzzle"; hud?: Phaser.GameObjects.Container; backdrop?: Phaser.GameObjects.Image; veil?: Phaser.GameObjects.Graphics };
+type SceneLayout = { mode: "map" | "terrace" | "puzzle"; hud?: Phaser.GameObjects.Container; backdrop?: Phaser.GameObjects.Image; veil?: Phaser.GameObjects.Graphics };
 const sceneLayouts = new WeakMap<Phaser.Scene, SceneLayout>();
 
 function layoutScene(scene: Phaser.Scene, width: number, height: number) {
   const layout = sceneLayouts.get(scene);
   if (!layout) return;
   const main = scene.cameras.main.setViewport(0, 0, width, height).setOrigin(0, 0);
+  if (layout.mode === "terrace") {
+    // Bottom-align the walkable foreground and cap the vertical crop so the
+    // tallest guide and every stop remain in view on unusually wide displays.
+    const zoom = Math.min(width / WIDTH, height / 405);
+    const logicalWidth = width / zoom;
+    const logicalHeight = height / zoom;
+    const left = (WIDTH - logicalWidth) / 2;
+    const top = HEIGHT - logicalHeight;
+    main.setZoom(zoom).setScroll(left, top);
+    const artScale = Math.max(1, logicalWidth / WIDTH, logicalHeight / HEIGHT);
+    layout.backdrop?.setDisplaySize(WIDTH * artScale, HEIGHT * artScale).setY(HEIGHT - HEIGHT * artScale / 2);
+    layout.hud?.setPosition(left, top).setScale(Math.min(logicalHeight / HEIGHT, logicalWidth / WIDTH));
+    return;
+  }
   if (layout.mode === "map") {
     const zoom = width / WIDTH;
     const top = HEIGHT - height / zoom;
@@ -127,10 +148,11 @@ function layoutScene(scene: Phaser.Scene, width: number, height: number) {
   }
 }
 
-function mapHud(scene: Phaser.Scene, parts: Phaser.GameObjects.GameObject[]) {
+function mapHud(scene: Phaser.Scene, parts: Phaser.GameObjects.GameObject[], terrace?: { backdrop?: Phaser.GameObjects.Image }) {
   const hud = scene.add.container(0, 0, parts).setDepth(50);
-  sceneLayouts.set(scene, { mode: "map", hud });
-  layoutScene(scene, Number(scene.game.config.width), Number(scene.game.config.height));
+  sceneLayouts.set(scene, terrace ? { mode: "terrace", hud, backdrop: terrace.backdrop } : { mode: "map", hud });
+  const { width, height } = scene.scale.gameSize;
+  layoutScene(scene, width, height);
 }
 
 function label(scene: Phaser.Scene, x: number, y: number, text: string, size = 20, color = "#fff0d0") {
@@ -148,7 +170,8 @@ function replayMarkers(scene: Phaser.Scene, props: Props) {
   return props.replayDestinations.map(group => {
     const destination = MAP_DESTINATIONS[group.destination];
     const number = LEVEL_ORDER.indexOf(group.levels[0]) % 10 + 1;
-    const chapterNumber = {river:7,collection:8,balloon:9,raida:10}[props.region as "river"|"collection"|"balloon"|"raida"];
+    const chapterNumber = isTerraceRegion(props.region) ? CAMPAIGN_MAP_SCENES[props.region].chapterNumber
+      : ({river:7,collection:8,balloon:9,raida:10} as Record<string, number>)[props.region];
     const caption = chapterNumber ? `${chapterNumber}.${number}` : group.levels.length > 1 ? `${number}–${number + group.levels.length - 1}` : String(number);
     const marker = scene.add.circle(destination.marker.x,destination.marker.y,19,0x173c46,.96).setStrokeStyle(2,0xffdf9e).setDepth(12).setInteractive({useHandCursor:true});
     const text = label(scene,destination.marker.x,destination.marker.y,caption,15).setOrigin(.5).setDepth(13).setInteractive({useHandCursor:true});
@@ -156,6 +179,7 @@ function replayMarkers(scene: Phaser.Scene, props: Props) {
   });
 }
 
+type PacingGuideSheet = "restorer" | "warden";
 type SpriteSheet = "artificer" | "mechanic" | "keeper" | "tiles" | "wayfinder" | "gatewright" | "fieldkeeper" | "towncrier" | "quartermaster" | "skiff";
 function playerSheet(props: Props): SpriteSheet { return props.activeCompanion ?? "mechanic"; }
 function playerScale(props: Props): number {
@@ -165,7 +189,11 @@ function playerScale(props: Props): number {
 }
 function loadPlayerSheet(scene: Phaser.Scene, props: Props) {
   const sheet=playerSheet(props);
-  const localNpc={collection:"artificer",balloon:"artificer",raida:"",oasis:"keeper",caravan:"wayfinder",gatehouse:"gatewright",farmland:"fieldkeeper",town:"towncrier",castle:"quartermaster",river:"skiff"}[props.region];
+  const localNpcSheets: Partial<Record<string, SpriteSheet>> = {
+    collection: "artificer", balloon: "artificer", oasis: "keeper", caravan: "wayfinder",
+    gatehouse: "gatewright", farmland: "fieldkeeper", town: "towncrier", castle: "quartermaster", river: "skiff",
+  };
+  const localNpc: string | undefined = localNpcSheets[props.region];
   if (sheet===localNpc) return;
   scene.load.image(sheet,assetUrl(`/sprites/${sheet}.png`));
 }
@@ -182,9 +210,15 @@ function publishPlayerPosition(scene: Phaser.Scene, props: Props, position: {x:n
   }
 }
 
+type SpriteFrame = { x: number; y: number; w: number; h: number; bounds: number[] };
+
 function registerFrames(scene: Phaser.Scene, sheet: SpriteSheet) {
-  const texture = scene.textures.get(sheet);
   const frames = sheet === "artificer" ? artificerFrames : sheet === "wayfinder" ? wayfinderFrames : sheet === "gatewright" ? gatewrightFrames : sheet === "fieldkeeper" ? fieldkeeperFrames : sheet === "towncrier" ? towncrierFrames : sheet === "quartermaster" ? quartermasterFrames : sheet === "skiff" ? skiffFrames : spriteFrames[sheet];
+  addSheetFrames(scene, sheet, frames);
+}
+
+function addSheetFrames(scene: Phaser.Scene, sheet: SpriteSheet | PacingGuideSheet, frames: SpriteFrame[]) {
+  const texture = scene.textures.get(sheet);
   frames.forEach((cell, index) => {
     const [left, top, right, bottom] = cell.bounds;
     const crop = sheet === "tiles";
@@ -218,7 +252,22 @@ function prepareSmallTexture(scene: Phaser.Scene, sourceKey: string, targetKey: 
   return targetKey;
 }
 
-function drawPiece(scene: Phaser.Scene, x: number, y: number, kind: SymbolKind | "seedpod" | "crate", jet?: "row" | "column", pulseEnabled = true, power?: Power, hp?: number, glitchCountdown?: number) {
+function drawScarab(scene: Phaser.Scene, x: number, y: number, size: number) {
+  if (!scene.textures.exists("skyScarab")) {
+    const silhouette = scene.add.graphics().setPosition(x, y).setScale(size / 40);
+    silhouette.fillStyle(0x58b6a5).fillEllipse(-8, -2, 17, 24).fillEllipse(8, -2, 17, 24);
+    silhouette.fillStyle(0xc5a659).fillEllipse(0, 1, 18, 28).fillCircle(0, -12, 6);
+    silhouette.lineStyle(2, 0x173c46).lineBetween(0, -7, 0, 13);
+    return silhouette;
+  }
+  return scene.add.image(x, y, prepareSmallTexture(scene, "skyScarab", "skyScarab-small", 128)).setDisplaySize(size, size);
+}
+
+function drawPiece(scene: Phaser.Scene, x: number, y: number, kind: SymbolKind | "seedpod" | "crate", jet?: "row" | "column", pulseEnabled = true, power?: Power, hp?: number, glitchCountdown?: number): Phaser.GameObjects.Container {
+  if (power === "scarab") {
+    const symbol = drawPiece(scene, 0, 9, kind, undefined, false).setScale(0.70);
+    return scene.add.container(x, y, [symbol, drawScarab(scene, 0, -10, 37)]);
+  }
   if (kind === "crate") return scene.add.container(x, y, [scene.add.image(0, 0, prepareSmallTexture(scene, "deliveryCrate", "deliveryCrate-small", 128)).setDisplaySize(44, 44)]);
   if (kind === "seedpod") {
     const texture = hp === 1 ? "seedpodCracked" : "seedpod";
@@ -286,21 +335,22 @@ function drawGoalIcon(scene: Phaser.Scene, x: number, y: number, kind: GoalKind,
 }
 
 function goalName(kind: GoalKind, amount = 2): string { return kind === "condensation" ? "NETS" : kind === "glitch" ? "GLITCHES" : kind === "leaf" ? "REEDS" : kind === "pennant" ? "PENNANTS" : kind === "key" ? "KEYS" : kind === "crust" ? "SALT" : kind === "seedpod" ? "PODS" : kind === "crate" ? amount === 1 ? "DELIVERY" : "DELIVERIES" : kind.toUpperCase(); }
-function remainingGoalLabel(kind: GoalKind, goals: Goals, total = 25): string {
+function remainingGoalLabel(kind: GoalKind, goals: Goals, total: number, authoredGoal = 2): string {
   const remaining=Math.max(0,goals[kind] ?? 0);
   if (kind === "condensation") return `${total - remaining} / ${total} WET`;
-  return remaining === 0 ? `✓  ${goalName(kind)}` : `${remaining}  ${goalName(kind)}`;
+  return remaining === 0 ? `✓  ${goalName(kind, authoredGoal)}` : `${remaining}  ${goalName(kind, authoredGoal)}`;
 }
 
-function characterPosition(sprite: Phaser.GameObjects.Sprite, sheet: SpriteSheet, x: number, y: number) {
+function characterPosition(sprite: Phaser.GameObjects.Sprite, sheet: SpriteSheet | PacingGuideSheet, x: number, y: number, frameData?: SpriteFrame[]) {
   const index = Number(sprite.frame.name);
-  const cell = sheet === "artificer" ? artificerFrames[Number.isFinite(index) ? index : 0] : sheet === "wayfinder" ? wayfinderFrames[Number.isFinite(index) ? index : 0] : sheet === "gatewright" ? gatewrightFrames[Number.isFinite(index) ? index : 0] : sheet === "fieldkeeper" ? fieldkeeperFrames[Number.isFinite(index) ? index : 0] : sheet === "towncrier" ? towncrierFrames[Number.isFinite(index) ? index : 0] : sheet === "quartermaster" ? quartermasterFrames[Number.isFinite(index) ? index : 0] : sheet === "skiff" ? skiffFrames[Number.isFinite(index) ? index : 0] : spriteFrames[sheet as keyof typeof spriteFrames][Number.isFinite(index) ? index : 0];
+  const frameIndex = Number.isFinite(index) ? index : 0;
+  const cell = frameData?.[frameIndex] ?? (sheet === "artificer" ? artificerFrames[Number.isFinite(index) ? index : 0] : sheet === "wayfinder" ? wayfinderFrames[Number.isFinite(index) ? index : 0] : sheet === "gatewright" ? gatewrightFrames[Number.isFinite(index) ? index : 0] : sheet === "fieldkeeper" ? fieldkeeperFrames[Number.isFinite(index) ? index : 0] : sheet === "towncrier" ? towncrierFrames[Number.isFinite(index) ? index : 0] : sheet === "quartermaster" ? quartermasterFrames[Number.isFinite(index) ? index : 0] : sheet === "skiff" ? skiffFrames[Number.isFinite(index) ? index : 0] : spriteFrames[sheet as keyof typeof spriteFrames][frameIndex]);
   const [left, , right, bottom] = cell.bounds;
   const scale = sprite.scaleX;
   sprite.setPosition(x - ((left + right) / 2 - cell.w / 2) * scale, y + (cell.h - bottom) * scale);
 }
 
-function characterAnimation(scene: Phaser.Scene, sheet: SpriteSheet, direction: "left" | "right") {
+function characterAnimation(scene: Phaser.Scene, sheet: SpriteSheet | PacingGuideSheet, direction: "left" | "right") {
   const key = `${sheet}-${direction}-walk`;
   if (!scene.anims.exists(key)) scene.anims.create({ key, frames: (direction === "right" ? [1, 2, 3] : [5, 6, 7]).map(frame => ({ key: sheet, frame: String(frame) })), frameRate: 7, repeat: -1 });
   return key;
@@ -309,19 +359,19 @@ function characterAnimation(scene: Phaser.Scene, sheet: SpriteSheet, direction: 
 type CompanionSheet = "artificer" | "keeper" | "wayfinder" | "gatewright" | "fieldkeeper" | "towncrier" | "quartermaster" | "skiff";
 const GLOW_OFFSETS: [number, number][] = [[-1.5, 0], [1.5, 0], [0, -1.5], [0, 1.5]];
 
-function poseCompanion(scene: Phaser.Scene, sheet: CompanionSheet, sprite: Phaser.GameObjects.Sprite, glows: Phaser.GameObjects.Sprite[], pace: CompanionPace, y: number, delta: number, playerX: number, playerMoving: boolean, blocked: boolean, reducedMotion: boolean) {
+function poseCompanion(scene: Phaser.Scene, sheet: CompanionSheet | PacingGuideSheet, sprite: Phaser.GameObjects.Sprite, glows: Phaser.GameObjects.Sprite[], pace: CompanionPace, y: number, delta: number, playerX: number, playerMoving: boolean, blocked: boolean, reducedMotion: boolean, frameData?: SpriteFrame[]) {
   const state = pace.update(delta, playerX, playerMoving, blocked, reducedMotion);
   const frame = state.direction === "left" ? "4" : "0";
   if (state.walking) {
     const animation = characterAnimation(scene, sheet, state.direction);
     if (sprite.anims.currentAnim?.key !== animation || !sprite.anims.isPlaying) sprite.play(animation);
   } else { sprite.stop(); sprite.setFrame(frame); }
-  const lift = reducedMotion || state.walking ? 0 : Math.sin(scene.time.now / 470);
-  characterPosition(sprite, sheet, state.x, y + lift);
+  const lift = reducedMotion || state.walking || ((sheet === "restorer" || sheet === "warden") && (blocked || playerMoving)) ? 0 : Math.sin(scene.time.now / 470);
+  characterPosition(sprite, sheet, state.x, y + lift, frameData);
   for (const [index, glow] of glows.entries()) {
     glow.setFrame(sprite.frame.name);
     const [dx, dy] = GLOW_OFFSETS[index];
-    characterPosition(glow, sheet, state.x + dx, y + dy + lift);
+    characterPosition(glow, sheet, state.x + dx, y + dy + lift, frameData);
   }
   if (isPlaytestMode(window.location.search)) {
     const value = String(Math.round(state.x));
@@ -1303,6 +1353,18 @@ function makeCollectionScene(props: Props): typeof Phaser.Scene {
   };
 }
 
+function skyRouteMarker(scene: Phaser.Scene, destination: typeof MAP_DESTINATIONS[keyof typeof MAP_DESTINATIONS],
+  caption: string, reducedMotion: boolean, depth = 3) {
+  const { marker, hit, label: labelPosition } = destination;
+  const ring = scene.add.circle(marker.x, marker.y, 17, 0xffdd8d, .36)
+    .setStrokeStyle(2, 0xffe6a2).setDepth(depth);
+  if (!reducedMotion) scene.tweens.add({ targets: ring, alpha: .12, scale: 1.45, duration: 850, yoyo: true, repeat: -1 });
+  const zone = scene.add.zone(hit.x, hit.y, hit.width, hit.height).setInteractive({ useHandCursor: true });
+  const text = label(scene, labelPosition.x, labelPosition.y, caption, 13).setOrigin(.5)
+    .setDepth(depth + 1).setInteractive({ useHandCursor: true });
+  return { ring, zone, text };
+}
+
 function makeSkyScene(props: Props): typeof Phaser.Scene {
   const balloon = props.region === "balloon";
   return class SkyScene extends Phaser.Scene {
@@ -1338,10 +1400,10 @@ function makeSkyScene(props: Props): typeof Phaser.Scene {
       const destination=route?MAP_DESTINATIONS[route.destination]:null;
       let routeHit:Phaser.GameObjects.Zone|undefined,routeLabel:Phaser.GameObjects.Text|undefined;
       if(destination&&route){
-        const ring=this.add.circle(destination.marker.x,destination.marker.y,17,0xffdd8d,.36).setStrokeStyle(2,0xffe6a2).setDepth(3);
-        if(!props.reducedMotion)this.tweens.add({targets:ring,alpha:.12,scale:1.45,duration:850,yoyo:true,repeat:-1});
-        routeHit=this.add.zone(destination.hit.x,destination.hit.y,destination.hit.width,destination.hit.height).setInteractive({useHandCursor:true});
-        routeLabel=label(this,destination.label.x,destination.label.y,`${props.region==="balloon"?"9":"10"}.${LEVEL_ORDER.indexOf(props.nextLevel!)%10+1} ${route.title}`,13).setOrigin(.5).setDepth(4).setInteractive({useHandCursor:true});
+        const stop = skyRouteMarker(this, destination,
+          `${balloon ? 9 : 10}.${LEVEL_ORDER.indexOf(props.nextLevel!) % 10 + 1} ${route.title}`, props.reducedMotion);
+        routeHit = stop.zone;
+        routeLabel = stop.text;
       }
       this.sprite=this.add.sprite(this.player.x,this.player.y,playerSheet(props),"0").setOrigin(.5,1).setScale(playerScale(props)).setDepth(5);
       characterPosition(this.sprite,playerSheet(props),this.player.x,this.player.y);
@@ -1379,7 +1441,200 @@ function makeSkyScene(props: Props): typeof Phaser.Scene {
   };
 }
 
+type TerraceRegion = keyof typeof CAMPAIGN_MAP_SCENES;
+
+function makeTerraceScene(props: Props, region: TerraceRegion): typeof Phaser.Scene {
+  const { backdrop, chapterNumber, guide, levelIds, spawn, walkBounds } = CAMPAIGN_MAP_SCENES[region];
+  const guideSheet = guide.id === "raida" ? undefined : guide.id;
+  const newRegion = region !== "observatory" && region !== "skyPoint";
+  const { title } = CHAPTERS[region];
+  const { name, position: { x: npcHome, y: npcFeet } } = guide;
+  const terrace = (x: number, y: number) => ({
+    x: Phaser.Math.Clamp(x, walkBounds.left, walkBounds.right),
+    y: Phaser.Math.Clamp(y, walkBounds.top, walkBounds.bottom),
+  });
+
+  return class TerraceScene extends Phaser.Scene {
+    player = terrace(props.mapPosition?.x ?? spawn.x, props.mapPosition?.y ?? spawn.y);
+    target = { ...this.player };
+    sprite?: Phaser.GameObjects.Sprite;
+    npc?: Phaser.GameObjects.Sprite;
+    raida?: Phaser.GameObjects.Image;
+    npcHit?: Phaser.GameObjects.Zone;
+    npcCaption?: Phaser.GameObjects.Text;
+    npcPace = new CompanionPace(npcHome);
+    npcFrames?: SpriteFrame[];
+    keys?: Record<string, Phaser.Input.Keyboard.Key>;
+    facing: "left" | "right" = "right";
+    pending?: (position: { x: number; y: number }) => void;
+
+    constructor() { super(region === "observatory" ? "MountainObservatory" : region === "skyPoint" ? "SkyPointCastle" : region); }
+    preload() {
+      const optional = new Set(["terrace", guideSheet, `${guideSheet}-frames`, `${guideSheet}-avatar`, "raida-npc"]);
+      this.load.on("loaderror", (file: Phaser.Loader.File) => {
+        if (!optional.has(file.key)) props.onFailure("asset-load");
+      });
+      this.load.image("terrace", backdrop);
+      loadPlayerSheet(this, props);
+      if (guideSheet) {
+        this.load.image(guideSheet, assetUrl(`/sprites/${guideSheet}.png`));
+        this.load.json(`${guideSheet}-frames`, assetUrl(`/sprites/${guideSheet}-frames.json`));
+        this.load.image(`${guideSheet}-avatar`, assetUrl(`/sprites/${guideSheet}-avatar.webp`));
+      } else {
+        this.load.image("raida-npc", assetUrl("/sprites/raida-npc.webp"));
+      }
+    }
+    create() {
+      const sheet = playerSheet(props);
+      registerFrames(this, sheet);
+      const art = this.textures.exists("terrace")
+        ? this.add.image(480, 270, "terrace").setDisplaySize(WIDTH, HEIGHT)
+        : undefined;
+      if (!art) this.add.rectangle(480, 447, WIDTH, 186, 0x726857);
+      // Match the sky-route title skin and start below the wallet row.
+      const titleText = label(this, 52, 112, title.toUpperCase(), 23).setOrigin(0, .5);
+      const hud = [panel(this, 34, 88, Math.max(275, titleText.width + 36), 48, .91), titleText];
+      const frames = guideSheet ? this.cache.json.get(`${guideSheet}-frames`) : undefined;
+      let guideFallback = false;
+      if (guideSheet && this.textures.exists(guideSheet) && Array.isArray(frames) && frames.length === 8
+        && frames.every(frame => frame?.w === 256 && frame.h === 256 && Number.isInteger(frame.x)
+          && Number.isInteger(frame.y) && Array.isArray(frame.bounds) && frame.bounds.length === 4
+          && frame.bounds.every(Number.isFinite) && frame.bounds[3] > frame.bounds[1])) {
+        this.npcFrames = frames;
+        addSheetFrames(this, guideSheet, frames);
+        this.npc = this.add.sprite(npcHome, npcFeet, guideSheet, "0").setOrigin(.5, 1)
+          .setScale(90 / (frames[0].bounds[3] - frames[0].bounds[1])).setDepth(3);
+        if (newRegion) characterPosition(this.npc, guideSheet, npcHome, npcFeet, frames);
+      } else if (guideSheet && this.textures.exists(`${guideSheet}-avatar`)) {
+        this.add.image(npcHome, npcFeet, `${guideSheet}-avatar`).setOrigin(.5, 1).setDisplaySize(72, 90).setDepth(3);
+      } else if (!guideSheet && this.textures.exists("raida-npc")) {
+        this.raida = this.add.image(npcHome, npcFeet, "raida-npc").setOrigin(.5, 1).setDisplaySize(90, 137).setDepth(3);
+      } else {
+        guideFallback = true;
+        const figure = this.add.graphics().setPosition(npcHome, npcFeet).setDepth(3);
+        figure.fillStyle(0x173c46).fillRoundedRect(-29, -82, 58, 82, 18);
+        figure.lineStyle(2, 0xffdf9e).strokeRoundedRect(-29, -82, 58, 82, 18);
+        figure.fillStyle(0xffe5b0).fillCircle(0, -59, 10).fillRoundedRect(-16, -43, 32, 27, 10);
+      }
+      this.npcHit = this.add.zone(npcHome, npcFeet - 41, 100, guideSheet ? 115 : 150)
+        .setDepth(8).setInteractive({ useHandCursor: true });
+      this.npcCaption = label(this, npcHome, npcFeet - (guideFallback ? 106 : guideSheet ? 108 : 150),
+        guideFallback ? `${name.toUpperCase()}\nEnter to talk` : name.toUpperCase(), 15)
+        .setOrigin(.5).setDepth(9).setInteractive({ useHandCursor: true });
+      const talkToGuide = () => {
+        if (props.transitioning || props.interactionBlocked || this.pending || document.hidden) return;
+        props.audio?.unlock();
+        this.walkTo({ x: this.npcPace.x + 67, y: npcFeet }, position => props.onEvent({ type: guide.id, position }));
+      };
+      if (guideFallback) this.input.keyboard?.on("keydown-ENTER", talkToGuide);
+
+      const next = props.nextLevel && LEVELS[props.nextLevel];
+      const inChapter = next && next.chapter === region;
+      const first = inChapter && props.nextLevel === levelIds[0];
+      const arriving = first && !props.companionIntroduced && !props.replayMode;
+      const route = inChapter && !arriving && !props.replayMode ? next : null;
+      const destination = route ? MAP_DESTINATIONS[route.destination] : null;
+      const stop = route && destination ? skyRouteMarker(this, destination,
+        `${chapterNumber}.${LEVEL_ORDER.indexOf(props.nextLevel!) % 10 + 1} ${route.title}`, props.reducedMotion, 9) : null;
+      if (stop) {
+        const labelMargin = stop.text.width / 2 + 18;
+        stop.text.x = Phaser.Math.Clamp(stop.text.x, labelMargin, WIDTH - labelMargin);
+        stop.zone.setDepth(7);
+        stop.ring.setInteractive({ useHandCursor: true });
+      }
+      const replay = replayMarkers(this, props);
+      this.sprite = this.add.sprite(this.player.x, this.player.y, sheet, "0")
+        .setOrigin(.5, 1).setScale(playerScale(props)).setDepth(5);
+      characterPosition(this.sprite, sheet, this.player.x, this.player.y);
+      this.input.on("pointerdown", (pointer: Phaser.Input.Pointer, targets: Phaser.GameObjects.GameObject[]) => {
+        if (props.transitioning || props.interactionBlocked || this.pending || document.hidden) return;
+        props.audio?.unlock();
+        const replayPoint = replay.find(point => targets.includes(point.marker) || targets.includes(point.text));
+        if (replayPoint) {
+          this.walkTo(replayPoint.destination.walk, position => props.onEvent({
+            type: "replayDestination", destination: replayPoint.group.destination, position,
+          }));
+        } else if (destination && stop && (targets.includes(stop.text) || targets.includes(stop.ring))) {
+          this.walkTo(destination.walk, position => props.onEvent({ type: "pump", position }));
+        } else if (targets.includes(this.npcHit!) || targets.includes(this.npcCaption!)) {
+          talkToGuide();
+        } else if (destination && stop && targets.includes(stop.zone)) {
+          this.walkTo(destination.walk, position => props.onEvent({ type: "pump", position }));
+        } else {
+          const point = pointer.positionToCamera(this.cameras.main) as Phaser.Math.Vector2;
+          this.target = terrace(point.x, point.y);
+        }
+      });
+      this.keys = this.input.keyboard?.addKeys("W,A,S,D,UP,DOWN,LEFT,RIGHT") as Record<string, Phaser.Input.Keyboard.Key>;
+      if (arriving || route) {
+        // Keep the footer below the low stops, including the expanded gold ring.
+        hud.push(panel(this, 34, 508, 390, 26, .84));
+        hud.push(label(this, 52, 521, arriving ? `Talk to ${name} →` : `Walk to ${route!.title} →`, 14).setOrigin(0, .5));
+      }
+      mapHud(this, hud, { backdrop: art });
+      props.onReady();
+    }
+    walkTo(point: { x: number; y: number }, done: (position: { x: number; y: number }) => void) {
+      this.target = terrace(point.x, point.y);
+      this.pending = done;
+    }
+    update(time: number, delta: number) {
+      if (!this.sprite) return;
+      const blocked = props.transitioning || props.interactionBlocked || document.hidden;
+      const step = Math.min(delta, 50) * .24;
+      const previous = { ...this.player };
+      if (!blocked) {
+        if (!this.pending) {
+          const dx = Number(!!(this.keys?.D?.isDown || this.keys?.RIGHT?.isDown)) - Number(!!(this.keys?.A?.isDown || this.keys?.LEFT?.isDown));
+          const dy = Number(!!(this.keys?.S?.isDown || this.keys?.DOWN?.isDown)) - Number(!!(this.keys?.W?.isDown || this.keys?.UP?.isDown));
+          if (dx || dy) this.target = terrace(this.player.x + dx * step, this.player.y + dy * step);
+        }
+        const dx = this.target.x - this.player.x;
+        const dy = this.target.y - this.player.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance > 0) {
+          const fraction = props.reducedMotion && this.pending ? 1 : Math.min(1, step / distance);
+          this.player.x += dx * fraction;
+          this.player.y += dy * fraction;
+        }
+      }
+      const movedX = this.player.x - previous.x;
+      const moving = Math.abs(movedX) + Math.abs(this.player.y - previous.y) > .08;
+      if (Math.abs(movedX) > .08) this.facing = movedX > 0 ? "right" : "left";
+      const sheet = playerSheet(props);
+      if (moving && !props.reducedMotion) {
+        const animation = characterAnimation(this, sheet, this.facing);
+        if (this.sprite.anims.currentAnim?.key !== animation || !this.sprite.anims.isPlaying) this.sprite.play(animation);
+      } else this.sprite.stop().setFrame(this.facing === "right" ? "0" : "4");
+      characterPosition(this.sprite, sheet, this.player.x, this.player.y);
+      if (guideSheet && this.npc && this.npcFrames) {
+        const x = poseCompanion(this, guideSheet, this.npc, [], this.npcPace, npcFeet, delta, this.player.x,
+          moving, blocked || !!this.pending, props.reducedMotion, this.npcFrames);
+        this.npcHit?.setX(x);
+        this.npcCaption?.setX(x);
+      }
+      if (this.raida) {
+        this.raida.setFlipX(this.player.x > npcHome);
+        this.raida.y = npcFeet + (blocked || props.reducedMotion ? 0 : -3.5 * (1 + Math.sin(time / 575)));
+      }
+      publishPlayerPosition(this, props, this.player);
+      if (!blocked && this.pending && Phaser.Math.Distance.Between(this.player.x, this.player.y, this.target.x, this.target.y) < 1) {
+        const done = this.pending;
+        this.pending = undefined;
+        done({ ...this.player });
+      }
+    }
+  };
+}
+
 function makePuzzleScene(props: Props): typeof Phaser.Scene {
+  const relayPrototype = props.prototype === "relay";
+  const groupedRelayBoard = !!props.level.relayGroups?.length;
+  const relayBoard = groupedRelayBoard || !!props.level.relays?.length;
+  const scarabBoard = !!props.level.squareMatches;
+  const chapter = props.level.chapter;
+  const terraceBoard = chapter !== undefined && isTerraceRegion(chapter);
+  const showCompanion = props.prototype !== "scarab" && !relayPrototype && (!terraceBoard || (props.level.keeperTarget ?? 0) < Number.MAX_SAFE_INTEGER);
   const goalCount = Object.values(props.level.goals).filter(count => count > 0).length;
   const crowded = goalCount >= 4;
   const hudLayout = {
@@ -1414,6 +1669,9 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
     condensationVisual?: Phaser.GameObjects.Graphics;
     displayWet?: BoardMask;
     displayCycle: Puzzle["symbolCycle"] = this.puzzle.symbolCycle;
+    displayRelays = this.puzzle.relays;
+    relayTerrain: (ReturnType<typeof createRelayTerrain> | undefined)[] = [];
+    groupedRelayTerrain: (ReturnType<typeof createGroupedRelayTerrain> | undefined)[] = [];
     lastTap: { cell: Cell; time: number } | null = null;
     pieces = new Map<number, { graphic: Phaser.GameObjects.Container; kind: SymbolKind | "seedpod" | "crate"; hp?: number; jet?: "row" | "column"; power?: Power; glitchCountdown?: number; glitchAlternate?: SymbolKind; cycleCountdown?: number; cycleBaseKind?: SymbolKind }>();
     lessonHint?: Phaser.GameObjects.Graphics;
@@ -1447,15 +1705,20 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
     cancelGesture?: () => void;
     constructor() { super("Puzzle"); }
     preload() {
-      this.load.on("loaderror", () => props.onFailure("asset-load"));
-      this.load.image("backdrop", props.level.chapter === "raida" ? assetUrl("/raida-cloud-domain.webp") : props.level.chapter === "balloon" ? assetUrl("/balloon-landing-zone.webp") : props.level.chapter === "collection" ? assetUrl("/collection-station.webp") : props.level.chapter === "river" ? assetUrl("/river-boat.webp") : props.level.chapter === "castle" ? assetUrl("/castle.webp") : props.level.chapter === "town" ? assetUrl("/town.webp") : props.level.chapter === "farmland" ? assetUrl("/farmland.webp") : props.level.chapter === "gatehouse" ? assetUrl("/gatehouse.webp") : props.level.chapter === "caravan" ? assetUrl("/caravan.webp") : assetUrl("/oasis.webp"));
+      this.load.on("loaderror", (file: Phaser.Loader.File) => {
+        if (file.key !== "skyScarab" && !(file.key === "backdrop" && (terraceBoard || props.prototype === "scarab"))) {
+          props.onFailure("asset-load");
+        }
+      });
+      this.load.image("backdrop", terraceBoard ? CAMPAIGN_MAP_SCENES[chapter].backdrop : props.prototype === "scarab" ? assetUrl("/sky-point-castle.webp") : props.level.chapter === "raida" ? assetUrl("/raida-cloud-domain.webp") : props.level.chapter === "balloon" ? assetUrl("/balloon-landing-zone.webp") : props.level.chapter === "collection" ? assetUrl("/collection-station.webp") : props.level.chapter === "river" ? assetUrl("/river-boat.webp") : props.level.chapter === "castle" ? assetUrl("/castle.webp") : props.level.chapter === "town" ? assetUrl("/town.webp") : props.level.chapter === "farmland" ? assetUrl("/farmland.webp") : props.level.chapter === "gatehouse" ? assetUrl("/gatehouse.webp") : props.level.chapter === "caravan" ? assetUrl("/caravan.webp") : assetUrl("/oasis.webp"));
       this.load.image("tiles", assetUrl("/sprites/tiles.png"));
-      this.load.image("companionAvatar", assetUrl(`/sprites/${props.boardCompanion ?? "keeper"}-avatar.png`));
+      if (showCompanion) this.load.image("companionAvatar", assetUrl(`/sprites/${props.boardCompanion ?? "keeper"}-avatar.png`));
       this.load.image("pennant", assetUrl("/sprites/pennant.png"));
       this.load.image("key", assetUrl("/sprites/key.png"));
       this.load.image("coin", assetUrl("/sprites/coin.png"));
       this.load.image("flywheel", assetUrl("/sprites/flywheel.png"));
       this.load.image("prism", assetUrl("/sprites/prism.png"));
+      if (props.level.squareMatches) this.load.image("skyScarab", assetUrl("/sprites/sky-scarab.png"));
       this.load.image("saltCrust", assetUrl("/sprites/salt-crust.png"));
       this.load.image("saltCrust2", assetUrl("/sprites/salt-crust-2.png"));
       this.load.image("seedpod", assetUrl("/sprites/seedpod.png"));
@@ -1466,7 +1729,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       // Warm the italic callout font while the board opens; it never delays play.
       void document.fonts?.load("italic 900 40px Archivo").catch(() => {});
       registerFrames(this, "tiles");
-      const backdrop = this.add.image(480, 270, "backdrop").setDisplaySize(WIDTH, HEIGHT).setTint(0x85949a);
+      const backdrop = this.textures.exists("backdrop") ? this.add.image(480, 270, "backdrop").setDisplaySize(WIDTH, HEIGHT).setTint(0x85949a) : undefined;
       const veil = this.add.graphics();
       sceneLayouts.set(this, { mode: "puzzle", backdrop, veil });
       layoutScene(this, Number(this.game.config.width), Number(this.game.config.height));
@@ -1527,6 +1790,30 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         const frost=this.add.graphics().setDepth(3); this.boardRoot.add(frost);
         this.currentVisuals.push({route:path,water:route,frost,glints,frozen:false,flow:0,surgeMs:0});
       }
+      if (this.displayRelays) {
+        const phases: string[] = [];
+        const playtest = isPlaytestMode(window.location.search);
+        const center = (cell: Cell) => this.center(cell);
+        const setPhase = (index: number) => (phase: string) => {
+          phases[index] = phase;
+          if (playtest) this.game.canvas.dataset.relayPhase = phases.join(",");
+        };
+        if (groupedRelayBoard) {
+          this.publishGroupedRelays();
+          const cables = groupedRelayCableLayout(this.displayRelays, center);
+          this.groupedRelayTerrain = this.displayRelays.map((relay, index) => relay.mode ? createGroupedRelayTerrain(
+            this, this.boardRoot!, relay, center, setPhase(index), cables[index],
+          ) : undefined);
+          this.relayTerrain = this.displayRelays.map((relay, index) => !relay.mode ? createRelayTerrain(
+            this, this.boardRoot!, relay, center, setPhase(index), cables[index][0],
+          ) : undefined);
+        } else {
+          const cables = relayCableLayout(this.displayRelays, center);
+          this.relayTerrain = this.displayRelays.map((relay, index) => createRelayTerrain(
+            this, this.boardRoot!, relay, center, setPhase(index), cables[index],
+          ));
+        }
+      }
       this.paintCurrentFreeze();
       if(isPlaytestMode(window.location.search)) {this.game.canvas.dataset.currentRouteCount=String(routes.length);this.game.canvas.dataset.currentCells=String(routes.reduce((sum,route)=>sum+route.cells.length,0));}
       this.selection = this.add.graphics();
@@ -1546,8 +1833,10 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         if (isPlaytestMode(window.location.search)) this.game.canvas.dataset.crateExitCount = String(exits.length);
       }
       this.message = label(this, 51, hudLayout.messageY, "Drag or tap adjacent symbols to swap", crowded ? 11 : 12, "#d2c5a5").setWordWrapWidth(220).setMaxLines(crowded ? 3 : 4);
-      this.add.circle(75, this.portraitY, 30, 0x264d59).setStrokeStyle(2, 0xe0bd82);
-      this.keeperPortrait = this.add.image(75, this.portraitY, prepareSmallTexture(this, "companionAvatar", "companionAvatar-small", 162)).setDisplaySize(54, 54);
+      if (showCompanion) {
+        this.add.circle(75, this.portraitY, 30, 0x264d59).setStrokeStyle(2, 0xe0bd82);
+        this.keeperPortrait = this.add.image(75, this.portraitY, prepareSmallTexture(this, "companionAvatar", "companionAvatar-small", 162)).setDisplaySize(54, 54);
+      }
       // Native pointer capture keeps fast touch swipes intact even when the finger
       // leaves the board or canvas. Move across one dominant axis, one cell only.
       const canvas = this.game.canvas;
@@ -1561,7 +1850,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       };
       const cellAtPoint = (x: number, y: number): Cell | null => {
         const col = Math.floor((x - GRID_X) / CELL), row = Math.floor((y - GRID_Y) / CELL);
-        return row >= 0 && col >= 0 && row < BOARD_SIZE && col < BOARD_SIZE && this.puzzle.mask[row][col]
+        return row >= 0 && col >= 0 && row < BOARD_SIZE && col < BOARD_SIZE && this.puzzle.mask[row][col] && !isClosedRelayGate(this.displayRelays, { row, col })
           && (props.toolMode==='tileBomb' || !this.displayCrust[row][col] && !(["seedpod","crate"].includes(this.displayBoard[row][col]?.kind ?? ""))) ? { row, col } : null;
       };
       const resetGesture = () => {
@@ -1629,6 +1918,9 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         delete canvas.dataset.flairStrength;
         delete canvas.dataset.flairGlows;
         delete canvas.dataset.crateExitCount;
+        delete canvas.dataset.relayPhase;
+        delete canvas.dataset.relayInputs;
+        delete canvas.dataset.relayOpen;
         resetGesture(); this.cancelGesture = undefined;
         this.cancelIdleHint();
         this.revealSkipped = true;
@@ -1660,6 +1952,13 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         if (authorized && this.sceneAlive && this.introActive) void this.revealGoals();
       }).catch(() => props.onFailure('authorization-failed'));
     }
+    publishGroupedRelays() {
+      if (!groupedRelayBoard || !isPlaytestMode(window.location.search)) return;
+      const canvas = this.game.canvas;
+      canvas.dataset.relayInputs = this.displayRelays?.map(relay => relay.lit?.map(Number).join("") ?? "").join(",") ?? "";
+      canvas.dataset.relayOpen = this.displayRelays?.map(relay => Number(relay.open)).join("") ?? "";
+    }
+
     addCurrentPort(path: Extract<CurrentRoute,{closure:"edgeWrap"}>, colors:(typeof currentColors)[number]) {
       const ports=[{cell:path.cells[0],edge:path.entry,inlet:true},{cell:path.cells[path.cells.length-1],edge:path.exit,inlet:false}];
       for(const port of ports) {
@@ -1676,7 +1975,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
     paintCurrentFreeze() {
       const frozenIds:string[]=[];
       for(const visual of this.currentVisuals) {
-        const frozen=visual.route.cells.some(cell=>this.displayCrust[cell.row][cell.col]>0);
+        const frozen=visual.route.cells.some(cell=>this.displayCrust[cell.row][cell.col]>0 || isClosedRelayGate(this.displayRelays, cell));
         visual.frost.clear();
         if(visual.frozen && !frozen) visual.surgeMs=Math.max(visual.surgeMs,950);
         visual.frozen=frozen;
@@ -1753,8 +2052,9 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
     showIdleHint() {
       // Use a separate board copy because legalMove swaps candidate cells while searching.
       const board = this.puzzle.board.map(row => row.map(tile => tile ? { ...tile } : null));
-      const opening = this.lessonHint && this.puzzle.opening && playTurn(this.puzzle, ...this.puzzle.opening).valid ? this.puzzle.opening : null;
-      const pair = opening || legalMove(board);
+      const guideOpening = this.lessonHint || ((scarabBoard || relayBoard) && this.puzzle.moves === props.level.moves);
+      const opening = guideOpening && this.puzzle.opening && playTurn(this.puzzle, ...this.puzzle.opening).valid ? this.puzzle.opening : null;
+      const pair = opening || legalMove(board, this.puzzle.squareMatches);
       if (!pair) { this.idleHintMs = 0; return; }
       const graphics = pair.map(cell => this.pieces.get(this.puzzle.board[cell.row][cell.col]!.id)?.graphic);
       if (!graphics[0] || !graphics[1]) { this.idleHintMs = 0; return; }
@@ -1790,8 +2090,11 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         await this.deliverStartingBoosters();
       }
       if (!this.introActive) return;
-      if (props.prototype !== "glitch") this.showLessonHint();
-      if (!this.puzzle.opening) this.setMessage(this.puzzle.condensation ? "Match through a wet net to spread the silver film." : "Drag or tap adjacent symbols to swap");
+      if (relayPrototype) this.setMessage(props.level.briefing);
+      else if (props.prototype === "scarab") this.setMessage(props.prototypeHint ?? "Make a 2 × 2 square of matching symbols to build a Scarab.");
+      else if (terraceBoard && !this.puzzle.opening) this.setMessage(props.level.briefing);
+      else if (props.prototype !== "glitch") this.showLessonHint();
+      if (!this.puzzle.opening && props.prototype !== "scarab" && !relayPrototype && !terraceBoard) this.setMessage(this.puzzle.condensation ? "Match through a wet net to spread the silver film." : "Drag or tap adjacent symbols to swap");
       this.busy = false;
       this.game.canvas.dataset.introPhase = "ready";
       this.game.canvas.dataset.playReady = "true";
@@ -1908,13 +2211,22 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       }
       this.lessonHint = guide;
       if (!props.reducedMotion) this.tweens.add({ targets: guide, alpha: 0.35, yoyo: true, repeat: -1, duration: 650 });
+      if (terraceBoard) {
+        const authoredCue = props.level.id === "silentHoist"
+          ? "Try the glowing swap to match across the switch and open its gate."
+          : props.level.id === "wingedSignal"
+            ? "Try the glowing swap to make a 2 × 2 square and build a Scarab."
+            : props.level.briefing;
+        this.setMessage(authoredCue);
+        return;
+      }
       this.setMessage(this.puzzle.condensation ? "Try the glowing swap: the wet square coats matching nets." : props.level.lesson === "current" ? "The current follows its arrows one space after each move. Swap and match tiles in the water normally." : props.level.lesson === "wrapCurrent" ? "The marked outlet carries tiles off one bank and back through its matching inlet." : props.level.lesson === "frozenCurrent" ? "Clear salt from the frozen route. Other currents keep flowing." : props.level.lesson === "crate" ? "Clear below each crate to deliver it at any bottom edge." : props.level.lesson === "seedpod" ? "Match beside each pod twice. Pods fall and cannot be swapped." : props.level.lesson === "crust" ? "Matches and Prism-cleared tiles crack nearby salt; Jets and Flywheels need a direct hit." : props.level.lesson === "combo" ? "Try combining the highlighted powers" : props.level.lesson === "pennant" ? "Try the glowing move to match three pennants" : props.level.lesson === "key" ? "Try the glowing move to match three keys" : `Try the glowing move to discover the ${props.level.lesson === "jet" ? "Pressure Jet" : props.level.lesson === "flywheel" ? "Flywheel" : "Prism"}`);
     }
     cellAt(pointer: Phaser.Input.Pointer): Cell | null {
       const position = pointer.positionToCamera(this.cameras.main) as Phaser.Math.Vector2;
       const col = Math.floor((position.x - GRID_X) / CELL);
       const row = Math.floor((position.y - GRID_Y) / CELL);
-      return row >= 0 && col >= 0 && row < BOARD_SIZE && col < BOARD_SIZE && this.puzzle.mask[row][col] && !this.displayCrust[row][col] && !(["seedpod","crate"].includes(this.displayBoard[row][col]?.kind ?? "")) ? { row, col } : null;
+      return row >= 0 && col >= 0 && row < BOARD_SIZE && col < BOARD_SIZE && this.puzzle.mask[row][col] && !this.displayCrust[row][col] && !isClosedRelayGate(this.displayRelays, { row, col }) && !(["seedpod","crate"].includes(this.displayBoard[row][col]?.kind ?? "")) ? { row, col } : null;
     }
     center(cell: Cell) { return { x: GRID_X + cell.col * CELL + CELL / 2, y: GRID_Y + cell.row * CELL + CELL / 2 }; }
     setMessage(message: string) { this.message?.setText(message); }
@@ -1940,6 +2252,9 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       frame.appendChild(callout);
       this.chainCallout = callout;
     }
+    goalText(kind: GoalKind, goals: Goals) {
+      return remainingGoalLabel(kind, goals, this.collectorTotal, (scarabBoard || relayBoard) ? props.level.goals[kind] : undefined);
+    }
     renderHud(goals = this.puzzle.goals, moves = this.puzzle.moves, charge = this.puzzle.keeperCharge, fired = this.puzzle.keeperFired) {
       this.displayedGoals = { ...goals };
       for (const object of this.hud) object.destroy();
@@ -1951,7 +2266,11 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       this.hud.push(label(this, 66, 150, String(moves), 38, "#ffe49e"));
       this.hud.push(label(this, 129, 164, "MOVES LEFT", 14));
       const goalRows = Object.entries(props.level.goals).filter(([, count]) => count > 0) as [GoalKind, number][];
-      this.hud.push(label(this, 51, hudLayout.headingY, this.puzzle.condensation ? "NETS" : "LEFT TO COLLECT", 17, "#a2e7da"));
+      const total = this.displayRelays?.length ?? 0;
+      const open = this.displayRelays?.filter(relay => relay.open).length ?? 0;
+      const gateCount = `${open} / ${total} ${total === 1 ? "GATE" : "GATES"} OPEN`;
+      const heading = relayBoard && showCompanion ? gateCount : relayPrototype ? "GOAL" : this.puzzle.condensation ? "NETS" : "LEFT TO COLLECT";
+      this.hud.push(label(this, 51, hudLayout.headingY, heading, 17, "#a2e7da"));
       goalRows.forEach(([kind, count], index) => {
         const y = hudLayout.goalY(index);
         const icon = drawGoalIcon(this, 74, y, kind, kind === "condensation" ? { covered: this.collectorTotal - (goals.condensation ?? 0), total: this.collectorTotal } : undefined);
@@ -1959,12 +2278,23 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
           const scalable=icon as Phaser.GameObjects.Image | Phaser.GameObjects.Container;
           scalable.setScale(scalable.scaleX * 0.82, scalable.scaleY * 0.82);
         }
-        const text = label(this, 106, y - 15, remainingGoalLabel(kind,goals,this.collectorTotal), crowded ? 18 : 20);
+        const text = label(this, 106, y - 15, this.goalText(kind, goals), crowded ? 18 : 20);
         this.goalIcons.set(kind, icon);
         this.goalIconScales.set(kind, { x: icon.scaleX, y: icon.scaleY });
         this.goalLabels.set(kind, text);
         this.hud.push(icon, text);
       });
+      if (scarabBoard && !relayBoard && !showCompanion) {
+        this.hud.push(drawScarab(this, 80, hudLayout.powerTitleY + 12, 42));
+        this.hud.push(label(this, 110, hudLayout.powerTitleY, "SCARAB", 16, "#a2e7da"));
+        this.hud.push(label(this, 110, hudLayout.powerTitleY + 25, "2 × 2 to build", 15));
+        this.hud.push(label(this, 110, hudLayout.powerTitleY + 47, "Double-tap or swap", 15));
+        return;
+      }
+      if (relayBoard && !showCompanion) {
+        this.hud.push(label(this, 51, hudLayout.powerTitleY, gateCount, 16, "#a2e7da"));
+        return;
+      }
       this.hud.push(label(this, 110, hudLayout.powerTitleY, `${({keeper:"KEEPER",wayfinder:"WAYFINDER",gatewright:"GATEWRIGHT",fieldkeeper:"FIELDKEEPER",towncrier:"TOWN CRIER",artificer:"ARTIFICER"} as const)[props.boardCompanion??"keeper"]}'S POWER`, 14, "#a2e7da"));
       const meter = this.add.graphics();
       meter.fillStyle(0x315568).fillRoundedRect(110, hudLayout.meterY, 153, 17, 7);
@@ -2037,7 +2367,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
     }
     creditGoal(kind: GoalKind, amount: number) {
       this.displayedGoals[kind] = Math.max(0, (this.displayedGoals[kind] ?? 0) - amount);
-      this.goalLabels.get(kind)?.setText(remainingGoalLabel(kind,this.displayedGoals,this.collectorTotal));
+      this.goalLabels.get(kind)?.setText(this.goalText(kind, this.displayedGoals));
       const icon = this.goalIcons.get(kind) as Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Transform | undefined;
       if (kind === "condensation" && icon) paintCollectorTank(icon as Phaser.GameObjects.Graphics, this.collectorTotal - (this.displayedGoals.condensation ?? 0), this.collectorTotal);
       if (icon && !props.reducedMotion && this.sceneAlive) {
@@ -2094,7 +2424,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       }));
       if (this.sceneAlive) {
         this.displayedGoals = { ...step.goals };
-        for (const [kind, text] of this.goalLabels) text.setText(remainingGoalLabel(kind,this.displayedGoals,this.collectorTotal));
+        for (const [kind, text] of this.goalLabels) text.setText(this.goalText(kind, this.displayedGoals));
         delete this.game.canvas.dataset.collectionPhase;
       }
     }
@@ -2171,7 +2501,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         for (let col = 0; col < BOARD_SIZE; col++) {
           let rank = 0;
           for (let row = BOARD_SIZE - 1; row >= 0; row--) {
-            if (!this.puzzle.mask[row][col] || this.displayCrust[row][col]) { rank = 0; continue; }
+            if (!this.puzzle.mask[row][col] || this.displayCrust[row][col] || isClosedRelayGate(this.displayRelays, { row, col })) { rank = 0; continue; }
             const tile = board[row][col];
             if (!tile) continue;
             const old = this.pieces.get(tile.id)?.graphic;
@@ -2194,8 +2524,12 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
           this.boardRoot?.add(graphic);
           graphic.setDepth(5);
           let segmentTop = row;
-          while (segmentTop > 0 && this.puzzle.mask[segmentTop - 1][col] && !this.displayCrust[segmentTop - 1][col]) segmentTop--;
-          graphic.setPosition(position.x, kind === "refill" && duration > 0 && !props.reducedMotion ? GRID_Y + segmentTop * CELL - CELL - (stagger.get(`${row},${col}`) ?? 0) * 0.35 : position.y);
+          while (segmentTop > 0 && this.puzzle.mask[segmentTop - 1][col] && !this.displayCrust[segmentTop - 1][col]
+            && !isClosedRelayGate(this.displayRelays, { row: segmentTop - 1, col })) segmentTop--;
+          const belowGate = isClosedRelayGate(this.displayRelays, { row: segmentTop - 1, col });
+          // A refill below solid terrain appears in its own segment.
+          const spawnAbove = kind === "refill" && duration > 0 && !props.reducedMotion && !belowGate;
+          graphic.setPosition(position.x, spawnAbove ? GRID_Y + segmentTop * CELL - CELL - (stagger.get(`${row},${col}`) ?? 0) * 0.35 : position.y);
           if (kind === "refill" && duration > 0) graphic.setAlpha(0.2);
           item = { graphic, kind: tile.kind, hp: tile.hp, jet: tile.jet, power: tile.power, glitchCountdown: tile.glitchCountdown, glitchAlternate: tile.glitchAlternate, cycleCountdown, cycleBaseKind: tile.cycleBaseKind };
           this.pieces.set(tile.id, item);
@@ -2279,11 +2613,54 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       });
       await Promise.all(effects);
     }
+    async showScarab(effect: NonNullable<TurnStep["effects"]>[number], speed: number) {
+      const origin = this.center(effect.cell);
+      for (const [index, target] of effect.targets.entries()) {
+        if (!this.sceneAlive || this.revealSkipped) return;
+        const destination = this.center(target);
+        props.audio?.play("scarabFlutter", (target.row + target.col) % 4);
+        if (!props.reducedMotion) {
+          const sprite = drawScarab(this, 0, effect.carried ? -6 : 0, 47);
+          const flight = this.add.container(origin.x, origin.y, [sprite]).setDepth(27);
+          if (effect.carried) {
+            const payload = effect.carried === "flywheel"
+              ? drawPiece(this, 0, 12, "gear", undefined, false, "flywheel")
+              : drawPiece(this, 0, 12, "water", effect.carried, false);
+            flight.addAt(payload.setScale(0.48), 0);
+          }
+          const preferredSide = (index + target.row + target.col) % 2 === 0 ? 1 : -1;
+          const motion = scarabFlight(origin, destination, {
+            left: GRID_X + 12, right: GRID_X + CELL * BOARD_SIZE - 12,
+            top: GRID_Y + 12, bottom: GRID_Y + CELL * BOARD_SIZE - 12,
+          }, preferredSide);
+          const progress = { value: 0 };
+          const spriteScale = sprite.scaleX;
+          flight.setRotation(motion.frame(0).rotation);
+          await this.tween(progress, {
+            value: 1, duration: motion.duration / speed,
+            onUpdate: () => {
+              const frame = motion.frame(progress.value);
+              flight.setPosition(frame.x, frame.y).setRotation(frame.rotation);
+              sprite.setScale(spriteScale * frame.scaleX, spriteScale * frame.scaleY);
+            },
+          });
+          flight.destroy();
+          if (!this.sceneAlive || this.revealSkipped) return;
+        }
+        const impact = this.add.graphics().setDepth(26);
+        impact.lineStyle(3, 0x96fff0).strokeRoundedRect(destination.x - 23, destination.y - 23, 46, 46, 7);
+        impact.fillStyle(0xf8cc78, 0.35).fillRoundedRect(destination.x - 20, destination.y - 20, 40, 40, 6);
+        await this.tween(impact, { alpha: 0, duration: (props.reducedMotion ? 95 : 115) / speed });
+        impact.destroy();
+      }
+    }
     async showPowers(effects: NonNullable<TurnStep["effects"]>, speed = 1) {
       for (const effect of effects) {
         if (!this.sceneAlive || this.revealSkipped) return;
         const center = this.center(effect.cell);
-        if (effect.power === "flywheel") {
+        if (effect.power === "scarab") {
+          await this.showScarab(effect, speed);
+        } else if (effect.power === "flywheel") {
           const gear = this.add.image(center.x, center.y, prepareSmallTexture(this, "flywheel", "flywheel-small", 128)).setDisplaySize(50, 50).setDepth(24);
           const ring = this.add.graphics().setDepth(22);
           const cells = effect.targets;
@@ -2467,7 +2844,9 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       }
       if (step.kind === "convert") {
         const target = step.effects?.[0]?.selected;
-        this.setMessage(`${target === "leaf" ? "Reeds" : target === "water" ? "Water" : target === "pennant" ? "Pennants" : "Gears"} become ${step.effects?.[0]?.convertedTo === "jet" ? "Pressure Jets" : "Flywheels"}!`);
+        const convertedTo = step.effects?.[0]?.convertedTo;
+        const colorName = target === "leaf" ? "Reeds" : target === "water" ? "Water" : target === "pennant" ? "Pennants" : target === "key" && convertedTo === "scarab" ? "Keys" : "Gears";
+        this.setMessage(`${colorName} become ${convertedTo === "scarab" ? "Scarabs" : convertedTo === "jet" ? "Pressure Jets" : "Flywheels"}!`);
         await this.showPowers(step.effects ?? []);
         if (!this.sceneAlive) return;
         await this.syncTiles(step.board, 0, step.kind);
@@ -2549,11 +2928,13 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
           if (!tile || !isSpecial(tile)) continue;
           const old = oldTiles.get(tile.id);
           if (!old || isSpecial(old)) continue;
-          created.add(tile.jet ? "createJet" : tile.power === "flywheel" ? "createFlywheel" : "createPrism");
+          created.add(tile.jet ? "createJet" : tile.power === "prism" ? "createPrism" : "createFlywheel");
         }
         const cross = step.jets.some((jet, index) => step.jets.slice(index + 1).some(other =>
           jet.cell.row === other.cell.row && jet.cell.col === other.cell.col && jet.direction !== other.direction));
-        if (cross) this.setMessage("Jet combo! Row + column blast");
+        const carried = step.effects?.find(effect => effect.power === "scarab" && effect.carried)?.carried;
+        if (carried) this.setMessage(carried === "flywheel" ? "Scarab carries the Flywheel!" : "Scarab carries the Pressure Jet!");
+        else if (cross) this.setMessage("Jet combo! Row + column blast");
         await this.showSequence(step);
         if (!this.sceneAlive) return;
         await this.showCondensationSpread(step);
@@ -2567,7 +2948,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         for (const cue of created) props.audio?.play(cue);
         await Promise.all([this.syncTiles(step.board, short ? 70 : 180, step.kind), this.showCollections(step)]);
         if (!this.sceneAlive) return;
-        const chargeCells = step.cells.filter(cell => this.displayBoard[cell.row][cell.col]?.kind === this.puzzle.chargeSymbol && !isSpecial(this.displayBoard[cell.row][cell.col])).slice(0, 8);
+        const chargeCells = !showCompanion ? [] : step.cells.filter(cell => this.displayBoard[cell.row][cell.col]?.kind === this.puzzle.chargeSymbol && !isSpecial(this.displayBoard[cell.row][cell.col])).slice(0, 8);
         await Promise.all(chargeCells.map(async cell => {
           const position = this.center(cell);
           const mote = this.add.circle(position.x, position.y, 5, 0xa9f5cf);
@@ -2577,6 +2958,27 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         if (!this.sceneAlive) return;
         this.renderHud(this.displayedGoals, this.puzzle.moves, step.keeperCharge);
         this.displayBoard = step.board;
+        const opened = step.relaysOpened ?? [];
+        const changed = step.relayChanges ?? [];
+        const waveSize = new Set([...opened, ...changed.map(change => change.index)]).size;
+        if (waveSize && step.relays) {
+          const after = step.relays;
+          props.audio?.play("relayBuzz", waveSize - 1);
+          const alive = () => this.sceneAlive;
+          await Promise.all([
+            ...changed.map(({ index, changedInputs }) => this.groupedRelayTerrain[index]?.update(
+              after[index], changedInputs, short, (target, config) => this.tween(target, config), alive,
+            )),
+            ...opened.map(index => this.relayTerrain[index]?.open(
+              short, ms => this.wait(ms), (target, config) => this.tween(target, config), alive,
+            )),
+          ]);
+          if (!this.sceneAlive) return;
+          this.displayRelays = step.relays;
+          this.publishGroupedRelays();
+          this.paintCurrentFreeze();
+          this.renderHud(this.displayedGoals, this.puzzle.moves, step.keeperCharge);
+        }
         return;
       }
       if(step.kind==='bomb') {
@@ -2703,8 +3105,10 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       }
       else if (turn.state.status === "lost") { this.clearChainCallout(); props.onEvent({ type: "lose", puzzle: turn.state }); }
       else {
-        if (!this.followPowerHint()) this.setMessage(turn.keeperJets.length
+        if (relayBoard && !turn.keeperJets.length) this.setMessage(turn.state.relays?.every(relay => relay.open) ? "Clear a path below the cargo." : groupedRelayBoard ? props.level.briefing : "Match across a switch or hit it with a power.");
+        else if (!this.followPowerHint()) this.setMessage(turn.keeperJets.length
           ? this.puzzle.grantedPower === "prism" ? "Swap the Prism with a symbol, or double-tap it." : this.puzzle.grantedPower === "flywheels" ? "Double-tap a Flywheel to spin it, or swap it." : "Double-tap a Jet to fire here, or swap it."
+          : scarabBoard && !turn.state.goals.crust ? "Make a 2 × 2 square to build another Scarab."
           : turn.state.goals.crust ? "Matches and Prism-cleared tiles crack nearby salt; Jets and Flywheels need a direct hit."
           : "Swap adjacent symbols to collect your goals.");
         this.busy = false;
@@ -2798,6 +3202,10 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
   };
 }
 
+function isTerraceRegion(region: string): region is TerraceRegion {
+  return Object.prototype.hasOwnProperty.call(CAMPAIGN_MAP_SCENES, region);
+}
+
 export default function GameCanvas(props: Props) {
   const host = useRef<HTMLDivElement>(null);
   const callback = useRef(props.onEvent);
@@ -2823,12 +3231,15 @@ export default function GameCanvas(props: Props) {
     let observer: ResizeObserver | null = null;
     let resizeFrame = 0;
     let canvas: HTMLCanvasElement | null = null;
+    const recordDiagnostic: typeof logDiagnostic = (event, details) => {
+      if (props.prototype !== "scarab" && props.prototype !== "relay") logDiagnostic(event, details);
+    };
     const contextLost = (event: Event) => {
       event.preventDefault();
-      logDiagnostic("webgl-context-lost");
+      recordDiagnostic("webgl-context-lost");
       if (!disposed) onFailure.current("context-lost");
     };
-    const contextRestored = () => logDiagnostic("webgl-context-restored");
+    const contextRestored = () => recordDiagnostic("webgl-context-restored");
     const current: Props = { ...props,
       get reducedMotion() { return reducedMotion.current; },
       get transitioning() { return transitioning.current; },
@@ -2840,10 +3251,12 @@ export default function GameCanvas(props: Props) {
       onEvent: event => { if (!disposed) callback.current(event); },
     };
     const mobile = window.matchMedia("(pointer: coarse)").matches;
+    const terraceMap = props.mode === "map" && isTerraceRegion(props.region);
     const dimensions = () => {
       const cssWidth = element.clientWidth || WIDTH;
       const cssHeight = element.clientHeight || HEIGHT;
-      const logicalWidth = mobile && cssWidth / cssHeight >= WIDTH / HEIGHT ? HEIGHT * cssWidth / cssHeight : WIDTH;
+      const logicalWidth = terraceMap || (mobile && cssWidth / cssHeight >= WIDTH / HEIGHT)
+        ? HEIGHT * cssWidth / cssHeight : WIDTH;
       const density = Math.min(
         Math.max(1, cssHeight / HEIGHT * window.devicePixelRatio),
         mobile ? 2 : 3,
@@ -2862,8 +3275,16 @@ export default function GameCanvas(props: Props) {
       // FIT keeps its own display aspect ratio. setGameSize updates that ratio
       // along with the backing canvas during a live viewport change.
       game.scale.setGameSize(width, height);
-      for (const scene of game.scene.getScenes(true)) layoutScene(scene, width, height);
-      logDiagnostic("canvas-resize", { width, height });
+      for (const scene of game.scene.getScenes(true)) {
+        layoutScene(scene, width, height);
+        if (terraceMap) scene.cameras.main.preRender();
+      }
+      recordDiagnostic("canvas-resize", { width, height });
+    };
+    const syncTerraceInput = () => {
+      if (resizeFrame) cancelAnimationFrame(resizeFrame);
+      resize();
+      game?.scale.updateBounds();
     };
     void enqueueGameWork(() => {
       if (disposed) return;
@@ -2872,24 +3293,34 @@ export default function GameCanvas(props: Props) {
         type: Phaser.AUTO, width, height, parent: element, backgroundColor: "#153c48",
         scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.NO_CENTER, width, height },
         render: { pixelArt: false, antialias: true },
-        scene: [props.mode === "map" ? props.region === "balloon" || props.region === "raida" ? makeSkyScene(current) : props.region === "collection" ? makeCollectionScene(current) : props.region === "river" ? makeRiverScene(current) : props.region === "castle" ? makeCastleScene(current) : props.region === "town" ? makeTownScene(current) : props.region === "farmland" ? makeFarmlandScene(current) : props.region === "gatehouse" ? makeGatehouseScene(current) : props.region === "caravan" ? makeCaravanScene(current) : makeMapScene(current) : makePuzzleScene(current)],
+        scene: [props.mode === "map" ? isTerraceRegion(current.region) ? makeTerraceScene(current, current.region) : props.region === "balloon" || props.region === "raida" ? makeSkyScene(current) : props.region === "collection" ? makeCollectionScene(current) : props.region === "river" ? makeRiverScene(current) : props.region === "castle" ? makeCastleScene(current) : props.region === "town" ? makeTownScene(current) : props.region === "farmland" ? makeFarmlandScene(current) : props.region === "gatehouse" ? makeGatehouseScene(current) : props.region === "caravan" ? makeCaravanScene(current) : makeMapScene(current) : makePuzzleScene(current)],
         audio: { disableWebAudio: true },
       });
-      logDiagnostic("game-create", { mode: props.mode, width, height, mobile });
+      recordDiagnostic("game-create", { mode: props.mode, width, height, mobile });
       const attachCanvas = () => {
         if (disposed || !game) return;
         canvas = game.canvas;
         canvas?.addEventListener("webglcontextlost", contextLost);
         canvas?.addEventListener("webglcontextrestored", contextRestored);
+        if (terraceMap) {
+          // A tap can arrive in the first frame after a fullscreen or viewport
+          // change. Refresh the backing size and hit transform before Phaser reads it.
+          element.addEventListener("mousedown", syncTerraceInput, true);
+          element.addEventListener("touchstart", syncTerraceInput, true);
+        }
         if (!resizeFrame) resizeFrame = requestAnimationFrame(resize);
       };
       // Game.boot can run synchronously when the DOM is already ready.
       if (game.isBooted) attachCanvas();
       else game.events.once(Phaser.Core.Events.READY, attachCanvas);
-      observer = new ResizeObserver(() => { if (!resizeFrame && !disposed) resizeFrame = requestAnimationFrame(resize); });
+      observer = new ResizeObserver(() => {
+        if (resizeFrame || disposed) return;
+        if (terraceMap) resize();
+        else resizeFrame = requestAnimationFrame(resize);
+      });
       observer.observe(element);
     }).catch(error => {
-      logDiagnostic("game-create-error", { message: String(error).slice(0, 160) });
+      recordDiagnostic("game-create-error", { message: String(error).slice(0, 160) });
       if (!disposed) onFailure.current("scene-create");
     });
     return () => {
@@ -2898,6 +3329,10 @@ export default function GameCanvas(props: Props) {
       if (resizeFrame) cancelAnimationFrame(resizeFrame);
       canvas?.removeEventListener("webglcontextlost", contextLost);
       canvas?.removeEventListener("webglcontextrestored", contextRestored);
+      if (terraceMap) {
+        element.removeEventListener("mousedown", syncTerraceInput, true);
+        element.removeEventListener("touchstart", syncTerraceInput, true);
+      }
       void enqueueGameWork(async () => {
         if (!game) return;
         const old = game;
@@ -2913,20 +3348,20 @@ export default function GameCanvas(props: Props) {
           if (gl && !gl.isContextLost()) {
             const extension = gl.getExtension("WEBGL_lose_context");
             extension?.loseContext();
-            logDiagnostic("webgl-context-released", { extension: Boolean(extension) });
+            recordDiagnostic("webgl-context-released", { extension: Boolean(extension) });
           }
         } catch (error) {
-          logDiagnostic("webgl-release-failed", { message: String(error).slice(0, 160) });
+          recordDiagnostic("webgl-release-failed", { message: String(error).slice(0, 160) });
         }
         try { oldCanvas.width = 1; oldCanvas.height = 1; }
-        catch (error) { logDiagnostic("canvas-release-failed", { message: String(error).slice(0, 160) }); }
+        catch (error) { recordDiagnostic("canvas-release-failed", { message: String(error).slice(0, 160) }); }
         canvas = null;
         game = null;
-        logDiagnostic("game-destroy", { mode: props.mode });
+        recordDiagnostic("game-destroy", { mode: props.mode });
       }).finally(release);
     };
     // A scene is recreated by its React key, not by ordinary HUD prop changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.mode]);
-  return <div className="game-canvas" ref={host} data-replay-destinations={props.mode === "map" ? props.replayDestinations.map(group => group.destination).join(",") : undefined} aria-label={props.mode === "map" ? props.region === "raida" ? "Walkable Queen Raida cloud domain" : props.region === "balloon" ? "Walkable balloon landing zone" : props.region === "collection" ? "Walkable water collection station" : props.region === "river" ? "Walkable river boat" : props.region === "castle" ? "Walkable Castle Island" : props.region === "town" ? "Walkable town" : props.region === "farmland" ? "Walkable farmland" : props.region === "gatehouse" ? "Walkable river gatehouse" : props.region === "caravan" ? "Walkable desert caravan" : "Walkable oasis" : `${props.level.title} puzzle`} />;
+  return <div className="game-canvas" ref={host} data-replay-destinations={props.mode === "map" ? props.replayDestinations.map(group => group.destination).join(",") : undefined} aria-label={props.mode === "map" ? isTerraceRegion(props.region) ? `Walkable ${CHAPTERS[props.region].title}` : props.region === "raida" ? "Walkable Queen Raida cloud domain" : props.region === "balloon" ? "Walkable balloon landing zone" : props.region === "collection" ? "Walkable water collection station" : props.region === "river" ? "Walkable river boat" : props.region === "castle" ? "Walkable Castle Island" : props.region === "town" ? "Walkable town" : props.region === "farmland" ? "Walkable farmland" : props.region === "gatehouse" ? "Walkable river gatehouse" : props.region === "caravan" ? "Walkable desert caravan" : "Walkable oasis" : `${props.level.title} puzzle`} />;
 }

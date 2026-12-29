@@ -1,0 +1,68 @@
+{
+  "generator": "Built-in ImageGen",
+  "originals": "sources/ beside asset-patch",
+  "master": {
+    "prompt": "Create a single canonical full body game NPC of THE EXACT fictional Restorer in the input portrait. Preserve his brown complexion, facial proportions and serene expression, gray beard, swept-back long black and white dreadlocks with gold bands, violet scarf, star chart on the asymmetric purple shoulder cape, brass toggles, cuffs and belt, and brass celestial compass with turquoise glass and very subtle violet sparks. Extend the same layered indigo expedition clothing into tapered dark trousers and sturdy weathered brown alpine boots. Relaxed grounded idle, both boots fully visible, three quarter side view facing RIGHT for a side scrolling adventure, compass held comfortably against chest in same hand as portrait. Fine black ink and flat restrained colored watercolor matching reference. Full silhouette centered, generous transparent margin. Genuine alpha, no backdrop, shadow, floor, lettering, border, stage or other poses.",
+    "references": [
+      "restorer-portrait.png"
+    ],
+    "filename": "restorer-full-body.png",
+    "dimensions": [
+      1024,
+      1536
+    ],
+    "sha256": "05cf05e00b62cc6721efb2447c901024149645546f778c2da20fedbc56cb91d0",
+    "bytes": 2279160
+  },
+  "walk": {
+    "prompt": "Production 2D Dune Relay eight-frame walking sprite atlas. First image is the EXACT fictional Restorer identity, second existing Skiff sheet is grid and gait reference ONLY. Four equal columns, two equal rows, evenly spaced centers, genuine transparent alpha, no painted background, no text or grid or shadows. Top row faces right, bottom row left. Each row, left to right: idle boots flat, full stride leading near boot, passing pose one knee bent crossing under the hips, opposite full stride leading far boot. Physically distinct planted leg positions and alternating arm swing on free arm, compass held steady beside chest. All eight same scale and bottom aligned within each equally-sized cell, generous clear margins, no crops or overlaps. Full body of exact older brown-skinned man with black and gray-white tied dreadlocks, gray beard, asymmetric purple star chart mantle, violet scarf, gold clasps and buckles, dark trousers, brown mountain boots, and brass turquoise celestial compass. Preserve recognizable silhouette and fine ink and restrained watercolor. Nothing else.",
+    "references": [
+      "restorer-portrait.png",
+      "public/sprites/skiff.png (layout and gait only)"
+    ],
+    "filename": "restorer-walk-source.png",
+    "dimensions": [
+      1774,
+      887
+    ],
+    "sha256": "f8420fa6fbd25671011c35f5a520b1976bc350a169f48341fc43c9e3da390b65",
+    "bytes": 2841625
+  },
+  "approved": {
+    "chapter-11-sky-point-castle.png": {
+      "sha256": "2586827e16c18c26590e5e9c6e59fcc965580bedae2d62cf05fafe912b232c51",
+      "library_file_id": "libfile_fde3_f-63461c9211108191990eb85a1a6cff99_2168bbf4df608191824a11de7051279a"
+    },
+    "chapter-12-mountain-observatory.png": {
+      "sha256": "d89c716312b601c2e6e996622f48cb09e992c67d9682e422bcfc675f246bcf27",
+      "library_file_id": "libfile_fde3_f-7cb7e06f76a4819180dc1d457e8787e4_2168bbf4df608191824a11de7051279a"
+    },
+    "restorer-portrait.png": {
+      "sha256": "7ba1047c501026530073a84cad60eea6d7fdb8249215103482c5ac6b739b83ad",
+      "library_file_id": "libfile_fde3_f-1224ff5b6e688191b89006f01bf09cf8_2168bbf4df608191824a11de7051279a"
+    }
+  },
+  "existingSkyPointRuntimeSha256": "3c6dcc6efec4cd93f224242329c9e3a48794e0680852bac499a32c753eb1e7ae",
+  "coordinatedStrideRevision": {
+    "generator": "Built-in ImageGen",
+    "prompt": "Two production game sprite poses side by side, first faces RIGHT second faces LEFT, from the identical Restorer master (first reference). Match purple star-map mantle, gold trim, mature face, locked hair, beard, compass held high and steady, brown boots and purple hem. The second reference shows the previous sprite cycle. In both NEW poses the FAR leg (behind the body, darker boot) reaches forward visibly, and the NEAR leg (visible hip, lighter boot) is planted aft, on the ground with bent knee and heel raised, legs clearly connected to correct hip. This must be the actual reversed-foot contact pose from the original long stride. Make it distinct with shorter stride, bent trailing knee, far leading boot toe up, near heel high. Free hand near waist. Keep heads strictly facing travel direction, same 3/4 side perspective and height. Original ink watercolor style. Even two-cell layout, full characters including boot soles, broad space between them, true transparent ground and surroundings, no shadow or glow except small violet compass spark. No text, no extra poses.\n",
+    "references": [
+      "restorer-full-body.png",
+      "restorer-revised-90px.png (prior runtime sheet contact sheet)"
+    ],
+    "filename": "restorer-coordinated-strides.png",
+    "sha256": "2e746c30c551c41b1b3ce19173761ec8b43e975e6d54fa27af45c2121f46f4fd",
+    "bytes": 1573514,
+    "dimensions": [
+      1774,
+      887
+    ],
+    "runtimeCells": [
+      1,
+      3,
+      5,
+      7
+    ],
+    "processing": "Alpha fringe removed before resizing and aligning both poses to the existing cell baseline."
+  }
+}

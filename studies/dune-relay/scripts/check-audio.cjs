@@ -1,12 +1,15 @@
 const assert = require('node:assert/strict');
 const {createHash} = require('node:crypto');
 const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const ts = require('typescript');
 const Module = require('node:module');
 Module._extensions['.ts'] = (module, filename) => module._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText, filename);
 
+const { LEVEL_ORDER, LEVELS } = require('../src/game/levels.ts');
 const { EMPTY_SAVE } = require('../src/game/save.ts');
 const { getUnlockedSoundtracks, normalizeAudioPreferences, SOUNDTRACKS } = require('../src/game/soundtracks.ts');
 const { arrangements, MUSIC_STEPS_PER_CYCLE, notesForMusicStep, percussionForMusicStep, scheduleMusicPercussion } = require('../src/game/music.ts');
@@ -89,6 +92,93 @@ assert.deepEqual(getUnlockedSoundtracks({ ...EMPTY_SAVE, completed: ['openTheCro
 assert.deepEqual(normalizeAudioPreferences({ muted: true, sfx: 0.5, ambience: 0.3 }), { muted: true, sfx: 0.5, ambience: 0.3, music: 0.25, track: 'auto' });
 assert.deepEqual(normalizeAudioPreferences({ muted: 'yes', sfx: Infinity, ambience: -2, music: 4, track: 'unknown' }), { muted: false, sfx: 0.7, ambience: 0, music: 1, track: 'auto' });
 
+const fullOriginalHashes = {
+  oasis: '18028977e12e35c7bd517bffee96201d9f754215fc01a92ee546ee054c964077',
+  caravan: 'd0005e482a0b213edab28776a3272f1f4b6034871d405b89c91af923e2132746',
+  gatehouse: 'd454f9051864d8ea0a6d660debffdf9fb952aed7b6fb1857e5e09bbf50f0bbd6',
+  town: '89a620d197d394a187927b088e9c8b254cd731d0d06b08c431157696ae7841ed',
+  castle: '762e725198f70169f2c143806844e55fff70c184c828d6fcfe17c397a81297e4',
+  river: '3f6568ba95ef4ec9f6073f05b1744d54947b4f1f509a5a78e87d7b15461108be',
+  collection: 'f36532e0832b560f53f7410567108aa7e6694b9329c6fd6d32879d953250d1da',
+  farmland: '84dfc0456df9d72a68787083acb43243c453ae60f87c1eee1e3e54953713792f',
+};
+const newTracks = ['balloon', 'raida', 'skyPoint', 'observatory', 'waterfall', 'gatesOfMoloch'];
+const allTracks = [...Object.keys(expected), ...newTracks];
+const exporter = path.join(__dirname, 'export-music.cjs');
+const exportList = (...args) => JSON.parse(execFileSync(process.execPath, [exporter, '--list', ...args], { encoding: 'utf8' }));
+assert.deepEqual(exportList().map(track => track.id), allTracks);
+assert.deepEqual(exportList('--track', newTracks.join(',')), newTracks.map((id, i) => ({
+  id, chapter: 9 + i, title: SOUNDTRACKS.find(track => track.id === id).title,
+})));
+assert.deepEqual(exportList('--track', 'skyPoint').map(track => track.id), ['skyPoint']);
+assert.deepEqual(new Set(SOUNDTRACKS.map(track => track.id)), new Set(allTracks));
+assert.equal(SOUNDTRACKS.length, allTracks.length);
+const contours = new Set();
+const rhythms = new Set();
+for (const id of allTracks) {
+  const score = Array.from({ length: 128 }, (_, step) => [notesForMusicStep(id, step), percussionForMusicStep(id, step)]);
+  if (id in fullOriginalHashes) {
+    assert.equal(createHash('sha256').update(JSON.stringify(score)).digest('hex'), fullOriginalHashes[id], `${id} full score unchanged`);
+  }
+  rhythms.add(JSON.stringify(score.map(([, hits]) => hits.map(hit => hit.kind))));
+  const { bpm, melody, roots } = arrangements[id];
+  assert.equal(SOUNDTRACKS.find(track => track.id === id).bpm, bpm);
+  const origin = melody.find(note => note !== null);
+  contours.add(JSON.stringify(melody.map(note => note === null ? null : note - origin)));
+  assert.equal(roots.length, 16);
+  if (!newTracks.includes(id)) continue;
+  assert.equal(melody.length, 128);
+  assert.deepEqual(normalizeAudioPreferences({ track: id }).track, id);
+  const endTimes = [];
+  const eighth = 30 / bpm;
+  for (let step = -128; step < 256; step++) {
+    const [notes, hits] = score[(step + 128) % 128];
+    assert.deepEqual(notesForMusicStep(id, step), notes);
+    assert.deepEqual(percussionForMusicStep(id, step), hits);
+    const at = step * eighth;
+    for (let i = endTimes.length - 1; i >= 0; i--) if (endTimes[i] <= at) endTimes.splice(i, 1);
+    for (const note of notes) {
+      assert(Number.isInteger(note.midi) && note.midi >= 0 && note.midi <= 127);
+      const attack = note.attack ?? 0.012;
+      assert(Number.isFinite(note.duration) && Number.isFinite(attack) && attack > 0 && attack < note.duration);
+      assert(note.gain > 0 && note.gain < 1);
+      endTimes.push(at + note.duration + 0.02);
+    }
+    for (const hit of hits) {
+      assert(Number.isFinite(hit.duration) && hit.duration > (hit.kind === 'kick' ? 0.12 : 0.003));
+      assert(hit.gain > 0 && hit.gain < 1);
+      endTimes.push(at + hit.duration + 0.01);
+    }
+    assert(endTimes.length < 32, `${id} remains within voice budget including the loop seam`);
+  }
+}
+assert.equal(contours.size, allTracks.length, 'each melody has its own rhythm and pitch contour');
+assert.equal(rhythms.size, allTracks.length, 'each chapter has a distinct percussion pattern');
+assert.deepEqual(Array.from({ length: 8 }, (_, step) => step).filter(beat =>
+  percussionForMusicStep('gatesOfMoloch', beat + 120).some(hit => hit.kind === 'kick')), [0, 3, 6], 'Gates retains the 3–3–2 cadence at the loop seam');
+
+const transitionOrigins = ['collection', ...newTracks];
+for (const [i, id] of newTracks.entries()) {
+  const from = transitionOrigins[i];
+  const level = LEVEL_ORDER.find(level => LEVELS[level].chapter === id);
+  const previousLevels = LEVEL_ORDER.filter(level => LEVELS[level].chapter === from);
+  const transition = { from, to: id };
+  for (const stage of ['film', 'handoff', 'atlas']) {
+    const save = { ...EMPTY_SAVE, region: from, completed: previousLevels, transition: { ...transition, stage } };
+    assert(!getUnlockedSoundtracks(save).includes(id), `${id} waits through ${stage}`);
+  }
+  for (const save of [
+    { ...EMPTY_SAVE, region: id },
+    { ...EMPTY_SAVE, [id + 'Ready']: true },
+    { ...EMPTY_SAVE, transition: { ...transition, stage: 'arrival' } },
+    ...(level ? [{ ...EMPTY_SAVE, completed: [level] }] : []),
+  ]) {
+    const unlocked = getUnlockedSoundtracks(save);
+    assert(unlocked.includes(id), `${id} unlocks when reached`);
+    assert(!newTracks.slice(i + 1).some(future => unlocked.includes(future)), `${id} never unlocks a future track`);
+  }
+}
+
 class Param {
   value = 1;
   setTargetAtTime(value) { this.value = value; }
@@ -132,6 +222,19 @@ for (const {id} of SOUND_CUE_CATALOG) {
 assert.deepEqual(soundRecipe('cascade',Infinity),soundRecipe('cascade',8),'variation clamps at eight');
 assert.notDeepEqual(soundRecipe('jet').parts,soundRecipe('flywheel').parts,'power effects have distinct scores');
 
+const flutter = soundRecipe('scarabFlutter');
+assert(flutter.parts.filter(part => part.kind === 'noise').length >= 4, 'flutter has repeated soft wingbeats');
+assert(flutter.parts.some(part => part.kind === 'tone' && part.end > part.start), 'flutter includes a short rising chirp');
+const flutterLength = Math.max(...flutter.parts.map(part => part.delay + part.duration));
+assert(flutterLength < 0.25 && flutter.cooldown > flutterLength, 'the cue stays short and swarm calls cannot layer continuously');
+assert(flutter.parts.every(part => part.gain < 0.05), 'the wingbeat is quieter than a power impact');
+assert.notDeepEqual(soundRecipe('scarabFlutter', 3).parts, flutter.parts, 'different takeoffs can vary in pitch');
+const relayBuzz = soundRecipe('relayBuzz');
+const buzzLength = Math.max(...relayBuzz.parts.map(part => part.delay + part.duration));
+assert(relayBuzz.parts.some(part => part.kind === 'noise') && relayBuzz.parts.some(part => part.wave === 'sawtooth'));
+assert(buzzLength < 0.3 && relayBuzz.cooldown > buzzLength, 'relay sparks share a short, throttled cue');
+
+
 (async () => {
   const audio = new GameAudio();
   audio.setScene('oasis', 'auto', false);
@@ -169,6 +272,16 @@ assert.notDeepEqual(soundRecipe('jet').parts,soundRecipe('flywheel').parts,'powe
   audio.setScene('gatehouse', 'auto', false);
   assert.equal(audio.currentRun.id, 'gatehouse');
   assert.notEqual(audio.currentRun, run, 'chapter change crossfades');
+  for (const id of newTracks) {
+    audio.setScene(id, 'auto', false);
+    assert.equal(audio.currentRun.id, id, 'Follow chapter selects the exact regional score');
+  }
+  audio.setScene('oasis', 'raida', false);
+  const manualRun = audio.currentRun;
+  audio.setScene('waterfall', 'raida', false);
+  assert.equal(audio.currentRun, manualRun, 'manual new score persists across region change');
+  audio.setScene('gatehouse', 'auto', false);
+  assert.equal(audio.currentRun.id, 'gatehouse');
   assert.ok(audio.musicVoices.size <= 32, 'music polyphony bounded');
   audio.play('jet');
   assert.ok(audio.sfxGroups.size > 0);
@@ -218,12 +331,70 @@ assert.notDeepEqual(soundRecipe('jet').parts,soundRecipe('flywheel').parts,'powe
   assert.equal(audio.sfxGroups.size, 0);
   assert(initialGroup.voices.every(voice=>voice.source.stopped),'stopping transient sounds cancels scheduled tails');
   assert.ok(audio.scheduler, 'stopping SFX does not stop the music');
+  const takeoffTime = audio.context.currentTime;
+  audio.play('scarabFlutter');
+  assert.equal(audio.sfxGroups.size, 1, 'the first takeoff plays through the normal effects bus');
+  audio.context.currentTime = takeoffTime + 0.12;
+  for (let insect = 0; insect < 10; insect++) audio.play('scarabFlutter');
+  assert.equal(audio.sfxGroups.size, 1, 'closely grouped takeoffs share the flutter cooldown');
+  audio.context.currentTime = takeoffTime + 0.31;
+  audio.play('scarabFlutter');
+  assert.equal(audio.sfxGroups.size, 2, 'a later takeoff plays after the cooldown');
+  assert(audio.voices <= 24);
+  audio.setLevels(true, 0.7, 0.22, 0.25);
+  audio.play('scarabFlutter');
+  assert.equal(audio.sfxGroups.size, 0, 'mute cancels the flutter and suppresses future calls');
+  audio.setLevels(false, 0, 0.22, 0);
+  assert.equal(audio.sfx.gain.value, 0, 'the existing effects volume can silence the cue');
+  audio.setLevels(false, 0.7, 0.22, 0.25);
+
+  const releaseTime = audio.context.currentTime;
+  audio.play('relayBuzz');
+  audio.context.currentTime = releaseTime + 0.12;
+  audio.play('relayBuzz', 2);
+  assert.equal(audio.sfxGroups.size, 1, 'nearby relay releases share the mixer cooldown');
+  audio.context.currentTime = releaseTime + 0.33;
+  audio.play('relayBuzz');
+  assert.equal(audio.sfxGroups.size, 2, 'a later release can buzz again');
+  audio.setLevels(false, 0, 0.22, 0.25);
+  assert.equal(audio.sfx.gain.value, 0, 'effects-only mute silences the buzz');
+  assert.ok(audio.scheduler, 'effects-only mute keeps music running');
+  audio.setLevels(true, 0.7, 0.22, 0.25);
+  audio.play('relayBuzz');
+  assert.equal(audio.sfxGroups.size, 0, 'master mute cancels relay effects');
+  audio.setLevels(false, 0.7, 0.22, 0.25);
+
   audio.setScene('gatehouse', 'auto', true);
   assert.equal(audio.scheduler, undefined, 'film stops music scheduling');
   assert.equal(audio.ambientSource, undefined, 'film stops ambience');
   audio.setScene('gatehouse', 'auto', false);
   assert.ok(audio.scheduler, 'music returns after film');
   assert.equal(audio.currentRun.gain.gain.value, 1, 'the current song is audible again after film');
+  // Both a direct Skip and a naturally completed film return to the same scene API.
+  for (const exit of ['skip', 'natural']) {
+    audio.setScene('collection', 'auto', false);
+    const outgoingRun = audio.currentRun;
+    audio.setScene('collection', 'auto', true);
+    assert.equal(audio.scheduler, undefined, `${exit}: no scheduler during outgoing film`);
+    assert.equal(audio.musicVoices.size, 0, `${exit}: pending score voices are cancelled`);
+    if (exit === 'natural') {
+      audio.setScene('collection', 'auto', true);
+      assert.equal(audio.scheduler, undefined, 'remaining on the film overlay stays silent');
+    }
+    audio.setScene('balloon', 'auto', false);
+    const arrivalRun = audio.currentRun;
+    const arrivalScheduler = audio.scheduler;
+    assert.equal(arrivalRun.id, 'balloon');
+    assert.ok(audio.fadingRuns.has(outgoingRun), `${exit}: the arriving score crossfades`);
+    assert.ok(arrivalScheduler);
+    const step = arrivalRun.step;
+    const nextAt = arrivalRun.nextAt;
+    audio.setScene('balloon', 'auto', false);
+    assert.equal(audio.currentRun, arrivalRun, `${exit}: entering the destination board preserves the score`);
+    assert.equal(audio.scheduler, arrivalScheduler, `${exit}: no second scheduler`);
+    assert.equal(arrivalRun.step, step);
+    assert.equal(arrivalRun.nextAt, nextAt);
+  }
   document.hidden = true; listeners.get('visibilitychange')();
   assert.equal(audio.scheduler, undefined, 'hidden tab stops scheduler');
   document.hidden = false; listeners.get('visibilitychange')();

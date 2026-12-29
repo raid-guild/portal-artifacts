@@ -1,0 +1,25 @@
+{
+  "chapter": 11,
+  "asset": "Sky Point Castle eastern relay terrace",
+  "status": "Draft, separate from game",
+  "generator": "Built-in ImageGen, single text-to-image generation, opaque",
+  "size": [
+    1672,
+    941
+  ],
+  "pngBytes": 2597549,
+  "visualReferencesReviewed": [
+    "public/balloon-landing-zone.webp",
+    "public/raida-cloud-domain.webp",
+    "public/sprites/sky-scarab.png",
+    "public/cinematics/raida-skyway-opens.mp4 (last frame)"
+  ],
+  "sources": [
+    "ASSETS.md",
+    "docs/LORE_AND_CAMPAIGN_SPEC.md",
+    "docs/CHAPTER_10_RAIDA_SPEC.md",
+    "docs/assets/sky-scarab-source.png (approved SHA-256 confirmed)"
+  ],
+  "prompt": "Use case illustration-story. Create ONE original, full bleed panoramic 16:9 landscape background for the 2D adventure game Dune Relay, Chapter 11 Sky Point Castle, at native widescreen resolution. A sunlit high-altitude signal station on the eastern rampart of an ivory sky castle above a deep sea of pearl clouds. Fine crisp black ink contours, restrained flat watercolor washes, delicate small pen details and tactile brass, warm honey sunlight, cool lilac shadows, elegant Franco-Belgian dieselpunk adventure illustration. Slightly elevated ground-level camera looking ACROSS the castle terrace, side-to-side gameplay. Essential: bottom 40% is a single continuous empty flat horizontal walkable surface of warm pale limestone flagstones across the entire width, subtle seams and soft shadows, absolutely clear for player sprites. All landmarks along BACK EDGE at 58% image height, never in the walking lane. At far left a close slice of an ivory castle turret with brass drainpipes, a narrow turquoise swallowtail banner, and the top landing of a sky stair descending away behind parapet between faceted violet lanterns. At 30% a small brass signal recording drum with twin spools and a crank, at 54% an isolated small sighting scope on the low arched balustrade. On RIGHT at 80% the arresting hero silhouette against open sky, one beautifully restored signal relay half the height of the image: luminous turquoise oval glass lamp inside a heavy vertical gilded brass frame, with two flared banks of articulated golden shutters shaped like delicate veined wings, riveted gimbal, compact ivory plinth, copper tubing and handwheel. Echo the colors of a turquoise enamel and brass scarab jewel through materials only. No actual insect. Vista in center: rolling peach-edged clouds part to show majestic distant blue slate mountains, a tiny brass-domed observatory on an isolated snowy ridge clearly silhouetted against pale cyan sky. One delicate glint from the observatory answers the lamp. Distant ivory needle spires and a sweeping viaduct disappearing in clouds far left only. Clean airy readable forms at browser size, inviting, quiet, expansive. No people, characters, animals, vehicles, UI, words, numbers, letters, labels, arrows, watermark, border, floating symbols, neon beams, foreground objects or steps interrupting the floor. No photorealism or 3D render.",
+  "notes": "Full-width clear floor below 68%. Stairs x16%, drum x35%, scope x56%, relay x86%. Use as restored state. Original PNG returned inline for Library retention at turn commit."
+}
