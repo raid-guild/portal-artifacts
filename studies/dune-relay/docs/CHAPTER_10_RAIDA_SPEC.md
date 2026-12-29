@@ -22,12 +22,14 @@ Use small countdown numbers and a restrained doubled-image flicker, with reduced
 | 10.2 | CLOUD COURTYARD | 60 water, 30 reeds | 28 |
 | 10.3 | ECHO GALLERIES | 44 water, 22 reeds | 28 |
 | 10.4 | SIGNAL WINDOWS | 46 water, 24 reeds | 29 |
-| 10.5 | CLOUD DELIVERIES | 46 water, 36 reeds, 3 deliveries | 28 |
+| 10.5 | CLOUD DELIVERIES | 46 water, 30 reeds, 3 deliveries | 28 |
 | 10.6 | PAIRED INSTRUCTIONS | 50 water, 26 reeds | 29 |
-| 10.7 | HIGH COURTYARD | 60 water, 36 reeds | 29 |
+| 10.7 | HIGH COURTYARD | 60 water, 30 reeds | 29 |
 | 10.8 | SHARED MANIFEST | 50 water, 28 reeds, 4 deliveries | 30 |
-| 10.9 | RESOLVE THE ECHO | 62 water, 32 reeds | 29 |
+| 10.9 | RESOLVE THE ECHO | 62 water, 24 reeds | 32 |
 | 10.10 | OPEN THE SKYWAY | 64 water, 40 reeds | 30 |
+
+These are the `chapter-10-2` budgets. Pending `chapter-10-1` attempts retain their original goals and move caps when resumed.
 
 Boards are distinct and connected. Layouts and one familiar supporting mechanic at a time develop the lesson. Each level has an individually spaced story stop, without groups requiring an extra picker.
 

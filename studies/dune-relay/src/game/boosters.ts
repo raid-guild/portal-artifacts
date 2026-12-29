@@ -1,4 +1,4 @@
-import { BOARD_SIZE, isSpecial, isPod, type Cell, type Puzzle, type SymbolKind } from "./core";
+import { BOARD_SIZE, authoredOpeningFootprint, occupancyMask, isCrate, isSpecial, isPod, type Cell, type Puzzle, type SymbolKind } from "./core";
 
 export type BoosterKind = "jet" | "flywheel" | "prism";
 export const BOOSTERS: { kind: BoosterKind; title: string; cost: number; description: string; image: string }[] = [
@@ -38,11 +38,17 @@ export type BoosterPlacement = { tileId: number; cell: Cell; kind: BoosterKind }
 export function prepareStartingBoosters(puzzle: Puzzle, selected: readonly BoosterKind[]): { puzzle: Puzzle; placements: BoosterPlacement[] } {
   boosterCost(selected);
   const board = puzzle.board.map(row => row.map(tile => tile && { ...tile }));
-  const excluded = openingFootprint(puzzle);
+  // Keep deterministic placements on versions authored before these mechanics.
+  const protectsTerrain = !!(puzzle.squareMatches || puzzle.relays?.length);
+  const excluded = protectsTerrain ? new Set(authoredOpeningFootprint(puzzle).map(cellKey)) : openingFootprint(puzzle);
+  for (const relay of puzzle.relays ?? []) {
+    for (const cell of relay.inputs ?? [relay.switch]) excluded.add(cellKey(cell));
+  }
+  const occupancy = occupancyMask(puzzle.mask, puzzle.relays);
   const candidates: Cell[] = [];
   for (let row = 0; row < BOARD_SIZE; row++) for (let col = 0; col < BOARD_SIZE; col++) {
     const tile = board[row][col]; const cell = { row, col };
-    if (puzzle.mask[row][col] && !puzzle.crust[row][col] && tile && !isSpecial(tile) && !isPod(tile) && !tile.glitchCountdown && !excluded.has(cellKey(cell))) candidates.push(cell);
+    if (occupancy[row][col] && !(protectsTerrain && isCrate(tile)) && !puzzle.crust[row][col] && tile && !isSpecial(tile) && !isPod(tile) && !tile.glitchCountdown && !excluded.has(cellKey(cell))) candidates.push(cell);
   }
   if (candidates.length < selected.length) throw new Error("No room for starting boosters");
   // Stable, dispersed positions. Neither RNG state nor tile identity changes.

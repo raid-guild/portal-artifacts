@@ -11,9 +11,10 @@ const legacyMoves = JSON.parse(readFileSync(new URL('./dune-legacy-moves.json', 
 export const levels = new Map(content.levels.map((level, index) => [level.id, { ...level, index }]));
 export function moveCapForVersion(level, version) {
   if (version === content.contentVersion) return level.moves;
-  return legacyMoves[version]?.[level.id] ?? null;
+  if (typeof version !== 'string' || !Object.hasOwn(legacyMoves, version)) return null;
+  return legacyMoves[version][level.id] ?? null;
 }
-function maximumKnownMoveCap(level) {
+export function maximumKnownMoveCap(level) {
   return Math.max(level.moves, ...Object.values(legacyMoves).map(snapshot => snapshot[level.id] ?? 0));
 }
 export const boosterPrices = Object.freeze({ jet: 300, flywheel: 300, prism: 500 });
@@ -30,7 +31,7 @@ export function boosterFunding(selected,inventory) {
   for (const kind of validBoosters(selected)) (inventory[kind]>0 ? owned : purchased).push(kind);
   return {owned,purchased,coinCost:purchased.reduce((sum,kind)=>sum+boosterPrices[kind],0)};
 }
-export const emptyCampaign = () => ({ version: 5, completed: [], coins: 0, region: 'oasis', companions: [], oasisTransition: 'locked', transition: null, gatehouseReady: false, farmlandReady: false, townReady: false, castleReady: false, riverReady: false, collectionReady: false, balloonReady: false, raidaReady: false, activeCompanion: null, demoEnding: 'locked', farmlandEnding: 'locked', townEnding: 'locked', castleEnding: 'locked', riverEnding: 'locked', collectionEnding: 'locked', balloonEnding: 'locked', raidaEnding: 'locked' });
+export const emptyCampaign = () => ({ version: 5, completed: [], coins: 0, region: 'oasis', companions: [], oasisTransition: 'locked', transition: null, gatehouseReady: false, farmlandReady: false, townReady: false, castleReady: false, riverReady: false, collectionReady: false, balloonReady: false, raidaReady: false, skyPointReady: false, observatoryReady: false, waterfallReady: false, gatesOfMolochReady: false, activeCompanion: null, demoEnding: 'locked', farmlandEnding: 'locked', townEnding: 'locked', castleEnding: 'locked', riverEnding: 'locked', collectionEnding: 'locked', balloonEnding: 'locked', raidaEnding: 'locked', skyPointEnding: 'locked', observatoryEnding: 'locked', waterfallEnding:'locked', gatesOfMolochEnding:'locked' });
 export const emptyProfile = () => ({ revision: 0, campaignGeneration:0, campaign: emptyCampaign(), imported: false, inventory:emptyInventory(), rewardClaims:{},dailyVisit:null });
 export const rewardFor = moves => 20 + 3 * moves;
 // This boundary stays at the Gatehouse finale when later chapters add levels.
@@ -42,7 +43,20 @@ export const RIVER_LEVEL_COUNT = content.levels.findIndex(level=>level.id==='ope
 export const COLLECTION_LEVEL_COUNT = content.levels.findIndex(level=>level.id==='openTheSkyRoute') + 1;
 export const BALLOON_LEVEL_COUNT = content.levels.findIndex(level=>level.id==='openTheCloudRoute') + 1;
 export const RAIDA_LEVEL_COUNT = content.levels.findIndex(level=>level.id==='openTheSkyway') + 1;
+export const SKY_POINT_LEVEL_COUNT = content.levels.findIndex(level=>level.id==='restoreTheRelay') + 1;
+export const OBSERVATORY_LEVEL_COUNT = content.levels.findIndex(level=>level.id==='openTheFallsRoute') + 1;
+export const WATERFALL_LEVEL_COUNT = content.levels.findIndex(level=>level.id==='restoreTheCascade') + 1;
+export const GATES_OF_MOLOCH_LEVEL_COUNT = content.levels.findIndex(level=>level.id==='openTheLavaRoute') + 1;
 export const PASS_LEVEL_START = FARMLAND_LEVEL_COUNT;
+const skyJourneys = [
+  { from:'raida', to:'skyPoint', ready:'skyPointReady', ending:'raidaEnding', destinationEnding:'skyPointEnding', label:'Sky Point Castle' },
+  { from:'skyPoint', to:'observatory', ready:'observatoryReady', ending:'skyPointEnding', destinationEnding:'observatoryEnding', label:'Mountain Observatory' },
+  { from:'observatory', to:'waterfall', ready:'waterfallReady', ending:'observatoryEnding', destinationEnding:'waterfallEnding', label:'Waterfall' },
+  { from:'waterfall', to:'gatesOfMoloch', ready:'gatesOfMolochReady', ending:'waterfallEnding', destinationEnding:'gatesOfMolochEnding', label:'Gates of Moloch' },
+];
+const skyTravelOrder = ['handoff','atlas','arrival'];
+const skyEndingOrder = ['locked','film','thanks','done'];
+const skyEnding = (done,stage) => !done ? 'locked' : stage==='thanks' || stage==='done' ? stage : 'film';
 // Authoring metadata, not a browser-supplied unlock flag, decides the access tier.
 export function accessTierForLevel(level) {
   if (!level || !Number.isInteger(level.index) || level.index < 0) throw fail(400,'Unknown level.');
@@ -51,6 +65,7 @@ export function accessTierForLevel(level) {
   return 'campaign-pass';
 }
 export function accessTierForCampaign(campaign) {
+  if (skyJourneys.some(({ready,destinationEnding})=>campaign?.[ready] || campaign?.[destinationEnding] && campaign[destinationEnding] !== 'locked')) return 'campaign-pass';
   if (Array.isArray(campaign?.completed) && campaign.completed.length > PASS_LEVEL_START || campaign?.balloonReady || campaign?.raidaReady || campaign?.balloonEnding && campaign.balloonEnding !== 'locked' || campaign?.raidaEnding && campaign.raidaEnding !== 'locked') return 'campaign-pass';
   if (campaign?.region === 'town' || campaign?.region === 'castle' || campaign?.transition?.to === 'town' || campaign?.transition?.to === 'castle' || campaign?.townReady || campaign?.castleReady || campaign?.townEnding && campaign.townEnding !== 'locked' || campaign?.castleEnding && campaign.castleEnding !== 'locked') return 'campaign-pass';
   if (campaign?.region && !['oasis','caravan','gatehouse','farmland'].includes(campaign.region) || campaign?.transition?.to && !['caravan','gatehouse','farmland'].includes(campaign.transition.to)) return 'campaign-pass';
@@ -80,6 +95,8 @@ export function requireCurrentLevel(campaign, level) {
   if (level.index >= RIVER_LEVEL_COUNT && level.index < COLLECTION_LEVEL_COUNT && (!campaign.collectionReady || !campaign.activeCompanion)) throw fail(409, 'Arrive at the Collection Station and choose an active raid member first.');
   if (level.index >= COLLECTION_LEVEL_COUNT && level.index < BALLOON_LEVEL_COUNT && (!campaign.balloonReady || !campaign.activeCompanion)) throw fail(409, 'Arrive at the Balloon Landing Zone and choose an active raid member first.');
   if (level.index >= BALLOON_LEVEL_COUNT && level.index < RAIDA_LEVEL_COUNT && (!campaign.raidaReady || !campaign.activeCompanion)) throw fail(409, 'Arrive at Queen Raida’s Domain and choose an active raid member first.');
+  const journey = skyJourneys.find(({to})=>to===level.chapter);
+  if (journey && (!campaign[journey.ready] || !campaign.activeCompanion)) throw fail(409, `Arrive at ${journey.label} and choose an active raid member first.`);
 }
 export function validPrefix(value) {
   if (!Array.isArray(value) || value.length > content.levels.length || value.some((id, index) => id !== content.levels[index].id)) throw fail(400, 'Invalid completed levels.');
@@ -105,6 +122,21 @@ export function deriveCampaign(completed, coins, requested = {}) {
   // enter Chapter 9 without replaying its finale, but retain explicit new handoffs.
   const balloonReady = Boolean(collectionDone && (Object.hasOwn(requested,'balloonReady') ? requested.balloonReady : count > COLLECTION_LEVEL_COUNT || requested.collectionEnding === 'done'));
   const raidaReady = Boolean(balloonDone && (Object.hasOwn(requested,'raidaReady') ? requested.raidaReady : count > BALLOON_LEVEL_COUNT || requested.balloonEnding === 'done'));
+  const skyPointDone = count >= SKY_POINT_LEVEL_COUNT, observatoryDone = count >= OBSERVATORY_LEVEL_COUNT;
+  const waterfallDone = count >= WATERFALL_LEVEL_COUNT, gatesOfMolochDone = count >= GATES_OF_MOLOCH_LEVEL_COUNT;
+  // A legacy 100-win save resumes its actual Raida ending. Acknowledging that
+  // ending never grants travel or reinstates the film.
+  const skyPointReady = raidaDone && (Object.hasOwn(requested,'skyPointReady') ? requested.skyPointReady === true : count > RAIDA_LEVEL_COUNT);
+  const observatoryReady = skyPointDone && (Object.hasOwn(requested,'observatoryReady') ? requested.observatoryReady === true : count > SKY_POINT_LEVEL_COUNT);
+  const waterfallReady = observatoryDone && (Object.hasOwn(requested,'waterfallReady') ? requested.waterfallReady === true : count > OBSERVATORY_LEVEL_COUNT);
+  const gatesOfMolochReady = waterfallDone && (Object.hasOwn(requested,'gatesOfMolochReady') ? requested.gatesOfMolochReady === true : count > WATERFALL_LEVEL_COUNT);
+  const raidaEnding = skyEnding(raidaDone,requested.raidaEnding);
+  const skyPointEnding = skyEnding(skyPointDone,requested.skyPointEnding);
+  const observatoryEnding = skyEnding(observatoryDone,requested.observatoryEnding);
+  const waterfallEnding = skyEnding(waterfallDone,requested.waterfallEnding);
+  const gatesOfMolochEnding = skyEnding(gatesOfMolochDone,requested.gatesOfMolochEnding);
+  const journeyReadiness = { skyPointReady, observatoryReady, waterfallReady, gatesOfMolochReady };
+  const journeyEndings = { raidaEnding, skyPointEnding, observatoryEnding, waterfallEnding, gatesOfMolochEnding };
   let transition = null;
   if (oasisDone && oasisTransition !== 'ready') {
     transition = { from: 'oasis', to: 'caravan', stage: oasisTransition === 'keeper' ? 'handoff' : oasisTransition === 'atlas' ? 'atlas' : oasisTransition === 'arrival' ? 'arrival' : 'film' };
@@ -133,6 +165,14 @@ export function deriveCampaign(completed, coins, requested = {}) {
     const stage = ['handoff','atlas','arrival'].includes(requested.transition.stage) ? requested.transition.stage : 'handoff';
     transition = { from: 'balloon', to: 'raida', stage };
   }
+  if (!transition) {
+    const trip = requested.transition;
+    const journey = skyJourneys.find(({from,to})=>trip?.from===from && trip.to===to);
+    if (journey && skyTravelOrder.includes(trip.stage) &&
+        journeyEndings[journey.ending]==='done' && !journeyReadiness[journey.ready]) {
+      transition = { from:journey.from, to:journey.to, stage:trip.stage };
+    }
+  }
   const demoEnding = gatehouseDone && endingStages.includes(requested.demoEnding) && requested.demoEnding !== 'locked' ? requested.demoEnding : gatehouseDone ? 'gate' : 'locked';
   const farmlandStages = ['locked','film','thanks','done'];
   const farmlandEnding = farmlandDone && farmlandStages.includes(requested.farmlandEnding) && requested.farmlandEnding !== 'locked' ? requested.farmlandEnding : farmlandDone ? 'film' : 'locked';
@@ -143,12 +183,13 @@ export function deriveCampaign(completed, coins, requested = {}) {
   const collectionStages = ['locked','celebration','thanks','done'];
   const collectionEnding = collectionDone && collectionStages.includes(requested.collectionEnding) && requested.collectionEnding !== 'locked' ? requested.collectionEnding : collectionDone ? 'celebration' : 'locked';
   const balloonEnding = balloonDone && townStages.includes(requested.balloonEnding) && requested.balloonEnding !== 'locked' ? requested.balloonEnding : balloonDone ? 'film' : 'locked';
-  const raidaEnding = raidaDone && townStages.includes(requested.raidaEnding) && requested.raidaEnding !== 'locked' ? requested.raidaEnding : raidaDone ? 'film' : 'locked';
   const companions = [ ...(oasisStages.indexOf(oasisTransition) >= 3 ? ['keeper'] : []), ...(oasisTransition === 'ready' ? ['wayfinder'] : []), ...(gatehouseReady ? ['gatewright'] : []), ...(farmlandReady ? ['fieldkeeper'] : []), ...(townReady ? ['towncrier'] : []), ...(collectionReady ? ['artificer'] : []) ];
   const activeCompanion = castleReady && companions.includes(requested.activeCompanion) ? requested.activeCompanion : null;
+  const requestedSkyRegion = skyJourneys.find(({to,ready})=>to===requested.region && journeyReadiness[ready]);
   const region = transition?.stage === 'arrival' ? transition.to
     : demoEnding !== 'locked' && demoEnding !== 'done' && transition?.to !== 'farmland' && transition?.to !== 'town' && transition?.to !== 'castle' ? 'gatehouse'
     : farmlandEnding === 'film' || farmlandEnding === 'thanks' && transition?.to !== 'town' ? 'farmland'
+    : requestedSkyRegion ? requestedSkyRegion.to
     : requested.region === 'raida' && raidaReady ? 'raida'
     : requested.region === 'balloon' && balloonReady ? 'balloon'
     : requested.region === 'collection' && collectionReady ? 'collection'
@@ -160,7 +201,7 @@ export function deriveCampaign(completed, coins, requested = {}) {
     : requested.region === 'oasis' ? 'oasis'
     : oasisTransition === 'ready' ? 'caravan' : 'oasis';
   return { version: 5, completed, coins, region,
-    companions, oasisTransition, transition, gatehouseReady, farmlandReady, townReady, castleReady, riverReady, collectionReady, balloonReady, raidaReady, activeCompanion, demoEnding, farmlandEnding, townEnding, castleEnding, riverEnding, collectionEnding, balloonEnding, raidaEnding };
+    companions, oasisTransition, transition, gatehouseReady, farmlandReady, townReady, castleReady, riverReady, collectionReady, balloonReady, raidaReady, ...journeyReadiness, activeCompanion, demoEnding, farmlandEnding, townEnding, castleEnding, riverEnding, collectionEnding, balloonEnding, ...journeyEndings };
 }
 export function normalizeProfile(value) {
   if (!value || typeof value !== 'object') return emptyProfile();
@@ -174,12 +215,59 @@ export function guestImport(value) {
   if (!value || value.version !== 5) throw fail(400, 'Invalid guest save.');
   const completed = validPrefix(value.completed);
   if (completed.length > DEMO_LEVEL_COUNT || value.farmlandReady || value.townReady || value.castleReady || value.riverReady || value.collectionReady || value.balloonReady || value.raidaReady || value.activeCompanion || Array.isArray(value.companions) && value.companions.includes('artificer') || ['farmland','town','castle','river','collection','balloon','raida'].includes(value.region) || ['farmland','town','castle','river','collection','balloon','raida'].includes(value.transition?.to) || value.riverEnding && value.riverEnding !== 'locked' || value.collectionEnding && value.collectionEnding !== 'locked' || value.balloonEnding && value.balloonEnding !== 'locked' || value.raidaEnding && value.raidaEnding !== 'locked') throw fail(400, 'Paid chapter progress cannot be imported from a guest save.');
+  for (const {to,ready,destinationEnding} of skyJourneys) {
+    if (value[ready] || value[destinationEnding] && value[destinationEnding] !== 'locked' ||
+        value.region === to || value.transition?.from === to || value.transition?.to === to) {
+      throw fail(400, 'Paid chapter progress cannot be imported from a guest save.');
+    }
+  }
+  if (Array.isArray(value.companions) && value.companions.some(id=>!Object.hasOwn(companionAbilities,id))) throw fail(400, 'Invalid guest companion.');
   // Guest saves do not record the version of each win. Accept a bounded balance
   // earned under any known authored budget without changing the saved coins.
   const maximum = completed.reduce((sum, id) => sum + rewardFor(maximumKnownMoveCap(levels.get(id))), 0);
   if (!Number.isSafeInteger(value.coins) || value.coins < 0 || value.coins > maximum) throw fail(400, 'Guest coin balance is outside the campaign range.');
   return deriveCampaign(completed, value.coins, value);
 }
+function validateSkyCheckpoints(before,requested,after) {
+  const requestedTrip = requested.transition;
+  if (requestedTrip && (skyJourneys.some(({from,to})=>requestedTrip.from===from || requestedTrip.to===to) || requestedTrip.from==='gatesOfMoloch') &&
+      !skyJourneys.some(({from,to})=>requestedTrip.from===from && requestedTrip.to===to)) {
+    throw fail(400, 'Invalid sky handoff destination.');
+  }
+  for (const {from,to,ready,ending,label} of skyJourneys) {
+    const priorTrip = before.transition?.from === from && before.transition?.to === to ? before.transition : null;
+    const nextTrip = after.transition?.from === from && after.transition?.to === to ? after.transition : null;
+    if (requestedTrip?.to === to &&
+        (requestedTrip.from !== from || !skyTravelOrder.includes(requestedTrip.stage) || nextTrip?.stage !== requestedTrip.stage)) {
+      throw fail(400, `Invalid ${label} handoff.`);
+    }
+    if (Object.hasOwn(requested,ready) &&
+        (typeof requested[ready] !== 'boolean' || requested[ready] !== after[ready] || before[ready] && !requested[ready])) {
+      throw fail(400, `Invalid ${label} arrival.`);
+    }
+    if (after[ready] && !before[ready] && (priorTrip?.stage !== 'arrival' || after.transition !== null || after.region !== to)) {
+      throw fail(400, `Finish the ${label} arrival first.`);
+    }
+    if (requested.region === to && after.region !== to && !before[ready]) throw fail(400, `Finish the ${label} arrival first.`);
+    if (nextTrip && !priorTrip &&
+        (nextTrip.stage !== 'handoff' || !(before[ending] === 'done' || before[ending] === 'thanks' && after[ending] === 'done'))) {
+      throw fail(400, `Begin the ${label} handoff after the previous ending.`);
+    }
+    if (priorTrip) {
+      const prior = skyTravelOrder.indexOf(priorTrip.stage);
+      const next = nextTrip ? skyTravelOrder.indexOf(nextTrip.stage) : after[ready] ? skyTravelOrder.length : -1;
+      if (next < prior || next > prior + 1) throw fail(400, `Invalid ${label} travel checkpoint.`);
+    }
+  }
+  for (const {destinationEnding:key} of skyJourneys) {
+    const prior = skyEndingOrder.indexOf(before[key] ?? 'locked');
+    const next = skyEndingOrder.indexOf(after[key]);
+    if (next < prior || next > prior + 1 || Object.hasOwn(requested,key) && requested[key] !== after[key]) {
+      throw fail(400, 'Invalid sky ending checkpoint.');
+    }
+  }
+}
+
 export function applyCheckpoint(profile, requested) {
   const before = profile.campaign;
   if (!requested || !Array.isArray(requested.completed) || JSON.stringify(requested.completed) !== JSON.stringify(before.completed) || requested.coins !== before.coins) throw fail(409, 'Campaign changed. Reload your save.');
@@ -210,8 +298,15 @@ export function applyCheckpoint(profile, requested) {
   const preservedCollectionTransition = olderCollectionCheckpoint && before.transition?.from === 'river' && requested.transition === null;
   const olderBalloonCheckpoint = !Object.hasOwn(requested,'balloonReady') && !Object.hasOwn(requested,'balloonEnding');
   const olderRaidaCheckpoint = !Object.hasOwn(requested,'raidaReady') && !Object.hasOwn(requested,'raidaEnding');
+  const olderSkyJourney = skyJourneys.find(({from,to,ready,destinationEnding})=>
+    !Object.hasOwn(requested,ready) && !Object.hasOwn(requested,destinationEnding) &&
+    (before.transition?.from === from && before.transition?.to === to ||
+      before.region === to && before[ready] && requested.region === from));
+  const preserveSkyTransition = olderSkyJourney && requested.transition === null &&
+    before.transition?.to === olderSkyJourney.to;
+  const preserveSkyRegion = olderSkyJourney && requested.region === olderSkyJourney.from && before.region === olderSkyJourney.to;
   const preservedNewTransition = (olderBalloonCheckpoint && before.transition?.from === 'collection' || olderRaidaCheckpoint && before.transition?.from === 'balloon') && requested.transition === null;
-  const after = deriveCampaign(before.completed, before.coins, { ...before, ...requested, farmlandEnding: requested.farmlandEnding ?? before.farmlandEnding, townEnding: requested.townEnding ?? before.townEnding, castleEnding: requested.castleEnding ?? before.castleEnding, riverEnding: requested.riverEnding ?? before.riverEnding, collectionEnding: requested.collectionEnding ?? before.collectionEnding, balloonEnding: requested.balloonEnding ?? before.balloonEnding, raidaEnding: requested.raidaEnding ?? before.raidaEnding, townReady: requested.townReady ?? before.townReady, castleReady: requested.castleReady ?? before.castleReady, riverReady: requested.riverReady ?? before.riverReady, collectionReady: requested.collectionReady ?? before.collectionReady, balloonReady: requested.balloonReady ?? before.balloonReady, raidaReady: requested.raidaReady ?? before.raidaReady, activeCompanion: requested.activeCompanion === undefined ? before.activeCompanion : requested.activeCompanion, transition: preservedCollectionTransition || preservedNewTransition || requested.transition === undefined ? before.transition : requested.transition, region: olderCollectionCheckpoint && before.collectionReady && requested.region === 'river' || olderBalloonCheckpoint && before.balloonReady && requested.region === 'collection' || olderRaidaCheckpoint && before.raidaReady && requested.region === 'balloon' ? before.region : requested.region ?? before.region });
+  const after = deriveCampaign(before.completed, before.coins, { ...before, ...requested, farmlandEnding: requested.farmlandEnding ?? before.farmlandEnding, townEnding: requested.townEnding ?? before.townEnding, castleEnding: requested.castleEnding ?? before.castleEnding, riverEnding: requested.riverEnding ?? before.riverEnding, collectionEnding: requested.collectionEnding ?? before.collectionEnding, balloonEnding: requested.balloonEnding ?? before.balloonEnding, raidaEnding: requested.raidaEnding ?? before.raidaEnding, townReady: requested.townReady ?? before.townReady, castleReady: requested.castleReady ?? before.castleReady, riverReady: requested.riverReady ?? before.riverReady, collectionReady: requested.collectionReady ?? before.collectionReady, balloonReady: requested.balloonReady ?? before.balloonReady, raidaReady: requested.raidaReady ?? before.raidaReady, activeCompanion: requested.activeCompanion === undefined ? before.activeCompanion : requested.activeCompanion, transition: preservedCollectionTransition || preservedNewTransition || preserveSkyTransition || requested.transition === undefined ? before.transition : requested.transition, region: preserveSkyRegion || olderCollectionCheckpoint && before.collectionReady && requested.region === 'river' || olderBalloonCheckpoint && before.balloonReady && requested.region === 'collection' || olderRaidaCheckpoint && before.raidaReady && requested.region === 'balloon' ? before.region : requested.region ?? before.region });
   const oasisStages = ['locked','film','keeper','atlas','arrival','ready'];
   const priorOasis = oasisStages.indexOf(before.oasisTransition), nextOasis = oasisStages.indexOf(after.oasisTransition);
   if (nextOasis < priorOasis || nextOasis > priorOasis + 1) throw fail(400, 'Invalid Oasis checkpoint.');
@@ -289,7 +384,9 @@ export function applyCheckpoint(profile, requested) {
   for (const [key,label] of [['balloonEnding','Balloon Landing Zone'],['raidaEnding','Queen Raida']]) {
     const stages = ['locked','film','thanks','done'];
     const prior = stages.indexOf(before[key] ?? 'locked'), next = stages.indexOf(after[key]);
-    if (next < prior || next > prior + 1 && !(before[key] === 'film' && after[key] === 'done')) throw fail(400, `Invalid ${label} ending checkpoint.`);
+    const olderRaidaEnding = key === 'raidaEnding' && !Object.hasOwn(requested,'skyPointReady') && !Object.hasOwn(requested,'skyPointEnding');
+    const legacyFilmSkip = (key === 'balloonEnding' || olderRaidaEnding) && before[key] === 'film' && after[key] === 'done';
+    if (next < prior || next > prior + 1 && !legacyFilmSkip) throw fail(400, `Invalid ${label} ending checkpoint.`);
   }
   if (after.gatehouseReady && !before.gatehouseReady && before.transition?.stage !== 'arrival') throw fail(400, 'Gatehouse arrival is incomplete.');
   if (after.farmlandReady && !before.farmlandReady && before.transition?.from !== 'gatehouse' || after.farmlandReady && !before.farmlandReady && before.transition?.stage !== 'arrival') throw fail(400, 'Farmland arrival is incomplete.');
@@ -299,5 +396,6 @@ export function applyCheckpoint(profile, requested) {
   if (after.collectionReady && !before.collectionReady && (before.transition?.from !== 'river' || before.transition?.stage !== 'arrival')) throw fail(400, 'Collection Station arrival is incomplete.');
   if (after.balloonReady && !before.balloonReady && (before.transition?.from !== 'collection' || before.transition?.stage !== 'arrival')) throw fail(400, 'Balloon Landing Zone arrival is incomplete.');
   if (after.raidaReady && !before.raidaReady && (before.transition?.from !== 'balloon' || before.transition?.stage !== 'arrival')) throw fail(400, 'Queen Raida arrival is incomplete.');
+  validateSkyCheckpoints(before,requested,after);
   return { ...profile, revision: profile.revision + 1, campaign: after };
 }

@@ -1,5 +1,8 @@
+import { LOGIC_TUTORIALS } from "./logicLesson";
 import type { LevelId } from "./levels";
 import type { CompanionId } from "./save";
+import { CIRCUIT_LESSON } from "./circuitLesson";
+import { SCARAB_PREVIEW_TUTORIAL } from "./experiments/scarabTutorial";
 
 export const TUTORIALS = [
   { id: "jet", level: "pumpHouse", title: "Pressure Jet", speaker: "keeper", summary: "Match four in a line. Double tap the Jet to fire across its arrow.", stages: ["Swap to line up four water canteens.", "Four in a row make a horizontal Jet at the swap.", "Double tap the Jet to fire it.", "The beam clears its whole row."] },
@@ -16,7 +19,10 @@ export const TUTORIALS = [
   { id: "signalDrift", level: "signalDrift", title: "Signal Drift", speaker: "artificer", summary: "The marked symbols change after every third move. Clear a marked symbol to settle that signal.", stages: ["These reeds carry a faint doubled outline and a small countdown.", "Make a move. Their countdown drops by one.", "At zero, marked reeds flicker into water and the countdown restarts.", "You can swap and match either form. Clear a marked symbol to settle its signal."] },
   { id: "sharedSignal", level: "sharedSignal", title: "Shared Signal", speaker: "raida", summary: "Every reed follows one shared three-move rhythm. Water that began as water remains water.", stages: ["The same countdown appears on every reed in the shared signal.", "After three moves, those reeds show as water, including new reeds falling in.", "Three more moves restore their reed form.", "Match the symbol you see. Water that began as water does not change."] },
   { id: "seedpod", level: "seedStore", title: "Seedpod", speaker: "fieldkeeper", summary: "Seedpods cannot be swapped. Match beside one to crack it; it falls with the board and opens on a second hit.", stages: ["This pod cannot be swapped.", "Match below and beside it to crack the shell.", "The cracked pod falls into the gap.", "Match beside it again.", "The second hit opens the pod."] },
-] as const satisfies readonly { id: string; level: LevelId; title: string; speaker: CompanionId | "skiff" | "raida"; summary: string; stages: readonly string[] }[];
+  { ...SCARAB_PREVIEW_TUTORIAL, level: "wingedSignal" },
+  { ...CIRCUIT_LESSON, level: "silentHoist" },
+  ...LOGIC_TUTORIALS,
+] as const satisfies readonly { id: string; level: LevelId; title: string; speaker: CompanionId | "skiff" | "raida" | "restorer" | "warden"; summary: string; stages: readonly string[] }[];
 export type TutorialId = (typeof TUTORIALS)[number]["id"];
 export type Tutorial = (typeof TUTORIALS)[number];
 export const TUTORIAL_BY_LEVEL = Object.fromEntries(TUTORIALS.map(t => [t.level,t])) as Partial<Record<LevelId,Tutorial>>;

@@ -1,5 +1,5 @@
 // Small, deterministic Web Audio score shared by live playback and offline previews.
-export type SoundCue = "ui" | "select" | "swap" | "current" | "invalid" | "clear" | "cascade" | "land" | "jet" | "flywheel" | "prism" | "keeper" | "grantLand" | "createJet" | "createFlywheel" | "createPrism" | "coin" | "banner" | "win" | "lose" | "awning" | "awningOpen" | "salt" | "saltBreak" | "seedpod" | "seedpodOpen" | "crate" | "condensation" | "bomb" | "freeSwap" | "shuffle";
+export type SoundCue = "ui" | "select" | "swap" | "current" | "invalid" | "clear" | "cascade" | "land" | "jet" | "flywheel" | "scarabFlutter" | "relayBuzz" | "prism" | "keeper" | "grantLand" | "createJet" | "createFlywheel" | "createPrism" | "coin" | "banner" | "win" | "lose" | "awning" | "awningOpen" | "salt" | "saltBreak" | "seedpod" | "seedpodOpen" | "crate" | "condensation" | "bomb" | "freeSwap" | "shuffle";
 
 export type SfxPart = { kind: "tone" | "noise"; delay: number; duration: number; gain: number; start: number; end: number; wave?: OscillatorType; filter?: BiquadFilterType; q?: number };
 export type SfxRecipe = { parts: SfxPart[]; priority: number; cooldown: number };
@@ -9,9 +9,9 @@ export const SOUND_CUE_CATALOG: readonly { id: SoundCue; label: string; group: s
   ["ui", "Menu tap", "Interface"], ["select", "Tile select", "Interface"], ["swap", "Tile swap", "Interface"], ["invalid", "Invalid move", "Interface"],
   ["clear", "Match clear", "Board"], ["cascade", "Cascade rise", "Board"], ["land", "Tile landing", "Board"], ["shuffle", "Board refill", "Board"],
   ["createJet", "Create Water Jet", "Power creation"], ["createFlywheel", "Create Flywheel", "Power creation"], ["createPrism", "Create Prism", "Power creation"],
-  ["jet", "Water Jet blast", "Power effects"], ["flywheel", "Flywheel impact", "Power effects"], ["prism", "Prism sparkle", "Power effects"],
+  ["jet", "Water Jet blast", "Power effects"], ["flywheel", "Flywheel impact", "Power effects"], ["scarabFlutter", "Scarab wing flutter", "Power effects"], ["prism", "Prism sparkle", "Power effects"],
   ["keeper", "Companion grant", "Companion"], ["grantLand", "Grant landing", "Companion"], ["coin", "Coin", "Reward"], ["banner", "Goal banner", "Reward"], ["win", "Victory", "Reward"], ["lose", "Defeat", "Reward"],
-  ["salt", "Salt crack", "Chapter mechanics"], ["saltBreak", "Salt break", "Chapter mechanics"], ["seedpod", "Seedpod crack", "Chapter mechanics"], ["seedpodOpen", "Seedpod open", "Chapter mechanics"], ["crate", "Delivery crate", "Chapter mechanics"], ["current", "River current", "Chapter mechanics"], ["condensation", "Condensation spread", "Chapter mechanics"],
+  ["salt", "Salt crack", "Chapter mechanics"], ["saltBreak", "Salt break", "Chapter mechanics"], ["seedpod", "Seedpod crack", "Chapter mechanics"], ["seedpodOpen", "Seedpod open", "Chapter mechanics"], ["crate", "Delivery crate", "Chapter mechanics"], ["current", "River current", "Chapter mechanics"], ["condensation", "Condensation spread", "Chapter mechanics"], ["relayBuzz", "Relay circuit buzz", "Chapter mechanics"],
   ["bomb", "Tile Bomb", "Field tools"], ["freeSwap", "Free Swap", "Field tools"], ["awning", "Awning closes", "Transition"], ["awningOpen", "Awning opens", "Transition"],
 ].map(([id, label, group]) => ({ id: id as SoundCue, label, group }));
 
@@ -41,6 +41,26 @@ export function soundRecipe(cue: SoundCue, variation = 0): SfxRecipe {
     case "createPrism": parts = [noise(2200, 6500, .3, .06), ...chord([659, 830, 1109, 1480], .27, .045, .065)]; priority = 2; break;
     case "jet": parts = [noise(500, 3900, .21, .15), noise(3800, 700, .44, .19, .09, "highpass"), tone(185, 600, .29, .065, "sawtooth"), tone(340, 115, .29, .055, "triangle", .15)]; priority = 3; cooldown = .09; break;
     case "flywheel": parts = [noise(1700, 100, .44, .24, 0, "lowpass"), tone(115, 47, .48, .18, "sine"), noise(3600, 400, .3, .09, .025), noise(2000, 650, .16, .095, .055), tone(510, 330, .25, .05, "sawtooth", .065)]; priority = 3; cooldown = .1; break;
+    case "scarabFlutter":
+      parts = [0, .036, .069, .105, .148, .187].map((delay, beat) =>
+        noise(1500 + lift + beat * 78, 980 + lift, .048, .037 - beat * .0035, delay, "bandpass", 1.2));
+      parts.push(tone(395 + lift, 268 + lift, .19, .020, "triangle", .012),
+        tone(960 + lift, 1380 + lift, .046, .023, "sine", .025),
+        tone(1140 + lift, 780 + lift, .062, .015, "sine", .143));
+      priority = 2;
+      cooldown = .30;
+      break;
+    case "relayBuzz":
+      parts = [
+        tone(104 + lift * .35, 182 + lift * .35, .19, .085, "sawtooth"),
+        tone(211, 162, .12, .038, "square", .025),
+        noise(2300, 950, .055, .065, .055, "bandpass", 1.3),
+        noise(3150, 1550, .065, .06, .145, "bandpass", 1.5),
+        tone(650, 360, .075, .043, "triangle", .178),
+      ];
+      priority = 2;
+      cooldown = .32;
+      break;
     case "prism": parts = [noise(2700, 6300, .47, .11, 0, "highpass"), ...chord([659, 831, 987, 1318, 1760], .3, .045, .07), tone(210, 780, .34, .055, "sine")]; priority = 3; cooldown = .12; break;
     case "keeper": parts = [noise(1000, 3000, .38, .08), tone(170, 420, .42, .1, "sawtooth"), ...chord([440, 554, 659, 880], .32, .068, .08)]; priority = 3; break;
     case "grantLand": parts = [noise(2800, 250, .23, .13), tone(350, 85, .22, .11), ...chord([659, 988], .2, .05, .04)]; priority = 3; cooldown = .07; break;

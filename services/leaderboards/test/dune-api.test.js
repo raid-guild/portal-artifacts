@@ -244,7 +244,7 @@ test('fresh account choice creates a campaign without importing guest coins',asy
   assert.equal((await ok(await call('/campaign',cookie))).hasCampaign,true);
   assert.equal((await call('/campaign/import',cookie,{requestId:randomUUID(),guestSave:{...fresh,completed:['pumpHouse'],coins:20}})).status,409);
 });
-test('Balloon and Raida API gates, legacy Chapter 8 arrival, old caps, replay, and reset',async()=>{
+test('Sky campaign API gates, old cohorts, new arrivals, active finish, replay, and reset',async()=>{
   // Use a local session fixture so the login throttle test keeps its own window.
   const {rows:[player]}=await pool.query('INSERT INTO artifact_leaderboards.players(issuer,subject,display_name) VALUES($1,$2,$3) RETURNING id',[issuer,`user:${randomUUID()}`,'Sky Tester']);
   const accountId=String(player.id),sessionToken=createHash('sha256').update(randomUUID()).digest('hex'),cookie=`dune_relay_session=${sessionToken}`;
@@ -257,7 +257,7 @@ test('Balloon and Raida API gates, legacy Chapter 8 arrival, old caps, replay, a
   await pool.query('INSERT INTO artifact_leaderboards.dune_profiles(player_id,profile) VALUES($1,$2)',[accountId,{revision:1,campaign:old,imported:false,inventory:{tileBomb:1,freeSwap:2,jet:3,flywheel:4,prism:5}}]);
   await pool.query("INSERT INTO artifact_leaderboards.dune_entitlements(player_id,entitlement_key,source) VALUES($1,'farmland','demo_completion_bonus')",[accountId]);
   let pass=false;
-  const service=createDuneApp({pool,origin,issuer,launchSecret:secret,secure:false,commerce:{check:async()=>({state:pass?'active':'locked',unlocked:pass,unlockedAt:null,checkedAt:null,storeUrl:null})}}).listen(0,'127.0.0.1');
+  const service=createDuneApp({pool,origin,issuer,launchSecret:secret,secure:false,commerce:{check:async()=>({state:pass==='unavailable'?'unavailable':pass?'active':'locked',unlocked:pass===true,unlockedAt:null,checkedAt:null,storeUrl:null})}}).listen(0,'127.0.0.1');
   await new Promise(resolve=>service.once('listening',resolve));
   const localBase=`http://127.0.0.1:${service.address().port}/leaderboard-api/dune-relay`;
   const post=(path,body)=>fetch(localBase+path,{method:'POST',headers:{Cookie:cookie,'X-Dune-Account-ID':accountId,Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -303,6 +303,36 @@ test('Balloon and Raida API gates, legacy Chapter 8 arrival, old caps, replay, a
     }
     assert.equal(saved.activeCompanion,'artificer');
     assert.equal((await post('/attempts',{attemptId:randomUUID(),levelId:'sharedSignal',boosters:[],companionId:'artificer'})).status,200);
+    const echoCampaign=deriveCampaign(content.levels.slice(0,98).map(level=>level.id),saved.coins,{...saved,region:'raida',raidaReady:true});
+    await pool.query('UPDATE artifact_leaderboards.dune_profiles SET profile=$2 WHERE player_id=$1',[accountId,{...done.profile,revision:++revision,campaign:echoCampaign}]);
+    const echoIds=[randomUUID(),randomUUID()];
+    for (const [index,attemptId] of echoIds.entries()) {
+      const contentVersion=index===0?'chapter-10-1':'chapter-10-2';
+      const echoBody={attemptId,levelId:'resolveTheEcho',boosters:[],companionId:'artificer',contentVersion};
+      const prepared=await ok(await post('/attempts',echoBody));
+      const retry=await ok(await post('/attempts',echoBody));
+      assert.equal(retry.attemptId,attemptId);
+      assert.equal(retry.contentVersion,contentVersion);
+      assert.deepEqual(retry.companionSnapshot,prepared.companionSnapshot);
+      assert.deepEqual(retry.boosterFunding,prepared.boosterFunding);
+      assert.equal((await post('/attempts',{...echoBody,contentVersion:content.contentVersion})).status,409);
+      await ok(await post(`/attempts/${attemptId}/activate`,{expectedRevision:prepared.profile.revision}));
+    }
+    const toolRoute=`/attempts/${echoIds[0]}/tools`;
+    const tool={requestId:randomUUID(),kind:'tileBomb',expectedRevision:revision,toolSequence:1,stateFingerprint:'a'.repeat(64),movesRemaining:29,contentVersion:'chapter-10-1'};
+    assert.equal((await post(toolRoute,{...tool,requestId:randomUUID(),movesRemaining:30})).status,409);
+    const used=await ok(await post(toolRoute,tool));
+    assert.equal((await ok(await post(toolRoute,tool))).profile.inventory.tileBomb,used.profile.inventory.tileBomb);
+    const oldEchoFinish=`/attempts/${echoIds[0]}/finish`, newEchoFinish=`/attempts/${echoIds[1]}/finish`;
+    const echoFinish=(route,remainingMoves,contentVersion)=>post(route,{levelId:'resolveTheEcho',remainingMoves,contentVersion});
+    assert.equal((await echoFinish(oldEchoFinish,30,'chapter-10-1')).status,400);
+    assert.equal((await echoFinish(newEchoFinish,33,'chapter-10-2')).status,400);
+    assert.equal((await echoFinish(newEchoFinish,1,'unknown')).status,400);
+    const oldEcho=await ok(await echoFinish(oldEchoFinish,29,'chapter-10-1'));
+    assert.equal(oldEcho.reward,107);
+    assert.equal((await ok(await echoFinish(oldEchoFinish,29,'chapter-10-1'))).alreadyFinished,true);
+    assert.equal((await ok(await echoFinish(newEchoFinish,32,'chapter-10-2'))).reward,0,'new cap is valid and the completed level pays only once');
+    revision=oldEcho.profile.revision;
     const almostRaida=deriveCampaign(content.levels.slice(0,99).map(level=>level.id),saved.coins,{...saved,region:'raida',raidaReady:true});
     revision++;
     await pool.query('UPDATE artifact_leaderboards.dune_profiles SET profile=$2 WHERE player_id=$1',[accountId,{...done.profile,revision,campaign:almostRaida}]);
@@ -311,10 +341,63 @@ test('Balloon and Raida API gates, legacy Chapter 8 arrival, old caps, replay, a
     await ok(await post(`/attempts/${skywayId}/activate`,{expectedRevision:skywayPrepared.profile.revision}));
     const skyway=await ok(await post(`/attempts/${skywayId}/finish`,{levelId:'openTheSkyway',remainingMoves:1,contentVersion:content.contentVersion}));
     assert.equal(skyway.profile.campaign.raidaEnding,'film','winning 10.10 starts its cutscene');
-    assert.equal(skyway.profile.campaign.region,'raida','Chapter 11 remains coming soon');
+    assert.equal(skyway.profile.campaign.region,'raida','Raida finale remains in its source region');
     const skywayThanks=await ok(await post('/campaign/checkpoint',{requestId:randomUUID(),campaign:{...skyway.profile.campaign,raidaEnding:'thanks'},expectedRevision:skyway.profile.revision}));
     const skywayDone=await ok(await post('/campaign/checkpoint',{requestId:randomUUID(),campaign:{...skywayThanks.profile.campaign,raidaEnding:'done'},expectedRevision:skywayThanks.profile.revision}));
-    revision=skywayDone.profile.revision;
+    let skyProfile=skywayDone.profile;
+    for (const [from,to,opening,ready,cap,boundary] of [
+      ['raida','skyPoint','wingedSignal','skyPointReady',24,110],
+      ['skyPoint','observatory','silentHoist','observatoryReady',10,120],
+      ['observatory','waterfall','stillLip','waterfallReady',22,130],
+      ['waterfall','gatesOfMoloch','twinBolts','gatesOfMolochReady',12,140],
+    ]) {
+      const authoredVersion=to==='observatory'?'chapter-12-1':content.contentVersion;
+      const newBody={attemptId:randomUUID(),levelId:opening,boosters:[],companionId:'artificer',contentVersion:authoredVersion};
+      const checkpoint=(changes)=>post('/campaign/checkpoint',{requestId:randomUUID(),expectedRevision:skyProfile.revision,campaign:{...skyProfile.campaign,...changes}});
+      assert.equal((await post('/attempts',newBody)).status,409);
+      assert.equal((await checkpoint({[ready]:true,region:to})).status,400);
+      for (const stage of ['handoff','atlas','arrival']) {
+        const {profile}=await ok(await checkpoint({transition:{from,to,stage},...(stage==='arrival'?{region:to}:{})}));
+        skyProfile=profile;
+      }
+      const resumed=(await ok(await call('/campaign',cookie))).profile;
+      assert.deepEqual(resumed.campaign.transition,{from,to,stage:'arrival'});
+      assert.equal(resumed.campaign[ready],false);
+      skyProfile=(await ok(await checkpoint({transition:null,[ready]:true,region:to}))).profile;
+      assert.equal((await post('/attempts',{...newBody,companionId:'restorer'})).status,400);
+      assert.equal((await post('/attempts',{...newBody,companionId:'keeper'})).status,409);
+      assert.equal((await post('/attempts',{...newBody,contentVersion:'chapter-10-2'})).status,400);
+      if (boundary>120) assert.equal((await post('/attempts',{...newBody,contentVersion:'chapter-12-1'})).status,400);
+      const prepared=await ok(await post('/attempts',newBody));
+      const retry=await ok(await post('/attempts',newBody));
+      assert.equal(prepared.contentVersion,authoredVersion);
+      assert.equal(retry.attemptId,prepared.attemptId);
+      assert.deepEqual(retry.companionSnapshot,prepared.companionSnapshot);
+      assert.deepEqual(retry.boosterFunding,{owned:[],purchased:[],coinCost:0});
+      const attemptRoute=`/attempts/${prepared.attemptId}`;
+      assert.equal((await post(attemptRoute+'/finish',{levelId:opening,remainingMoves:cap,contentVersion:authoredVersion})).status,403);
+      await ok(await post(attemptRoute+'/activate',{expectedRevision:prepared.profile.revision}));
+      assert.equal((await post(attemptRoute+'/finish',{levelId:opening,remainingMoves:0,contentVersion:'chapter-10-1'})).status,400);
+      assert.equal((await post(attemptRoute+'/finish',{levelId:opening,remainingMoves:0,contentVersion:'chapter-10-2'})).status,400);
+      assert.equal((await post(attemptRoute+'/finish',{levelId:opening,remainingMoves:cap+1,contentVersion:authoredVersion})).status,400);
+      if (boundary>120) assert.equal((await post(attemptRoute+'/finish',{levelId:opening,remainingMoves:0,contentVersion:'chapter-12-1'})).status,400);
+      const win={levelId:opening,remainingMoves:cap,contentVersion:authoredVersion};
+      pass='unavailable';
+      const finished=await ok(await post(attemptRoute+'/finish',win));
+      assert.equal(finished.reward,20+3*cap);
+      assert.equal((await ok(await post(attemptRoute+'/finish',win))).alreadyFinished,true);
+      assert.equal((await post('/attempts',{...newBody,attemptId:randomUUID()})).status,503);
+      pass=true;
+      skyProfile=finished.profile;
+      const ending=to+'Ending';
+      const finale=deriveCampaign(content.levels.slice(0,boundary).map(level=>level.id),skyProfile.campaign.coins,{...skyProfile.campaign,[ending]:'film'});
+      skyProfile={...skyProfile,revision:skyProfile.revision+1,campaign:finale};
+      await pool.query('UPDATE artifact_leaderboards.dune_profiles SET profile=$2 WHERE player_id=$1',[accountId,skyProfile]);
+      assert.equal((await checkpoint({[ending]:'done'})).status,400);
+      skyProfile=(await ok(await checkpoint({[ending]:'thanks'}))).profile;
+      skyProfile=(await ok(await checkpoint({[ending]:'done'}))).profile;
+    }
+    revision=skyProfile.revision;
     const reset=await ok(await post('/campaign/reset',{requestId:randomUUID(),expectedRevision:revision,campaignGeneration:0}));
     assert.equal(reset.profile.campaign.completed.length,0);
     assert.equal(reset.profile.campaign.raidaReady,false);
@@ -817,6 +900,11 @@ test('permanent reset starts a new campaign without revoking access or regrantin
   assert.equal(first.campaignGeneration,1);assert.equal(first.profile.revision,10);assert.equal(first.profile.campaignGeneration,1);assert.deepEqual(first.profile.campaign.completed,[]);assert.equal(first.profile.campaign.coins,0);assert.equal(first.profile.inventory.jet,0);assert.equal(first.profile.rewardClaims.fieldToolkitV1,prior.rewardClaims.fieldToolkitV1);assert.deepEqual(first.profile.dailyVisit,prior.dailyVisit);assert.equal(first.profile.imported,true);
   const count=await pool.query('SELECT count(*)::int AS n FROM artifact_leaderboards.dune_completions WHERE player_id=$1',[accountId]);assert.equal(count.rows[0].n,0);
   const gift=await pool.query('SELECT presented_at FROM artifact_leaderboards.dune_reward_claims WHERE player_id=$1 AND reward_key=$2',[accountId,rewardKey]);assert(gift.rows[0].presented_at,'unseen old gift is retired without regranting');
+  const duplicateGift=await ok(await call('/rewards/claim',cookie,{requestId:randomUUID(),rewardKey}));
+  assert.equal(duplicateGift.award.key,rewardKey);
+  assert.equal(duplicateGift.award.presentedAt,new Date(gift.rows[0].presented_at).toISOString());
+  assert.deepEqual(duplicateGift.award.payload,prior.dailyVisit.payload);
+  assert.deepEqual(duplicateGift.profile,first.profile,'A fresh claim request after reset cannot restore the spent gift');
   const access=await pool.query('SELECT entitlement_key FROM artifact_leaderboards.dune_entitlements WHERE player_id=$1',[accountId]);assert.equal(access.rows.length,2);
   const oldFinish={levelId:content.levels[0].id,remainingMoves:2,contentVersion:content.contentVersion,campaignGeneration:0};
   for(const id of [oldAttempt,randomUUID()]){const stale=await call(`/attempts/${id}/finish`,cookie,oldFinish);assert.equal(stale.status,409);assert.equal((await stale.json()).code,'CAMPAIGN_RESET');}

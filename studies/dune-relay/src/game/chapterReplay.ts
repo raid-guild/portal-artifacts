@@ -2,7 +2,7 @@ import { LEVELS, LEVEL_ORDER, MAP_DESTINATIONS, type LevelId } from "./levels";
 import type { Region, Save } from "./save";
 
 export type ReplayDestination = { destination: keyof typeof MAP_DESTINATIONS; levels: LevelId[] };
-export type ReplayAccess = { farmland: boolean; town: boolean; castle?: boolean; river?: boolean; collection?: boolean; balloon?: boolean; raida?: boolean };
+export type ReplayAccess = { farmland: boolean; town: boolean; castle?: boolean; river?: boolean; collection?: boolean; balloon?: boolean; raida?: boolean; skyPoint?: boolean; observatory?: boolean; waterfall?: boolean; gatesOfMoloch?: boolean };
 export function chapterLevelLabel(id: LevelId): string {
   const index = LEVEL_ORDER.indexOf(id);
   return `${Math.floor(index / 10) + 1}.${index % 10 + 1}`;
@@ -17,7 +17,8 @@ export function chapterLevels(region: Region): LevelId[] {
 }
 export function chapterReplayReady(save: Pick<Save,"completed">, region: Region, unlocked: boolean | ReplayAccess): boolean {
   const verified = access(unlocked);
-  return (region !== "farmland" || verified.farmland) && (region !== "town" || verified.town) && (region !== "castle" || Boolean(verified.castle)) && (region !== "river" || Boolean(verified.river)) && (region !== "collection" || Boolean(verified.collection)) && (region !== "balloon" || Boolean(verified.balloon)) && (region !== "raida" || Boolean(verified.raida)) && chapterLevels(region).every(id => save.completed.includes(id));
+  const levels = chapterLevels(region);
+  return (region !== "farmland" || verified.farmland) && (region !== "town" || verified.town) && (region !== "castle" || Boolean(verified.castle)) && (region !== "river" || Boolean(verified.river)) && (region !== "collection" || Boolean(verified.collection)) && (region !== "balloon" || Boolean(verified.balloon)) && (region !== "raida" || Boolean(verified.raida)) && (region !== "skyPoint" || Boolean(verified.skyPoint)) && (region !== "observatory" || Boolean(verified.observatory)) && (region !== "waterfall" || Boolean(verified.waterfall)) && (region !== "gatesOfMoloch" || Boolean(verified.gatesOfMoloch)) && levels.length > 0 && levels.every(id => save.completed.includes(id));
 }
 export function replayDestinations(save: Pick<Save,"completed">, region: Region, unlocked: boolean | ReplayAccess): ReplayDestination[] {
   if (!chapterReplayReady(save,region,unlocked)) return [];

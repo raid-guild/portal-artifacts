@@ -1,0 +1,41 @@
+{
+  "approved": {
+    "waterfall-story-background.png": {
+      "sha256": "54bd0a45e86897136c48967a51e4bf9f18ddb5ff9ca3f06b75e1cd311c9eb724",
+      "library_file_id": "libfile_fde3_f-fbebb73fb8548191bbc9ab999ed116a6_2168bbf4df608191824a11de7051279a",
+      "runtime": "waterfall.webp"
+    },
+    "gates-of-moloch-story-background.png": {
+      "sha256": "90a7bab83cf731a8146ffe70c3f7de600c0d1e1515e0b829cc0e30bed041268b",
+      "library_file_id": "libfile_fde3_f-3e83a5764408819185e637e8ad6886c1_2168bbf4df608191824a11de7051279a",
+      "runtime": "gates-of-moloch.webp"
+    },
+    "the-warden-portrait.png": {
+      "sha256": "85ae8bbca6cd88847d4942a41b2654b2e518bb0d2fedf851e7b1509a132e949e",
+      "library_file_id": "libfile_fde3_f-3ac01bdb80bc8191b16534c2ceea1079_2168bbf4df608191824a11de7051279a",
+      "runtime": "sprites/warden-avatar.webp"
+    }
+  },
+  "generator": "Built-in ImageGen",
+  "prompt": "Exact approved Warden from reference, four full-body game poses side by side with equal cell widths, same scale and aligned feet. All face right in side profile with enough torso twist to see both horizontal chest locking bolts. Angular dark gray basalt stone face and limbs, narrow amber eyes, machined aged brass knee and ankle joints, rust red shoulder cape swept back above calves, brass-trimmed chunky flat stone boots. Fine ink and flat watercolor directly matching reference, no external props. First cell calm standing idle, feet planted. Second cell near leg forward, clearly LIGHT warm brass boot in front and dark shadow boot behind. Third cell feet passing under body, far boot lifted, near boot planted. Fourth cell far leg forward, clearly DARK shadow boot in front and LIGHT warm brass near boot planted on toe behind, lifted heel. Silhouettes clear and distinct, equal height and stable head pose, enough room for four complete isolated figures, separations and transparent margins. No background, shadows, labels, grid, text or ground plane. True transparent alpha. Single wide sprite strip.",
+  "reference": "the-warden-portrait.png",
+  "generated": {
+    "warden-walk-source.png": {
+      "sha256": "47d18e66c63a9047990053cc7296d45a02a1d312b291cbdd15012692e3fe5a81",
+      "bytes": 2089053,
+      "dimensions": [
+        2172,
+        724
+      ]
+    },
+    "warden-full-body.png": {
+      "sha256": "63be09c9578c3d1e5f5b5a829a143c3f1d6c1c87a038c767ede0b109a35f34f8",
+      "bytes": 475737,
+      "dimensions": [
+        423,
+        691
+      ]
+    }
+  },
+  "processing": "The transparent full-body master is extracted from the first generated cell. Right-facing poses are idle, near contact, passing and far contact. Left-facing poses mirror the same artwork. Runtime frames are normalized to 234 visible pixels with shared foot line and alpha bounds at threshold 8. The lightly colored alpha fringe was removed before scaling."
+}

@@ -8,12 +8,54 @@ const { LEVEL_ORDER, LEVELS, MAP_DESTINATIONS } = require('../src/game/levels.ts
 const { createPuzzle, playTurn, resolveAction, resolveFinaleRefill, isSpecial } = require('../src/game/core.ts');
 const { prepareStartingBoosters } = require('../src/game/boosters.ts');
 const { castleLevelForCompanion, companionSnapshot } = require('../src/game/companionAbilities.ts');
+const { contentVersion, previousContentVersion, preparedAttemptLevel, recoverableToolJournalVersion } = require('../src/game/cloud.ts');
+const { startAttempt } = require('../src/game/playtest.ts');
+const serverContent = require('../../../services/leaderboards/src/dune-content.json');
+const historicalCaps = require('../../../services/leaderboards/src/dune-legacy-moves.json');
+const oldCaps = historicalCaps[previousContentVersion];
+const tunedCaps = historicalCaps['chapter-10-2'];
 const witnesses = require('./fixtures/sky-winning-routes.json');
 const balloon = ['signalDrift','mooringLines','towerSignals','landingChecks','crossedOrders','saltedRelays','pairedTowers','signalGarden','clearTheAir','openTheCloudRoute'];
 const raida = ['sharedSignal','cloudCourtyard','echoGalleries','signalWindows','cloudDeliveries','pairedInstructions','highCourtyard','sharedManifest','resolveTheEcho','openTheSkyway'];
 const cell = (row,col) => ({row,col});
-assert.deepEqual(LEVEL_ORDER.slice(80), [...balloon,...raida]);
+assert.deepEqual(LEVEL_ORDER.slice(80,100), [...balloon,...raida]);
 assert.equal(crypto.createHash('sha256').update(JSON.stringify(LEVEL_ORDER.slice(0,80).map(id=>LEVELS[id]))).digest('hex'), '070804634e0f00a8c131efbeecc3d779b08ea1a8c318f9046bc9d8a8f79d9dfc', 'existing 80 level definitions stay unchanged');
+assert.equal(contentVersion,'chapter-14-1');
+assert.equal(serverContent.contentVersion,contentVersion);
+assert.equal(Object.keys(oldCaps).length,100);
+assert.equal(Object.keys(tunedCaps).length,100);
+const oldLevels = LEVEL_ORDER.slice(0,100).map(id=>preparedAttemptLevel(id,previousContentVersion));
+assert.equal(crypto.createHash('sha256').update(JSON.stringify(oldLevels)).digest('hex'), '18f3fa32df6c052202550b1b42e8641f4188f44ba5b2a7958ca1831413f243b6', 'all 100 original definitions recovered');
+const budgets = {
+  cloudDeliveries: { moves:28, goals:{ water:46, leaf:30, crate:3 } },
+  highCourtyard: { moves:29, goals:{ water:60, leaf:30 } },
+  resolveTheEcho: { moves:32, goals:{ water:62, leaf:24 } },
+};
+for (const [index, old] of oldLevels.entries()) {
+  const current = LEVELS[old.id];
+  assert.deepEqual(current,{...old,...budgets[old.id]},`${old.id} changes only the approved budgets`);
+  assert.deepEqual(serverContent.levels[index],{ id:old.id, moves:current.moves, chapter:current.chapter ?? 'oasis' });
+  assert.equal(oldCaps[old.id],old.moves);
+  assert.equal(tunedCaps[old.id],current.moves);
+  assert.deepEqual(preparedAttemptLevel(old.id,'chapter-10-2'),current);
+  if (!budgets[old.id]) continue;
+  for (const id of ['keeper','wayfinder','gatewright','fieldkeeper','towncrier','artificer']) {
+    const companion=companionSnapshot(id);
+    const oldBoard=createPuzzle(castleLevelForCompanion(old,companion));
+    const newBoard=createPuzzle(castleLevelForCompanion(current,companion));
+    assert.deepEqual(newBoard,{...oldBoard,moves:current.moves,goals:current.goals},`${old.id}/${id} keeps its original opening`);
+  }
+}
+assert(recoverableToolJournalVersion(previousContentVersion,'resolveTheEcho'));
+assert(!recoverableToolJournalVersion('unknown','resolveTheEcho'));
+assert.throws(()=>preparedAttemptLevel('resolveTheEcho','unknown'),/unsupported content version/);
+assert.throws(()=>preparedAttemptLevel('resolveTheEcho','chapter-8-2'),/unsupported content version/);
+const oldEcho = preparedAttemptLevel('resolveTheEcho',previousContentVersion);
+const recoveredRecord = startAttempt(oldEcho,createPuzzle(oldEcho),undefined,[],0,'campaign',null,previousContentVersion);
+assert.equal(recoveredRecord.contentVersion,previousContentVersion);
+assert.equal(recoveredRecord.initialMoves,29);
+assert.equal(recoveredRecord.initialGoals.leaf,32);
+assert.equal(startAttempt(LEVELS.resolveTheEcho,createPuzzle(LEVELS.resolveTheEcho)).contentVersion,contentVersion);
 assert.equal(witnesses.length,120,'six no-purchase companion routes for each new level');
 assert.equal(new Set(witnesses.map(route=>`${route.levelId}/${route.companionId}`)).size,120);
 const masks = new Set();

@@ -1,7 +1,7 @@
 import express from 'express';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { jwtVerify } from 'jose';
-import { GAME, levels, content, boosterPrices, toolPrices, boosterFunding, companionAbilities, emptyCampaign, emptyProfile, inventoryKinds, normalizeProfile, validUuid, validLevel, validBoosters, requireCurrentLevel, guestImport, deriveCampaign, rewardFor, applyCheckpoint, farmlandEligible, moveCapForVersion, accessTierForLevel, accessTierForCampaign, fail } from './dune-rules.js';
+import { GAME, levels, content, boosterPrices, toolPrices, boosterFunding, companionAbilities, emptyCampaign, emptyProfile, inventoryKinds, normalizeProfile, validUuid, validLevel, validBoosters, requireCurrentLevel, guestImport, deriveCampaign, rewardFor, applyCheckpoint, farmlandEligible, moveCapForVersion, maximumKnownMoveCap, accessTierForLevel, accessTierForCampaign, fail } from './dune-rules.js';
 import { createDuneCommerce } from './dune-commerce.js';
 import { REWARD_CATALOG_VERSION, RESOURCE_LIMIT, chapterRewards, dailyReward, projectDailyVisit, reserveDailyVisit, rewardForClaim, addReward, utcDay } from './dune-rewards.js';
 import { parseRewardPayload, previousRewardDay } from './dune-reward-shared.js';
@@ -231,9 +231,12 @@ export function createDuneApp({ pool, origin, issuer, launchSecret, secure = tru
   app.post(`${BASE}/campaign/import`,authenticated,limited(async(req,res)=>{
     const {requestId,guestSave,campaignGeneration}=req.body??{};
     const imported=guestImport(guestSave);
+    // Guest imports cannot use these fields. Keep the pre-expansion receipt
+    // payload so an already applied import can still be retried after upgrade.
+    const {skyPointReady,observatoryReady,waterfallReady,gatesOfMolochReady,skyPointEnding,observatoryEnding,waterfallEnding,gatesOfMolochEnding,...importReceipt}=imported;
     const response=await transaction(req.playerSession.player_id,async(client,profile)=>{
       const generation=requireGeneration(profile,campaignGeneration);
-      const saved=await receipt(client,req.playerSession.player_id,requestId,'import',runPayload({guestSave:imported},generation),async()=>{
+      const saved=await receipt(client,req.playerSession.player_id,requestId,'import',runPayload({guestSave:importReceipt},generation),async()=>{
       const {rows:[rate]}=await client.query("SELECT count(*)::int AS count FROM artifact_leaderboards.dune_operations WHERE player_id=$1 AND created_at>now()-interval '1 hour'",[req.playerSession.player_id]);
       if (rate.count>=240) throw fail(429,'Too many campaign changes. Try later.');
       if (!(await canImportGuest(client,req.playerSession.player_id,profile))) throw fail(409,'This account already has campaign progress.');
@@ -384,7 +387,7 @@ export function createDuneApp({ pool, origin, issuer, launchSecret, secure = tru
     res.json(result);
   }));
   app.post(`${BASE}/attempts/:id/tools`,authenticated,limited(async(req,res)=>{
-    const id=req.params.id,{requestId,kind,expectedRevision,toolSequence,stateFingerprint,movesRemaining,campaignGeneration}=req.body??{};
+    const id=req.params.id,{requestId,kind,expectedRevision,toolSequence,stateFingerprint,movesRemaining,campaignGeneration,contentVersion}=req.body??{};
     if (!validUuid(id) || !Object.hasOwn(toolPrices,kind) || typeof stateFingerprint!=='string' || !/^[a-f0-9]{64}$/i.test(stateFingerprint) || !Number.isSafeInteger(toolSequence) || toolSequence<1 || !Number.isSafeInteger(movesRemaining) || movesRemaining<1) throw fail(400,'Invalid tool use.');
     const playerId=req.playerSession.player_id;
     const result=await transaction(playerId,async(client,profile)=>{
@@ -398,7 +401,11 @@ export function createDuneApp({ pool, origin, issuer, launchSecret, secure = tru
       requireCurrentLevel(profile.campaign,level);
       await requireChapterAccess(client,req.playerSession,profile.campaign,level);
       if (expectedRevision!==profile.revision || toolSequence!==attempt.tool_sequence+1) throw fail(409,'Tool use changed. Reload your save.');
-      if (movesRemaining>level.moves || profile.inventory[kind]<1) throw fail(409,'Tool unavailable.');
+      const preparedVersion=attempt.booster_funding?.contentVersion;
+      if (preparedVersion !== undefined && contentVersion !== undefined && preparedVersion !== contentVersion) throw fail(409,'Attempt content version changed.');
+      const version=preparedVersion ?? contentVersion;
+      const moveCap=version === undefined ? maximumKnownMoveCap(level) : moveCapForVersion(level,version);
+      if (moveCap===null || movesRemaining>moveCap || profile.inventory[kind]<1) throw fail(409,'Tool unavailable.');
       const next={...profile,revision:profile.revision+1,inventory:{...profile.inventory,[kind]:profile.inventory[kind]-1}};
       await saveProfile(client,playerId,next);
       await client.query('UPDATE artifact_leaderboards.dune_attempts SET tool_sequence=$2,updated_at=now() WHERE id=$1',[id,toolSequence]);
@@ -408,13 +415,15 @@ export function createDuneApp({ pool, origin, issuer, launchSecret, secure = tru
     res.json(result);
   }));
   app.post(`${BASE}/attempts`,authenticated,limited(async(req,res)=>{
-    const {attemptId,levelId,boosters,companionId,campaignGeneration}=req.body??{};
+    const {attemptId,levelId,boosters,companionId,campaignGeneration,contentVersion}=req.body??{};
     if (!validUuid(attemptId)) throw fail(400,'Invalid attempt ID.');
     const level=validLevel(levelId),selected=validBoosters(boosters);
+    const requiresVersion=['skyPoint','observatory','waterfall','gatesOfMoloch'].includes(level.chapter);
+    if ((requiresVersion || contentVersion !== undefined) && moveCapForVersion(level,contentVersion)===null) throw fail(400,'Invalid attempt content version.');
     const result=await transaction(req.playerSession.player_id,async(client,profile)=>{
       requireGeneration(profile,campaignGeneration);
       await requireChapterAccess(client,req.playerSession,profile.campaign,level);
-      const usesCompanion = ['castle','river','collection','balloon','raida'].includes(level.chapter);
+      const usesCompanion = ['castle','river','collection','balloon','raida','skyPoint','observatory','waterfall','gatesOfMoloch'].includes(level.chapter);
       if (!usesCompanion && companionId != null) throw fail(400,'Active companion only applies from Castle Island onward.');
       if (usesCompanion && !Object.hasOwn(companionAbilities, companionId)) throw fail(400,'Choose an unlocked raid member.');
       const companionSnapshot = usesCompanion ? { id: companionId, ...companionAbilities[companionId] } : null;
@@ -425,15 +434,17 @@ export function createDuneApp({ pool, origin, issuer, launchSecret, secure = tru
         // balance update must not invalidate a prepared/active retry.
         const sameCompanion = existing.companion_snapshot === null && companionSnapshot === null || existing.companion_snapshot?.id === companionSnapshot?.id;
         if (String(existing.player_id)!==String(req.playerSession.player_id) || existing.level_id!==levelId || JSON.stringify(existing.boosters)!==JSON.stringify(selected) || !sameCompanion) throw fail(409,'Attempt ID already belongs to another attempt.');
-        return {attemptId,status:existing.status,profile,companionSnapshot:existing.companion_snapshot,boosterFunding:existing.booster_funding};
+        const {contentVersion:preparedVersion,...funding}=existing.booster_funding ?? {};
+        if (preparedVersion !== undefined && contentVersion !== undefined && preparedVersion !== contentVersion) throw fail(409,'Attempt content version changed.');
+        return {attemptId,status:existing.status,profile,companionSnapshot:existing.companion_snapshot,boosterFunding:existing.booster_funding ? funding : null,contentVersion:preparedVersion};
       }
       if (usesCompanion && companionId !== profile.campaign.activeCompanion) throw fail(409,'Select the active raid member before starting this chapter.');
       requireCurrentLevel(profile.campaign,level);
       const {rows:[rate]}=await client.query("SELECT count(*)::int AS count FROM artifact_leaderboards.dune_attempts WHERE player_id=$1 AND created_at>now()-interval '1 hour'",[req.playerSession.player_id]);
       if (rate.count>=120) throw fail(429,'Too many attempts. Try later.');
       const funding=boosterFunding(selected,profile.inventory);
-      await client.query('INSERT INTO artifact_leaderboards.dune_attempts(id,player_id,level_id,boosters,booster_funding,companion_snapshot,status,campaign_generation) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[attemptId,req.playerSession.player_id,levelId,JSON.stringify(selected),JSON.stringify(funding),companionSnapshot && JSON.stringify(companionSnapshot),'prepared',profile.campaignGeneration]);
-      return {attemptId,status:'prepared',profile,companionSnapshot,boosterFunding:funding};
+      await client.query('INSERT INTO artifact_leaderboards.dune_attempts(id,player_id,level_id,boosters,booster_funding,companion_snapshot,status,campaign_generation) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[attemptId,req.playerSession.player_id,levelId,JSON.stringify(selected),JSON.stringify({...funding,contentVersion}),companionSnapshot && JSON.stringify(companionSnapshot),'prepared',profile.campaignGeneration]);
+      return {attemptId,status:'prepared',profile,companionSnapshot,boosterFunding:funding,contentVersion};
     });
     res.json(result);
   }));
@@ -490,6 +501,8 @@ export function createDuneApp({ pool, origin, issuer, launchSecret, secure = tru
         row=inserted;
       }
       if (!row || row.level_id!==levelId || row.status==='prepared') throw fail(409,'Attempt is not active.');
+      const preparedVersion=row.booster_funding?.contentVersion;
+      if (preparedVersion !== undefined && preparedVersion !== contentVersion) throw fail(409,'Attempt content version changed.');
       if (row.status==='finished') {
         if (row.remaining_moves!==remainingMoves) throw fail(409,'Attempt already finished with different moves.');
         return {profile,reward:row.reward??0,alreadyFinished:true};

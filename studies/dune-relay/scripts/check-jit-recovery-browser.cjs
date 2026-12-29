@@ -5,9 +5,10 @@ const ts=require('typescript');
 const {chromium}=require('playwright');
 Module._extensions['.ts']=(module,filename)=>module._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,esModuleInterop:true}}).outputText,filename);
 const {createPuzzle,resolveAction,playTurn,BOARD_SIZE}=require('../src/game/core.ts');
-const {LEVELS,LEVEL_ORDER}=require('../src/game/levels.ts');
+const {LEVELS,LEVEL_ORDER,MAP_DESTINATIONS}=require('../src/game/levels.ts');
+const {companionSnapshot,castleLevelForCompanion}=require('../src/game/companionAbilities.ts');
 const {EMPTY_SAVE,normalizeSave}=require('../src/game/save.ts');
-const {contentVersion}=require('../src/game/cloud.ts');
+const {contentVersion,previousContentVersion,preparedAttemptLevel}=require('../src/game/cloud.ts');
 const url=process.env.DUNE_TEST_URL||'http://127.0.0.1:3101/dune-relay/';
 const clone=value=>JSON.parse(JSON.stringify(value));
 const attemptId='123e4567-e89b-42d3-a456-426614174001';
@@ -131,4 +132,124 @@ async function previousContentFinish(browser){
  assert.equal(finish.contentVersion,version,'finish uses the recovered board version');
  await context.close();
 }
-(async()=>{const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||'/usr/bin/google-chrome',args:['--no-sandbox','--disable-dev-shm-usage']});try{if(process.env.DUNE_TUNING_ONLY){await previousContentToolRecovery(browser,'pending','chapter-8-1');await previousContentToolRecovery(browser,'applied','chapter-8-1');await previousContentSecondTool(browser);await previousContentFinish(browser);console.log('Chapter 8 old-cap recovery, second tool, and finish checks passed.');return;}if(process.env.DUNE_LEGACY_TOOL_ONLY){for(const version of ['chapter-8-1','chapter-7-5','chapter-7-4']){await previousContentToolRecovery(browser,'pending',version);await previousContentToolRecovery(browser,'applied',version);}await previousContentSecondTool(browser);await previousContentFinish(browser);console.log('Previous-content tool recovery browser checks passed.');return;}await uncertainUse(browser,true);await uncertainUse(browser,false);await uncertainUse(browser,true,true);await rejectedCached(browser,'consume');await rejectedCached(browser,'purchase');await rejectedCached(browser,'consume',true);await cachedReceiptRace(browser,'consume');await cachedReceiptRace(browser,'purchase');for(const version of ['chapter-8-1','chapter-7-5','chapter-7-4']){await previousContentToolRecovery(browser,'pending',version);await previousContentToolRecovery(browser,'applied',version);}await previousContentSecondTool(browser);await previousContentFinish(browser);console.log('JIT recovery browser checks passed: uncertain before/after commit, blocked input, exact retry, reload, deterministic rejection, sign-out, cross-device progress, stale receipt races, and previous-content recovery.');}finally{await browser.close();}})().catch(error=>{console.error(error);process.exitCode=1;});
+const echoId='resolveTheEcho';
+const echoSave=normalizeSave({...campaign,completed:LEVEL_ORDER.slice(0,98),region:'raida',townReady:true,castleReady:true,riverReady:true,collectionReady:true,balloonReady:true,raidaReady:true,farmlandEnding:'done',townEnding:'done',castleEnding:'done',riverEnding:'done',collectionEnding:'done',balloonEnding:'done',activeCompanion:'keeper'});
+const keeper=companionSnapshot('keeper');
+const echoProfile=(revision=6,count=1)=>({...profile(revision,count),campaign:echoSave});
+const statsKey='dune-relay-campaign-stats-account-42-v1';
+async function echoStats(page) {
+ const latest=await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)||'null')?.attempts.at(-1),statsKey);
+ return latest.jsonValue();
+}
+async function echoToolRecovery(browser,version){
+ const context=await browser.newContext({viewport:{width:844,height:390},reducedMotion:'reduce'});
+ const old=createPuzzle(castleLevelForCompanion(preparedAttemptLevel(echoId,previousContentVersion),keeper));
+ const target=old.board.flatMap((row,r)=>row.map((tile,c)=>({tile,r,c}))).find(cell=>cell.tile?.kind==='gear');
+ const action={kind:'tileBomb',target:{row:target.r,col:target.c}};
+ const after=resolveAction(old,action).state;
+ const oldJournal={...journal('pending'),levelId:echoId,contentVersion:version,before:old,after,action,movesRemaining:29};
+ const purchase={attemptId,levelId:echoId,boosters:['jet'],cost:300,companionSnapshot:keeper};
+ let server=echoProfile(5,1),calls=0;
+ await seed(context,{profile:server,localSave:echoSave,pending:[],purchase,toolJournal:oldJournal});
+ const page=await context.newPage();
+ await routeCloud(page,async(route,path)=>{
+  if(!path.endsWith('/tools'))return false;
+  calls++;
+  const request=route.request().postDataJSON();
+  assert.equal(request.requestId,oldJournal.requestId);
+  assert.equal(request.movesRemaining,29);
+  server=echoProfile(6,0);
+  await route.fulfill({json:{profile:server,toolSequence:1}});
+  return true;
+ },()=>server);
+ await page.goto(url);
+ if(version==='unknown'){
+  await page.getByRole('button',{name:/^Enter /}).waitFor();
+  assert.equal(await page.locator('.frame[data-mode="puzzle"]').count(),0);
+  assert.equal(calls,0);
+ }else{
+  await ready(page);
+  const storedRun=await stored(page);
+  assert.equal(storedRun.purchase.cost,300);
+  assert.equal(storedRun.purchase.attemptId,attemptId);
+  assert.equal(storedRun.purchase.contentVersion,previousContentVersion);
+  assert.equal(storedRun.toolJournal.contentVersion,previousContentVersion);
+  assert.deepEqual(storedRun.toolJournal.after,clone(after));
+  const record=await echoStats(page);
+  assert.equal(record.contentVersion,previousContentVersion);
+  assert.equal(record.initialMoves,29);
+  await page.reload();
+  await ready(page);
+  assert.equal(calls,1);
+ }
+ await context.close();
+}
+async function echoPreparedRetry(browser,legacy,boosters){
+ const context=await browser.newContext({viewport:{width:844,height:390},reducedMotion:'reduce'});
+ let server=echoProfile(),id=legacy?attemptId:undefined,calls=0,activations=0;
+ const cost=boosters.length?300:0;
+ const purchase=legacy?{attemptId,levelId:echoId,boosters,cost,companionSnapshot:keeper}:undefined;
+ await seed(context,{profile:server,localSave:echoSave,pending:[],purchase});
+ const page=await context.newPage();
+ await routeCloud(page,async(route,path)=>{
+  if(path==='/attempts'){
+   const body=route.request().postDataJSON();
+   assert.equal(body.levelId,echoId);
+   assert.deepEqual(body.boosters,boosters);
+   assert.equal(body.companionId,'keeper');
+   id??=body.attemptId;
+   assert.equal(body.attemptId,id,'retries reuse the original attempt ID');
+   const cached=(await stored(page)).purchase;
+   assert.equal(cached.contentVersion,legacy?previousContentVersion:contentVersion);
+   calls++;
+   if(calls===1)await route.abort();
+   else await route.fulfill({json:{profile:server,companionSnapshot:keeper,boosterFunding:{owned:[],purchased:boosters,coinCost:cost}}});
+   return true;
+  }
+  if(path.endsWith('/activate')){
+   assert.equal(path,`/attempts/${id}/activate`);
+   activations++;
+   server={...server,revision:7,campaign:{...echoSave,coins:echoSave.coins-cost}};
+   await route.fulfill({json:{profile:server,companionSnapshot:keeper,status:'active'}});
+   return true;
+  }
+  return false;
+ },()=>server);
+ async function enterShop(navigate){
+  const access=page.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/entitlements') && response.ok());
+  await navigate();
+  await access;
+  await page.getByRole('button',{name:/^Enter /}).click();
+  await page.locator('.awning-wipe').waitFor({state:'detached'});
+  const box=await page.locator('canvas').boundingBox();
+  const marker=MAP_DESTINATIONS[echoId].marker,scale=box.width/960,top=540-box.height/scale;
+  await page.mouse.click(box.x+marker.x*scale,box.y+(marker.y-top)*scale);
+  await page.getByRole('button',{name:/^Start level/}).click();
+  await page.locator('.booster-shop').waitFor();
+ }
+ await enterShop(()=>page.goto(url));
+ await page.getByRole('button',{name:/^(Start level|Retry purchase)/}).click();
+ await page.getByText(/Could not prepare this level/).waitFor();
+ assert.equal((await stored(page)).purchase.attemptId,id);
+ await enterShop(()=>page.reload());
+ await page.getByRole('button',{name:/^(Start level|Retry purchase)/}).click();
+ await ready(page);
+ const record=await echoStats(page);
+ assert.equal(record.initialMoves,legacy?29:32);
+ assert.equal(record.initialGoals.leaf,legacy?32:24);
+ assert.equal(record.contentVersion,legacy?previousContentVersion:contentVersion);
+ assert.equal(record.boosterCost,cost);
+ assert.deepEqual(record.startingBoosters,boosters);
+ assert.equal(activations,1);
+ assert.equal(calls,2);
+ await context.close();
+}
+async function chapter10Recovery(browser) {
+ await echoToolRecovery(browser,previousContentVersion);
+ await echoToolRecovery(browser,'unknown');
+ await echoPreparedRetry(browser,true,[]);
+ await echoPreparedRetry(browser,true,['jet']);
+ await echoPreparedRetry(browser,false,[]);
+ console.log('Chapter 10 recovery passed for pending tools, unknown versions, unversioned free and funded attempts, and current pre-start retry.');
+}
+(async()=>{const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||'/usr/bin/google-chrome',args:['--no-sandbox','--disable-dev-shm-usage']});try{if(process.env.DUNE_CHAPTER_10_TUNING_ONLY){await chapter10Recovery(browser);return;}if(process.env.DUNE_TUNING_ONLY){await previousContentToolRecovery(browser,'pending','chapter-8-1');await previousContentToolRecovery(browser,'applied','chapter-8-1');await previousContentSecondTool(browser);await previousContentFinish(browser);console.log('Chapter 8 old-cap recovery, second tool, and finish checks passed.');return;}if(process.env.DUNE_LEGACY_TOOL_ONLY){for(const version of ['chapter-8-1','chapter-7-5','chapter-7-4']){await previousContentToolRecovery(browser,'pending',version);await previousContentToolRecovery(browser,'applied',version);}await previousContentSecondTool(browser);await previousContentFinish(browser);console.log('Previous-content tool recovery browser checks passed.');return;}await uncertainUse(browser,true);await uncertainUse(browser,false);await uncertainUse(browser,true,true);await rejectedCached(browser,'consume');await rejectedCached(browser,'purchase');await rejectedCached(browser,'consume',true);await cachedReceiptRace(browser,'consume');await cachedReceiptRace(browser,'purchase');for(const version of ['chapter-8-1','chapter-7-5','chapter-7-4']){await previousContentToolRecovery(browser,'pending',version);await previousContentToolRecovery(browser,'applied',version);}await previousContentSecondTool(browser);await previousContentFinish(browser);await chapter10Recovery(browser);console.log('JIT recovery browser checks passed: uncertain before/after commit, blocked input, exact retry, reload, deterministic rejection, sign-out, cross-device progress, stale receipt races, and previous-content recovery.');}finally{await browser.close();}})().catch(error=>{console.error(error);process.exitCode=1;});

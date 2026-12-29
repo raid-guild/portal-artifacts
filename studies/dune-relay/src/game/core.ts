@@ -1,6 +1,8 @@
 export type SymbolKind = "water" | "gear" | "leaf" | "pennant" | "key";
 export type Direction = "row" | "column";
-export type Power = "flywheel" | "prism";
+type LegacyPower = "flywheel" | "prism";
+export type Power = LegacyPower | "scarab";
+type PowerCounts = Record<"jet" | LegacyPower, number> & Partial<Record<"scarab", number>>;
 export type Tile = { id: number; kind: SymbolKind | "seedpod" | "crate"; jet?: Direction; power?: Power; hp?: number; glitchAlternate?: SymbolKind; glitchCountdown?: number; cycleBaseKind?: SymbolKind };
 export type SymbolCycle = { source: SymbolKind; alternate: SymbolKind; period: number; remaining: number; alternateActive: boolean };
 export type Board = (Tile | null)[][];
@@ -19,6 +21,11 @@ export function boardMask(shape?: "clippedCorners" | "twinChambers" | "steppedBa
 }
 export function playable(mask: BoardMask, cell: Cell): boolean { return inside(cell) && mask[cell.row][cell.col]; }
 export type Cell = { row: number; col: number };
+export type RelayLink = { switch: Cell; gate: Cell };
+export type RelayMode = "and" | "or" | "xor";
+export type RelayGroup = { mode: RelayMode; inputs: Cell[]; gate: Cell };
+export type RelayState = RelayLink & { open: boolean; mode?: RelayMode; inputs?: Cell[]; lit?: boolean[] };
+export type RelayChange = { index: number; changedInputs: number[] };
 export type PuzzleAction = { kind: "swap" | "freeSwap"; from: Cell; to: Cell } | { kind: "tileBomb"; target: Cell };
 export type CurrentEdge = "left" | "right" | "top" | "bottom";
 export type CurrentRoute = { id: string; cells: Cell[]; closure: "loop" } | { id: string; cells: Cell[]; closure: "edgeWrap"; entry: CurrentEdge; exit: CurrentEdge };
@@ -43,7 +50,9 @@ export type Puzzle = {
   seed: number;
   nextId: number;
   status: "playing" | "won" | "lost";
-  unlocked: Power[];
+  unlocked: LegacyPower[];
+  squareMatches?: true;
+  relays?: RelayState[];
   opening?: [Cell, Cell];
   current?: Cell[];
   currents?: CurrentRoute[];
@@ -61,13 +70,16 @@ export type Turn = {
   steps: TurnStep[];
   stats: TurnStats;
 };
-export type TurnStats = { symbolsCleared: Partial<Record<SymbolKind, number>>; powersCreated: Record<"jet" | Power, number>; powersActivated: Record<"jet" | Power, number>; combinations: Record<string, number>; companionGrants: number; saltHits: number; saltBlocksBroken: number; seedpodHits: number; seedpodsOpened: number; cratesDelivered: number; reshuffles: number; tilesCleared: number };
+export type TurnStats = { symbolsCleared: Partial<Record<SymbolKind, number>>; powersCreated: PowerCounts; powersActivated: PowerCounts; combinations: Record<string, number>; companionGrants: number; saltHits: number; saltBlocksBroken: number; seedpodHits: number; seedpodsOpened: number; cratesDelivered: number; reshuffles: number; tilesCleared: number };
 function emptyTurnStats(): TurnStats { return { symbolsCleared: {}, powersCreated: { jet: 0, flywheel: 0, prism: 0 }, powersActivated: { jet: 0, flywheel: 0, prism: 0 }, combinations: {}, companionGrants: 0, saltHits: 0, saltBlocksBroken: 0, seedpodHits: 0, seedpodsOpened: 0, cratesDelivered: 0, reshuffles: 0, tilesCleared: 0 }; }
 export type TurnStep = {
   kind: "swap" | "bomb" | "convert" | "clear" | "fall" | "deliver" | "refill" | "keeper" | "shuffle" | "current" | "glitch" | "symbolCycle";
   board: Board;
   crust: CrustGrid;
   wet?: BoardMask;
+  relays?: RelayState[];
+  relaysOpened?: number[];
+  relayChanges?: RelayChange[];
   spread?: Cell[];
   cells: Cell[];
   currentMotions?: CurrentMotion[];
@@ -82,7 +94,7 @@ export type TurnStep = {
   podEvents?: { after: number; hits: { cell: Cell; hp: number; id: number }[] }[];
   crustEvents?: { after: number; hits: { cell: Cell; hp: number }[] }[];
   jets: { cell: Cell; direction: Direction }[];
-  effects?: { cell: Cell; power: Power; targets: Cell[]; selected?: SymbolKind; converted?: boolean; convertedTo?: "jet" | "flywheel" }[];
+  effects?: { cell: Cell; power: Power; targets: Cell[]; selected?: SymbolKind; converted?: boolean; convertedTo?: "jet" | "flywheel" | "scarab"; carried?: Direction | "flywheel" }[];
   sequence?: { kind: "jet" | "effect"; index: number }[];
   goals: Goals;
   keeperCharge: number;
@@ -100,6 +112,23 @@ function random(seed: number): [number, number] {
 }
 
 function key(cell: Cell): string { return `${cell.row},${cell.col}`; }
+function sameCell(a: Cell, b: Cell): boolean { return a.row === b.row && a.col === b.col; }
+function copyRelay(relay: RelayState): RelayState {
+  return {
+    switch: { ...relay.switch }, gate: { ...relay.gate }, open: relay.open,
+    ...(relay.mode ? { mode: relay.mode, inputs: relay.inputs!.map(input => ({ ...input })), lit: [...relay.lit!] } : {}),
+  };
+}
+
+// Occupancy uses a temporary mask. Cargo exits still use the authored mask.
+export function occupancyMask(mask: BoardMask, relays?: RelayState[]): BoardMask {
+  const closed = relays?.filter(relay => !relay.open);
+  if (!closed?.length) return mask;
+  const result = copyMask(mask);
+  for (const { gate } of closed) result[gate.row][gate.col] = false;
+  return result;
+}
+
 function inside(cell: Cell): boolean { return cell.row >= 0 && cell.row < BOARD_SIZE && cell.col >= 0 && cell.col < BOARD_SIZE; }
 function orthogonal(cell: Cell): Cell[] { return [{ row: cell.row - 1, col: cell.col }, { row: cell.row + 1, col: cell.col }, { row: cell.row, col: cell.col - 1 }, { row: cell.row, col: cell.col + 1 }].filter(inside); }
 function at(board: Board, cell: Cell): Tile | null { return board[cell.row][cell.col]; }
@@ -117,8 +146,18 @@ function cycleTile(id: number, kind: SymbolKind, cycle?: SymbolCycle): Tile {
     : { id, kind };
 }
 
-function matches(board: Board): Cell[][] {
-  const groups: Cell[][] = [];
+type MatchGroup = { kind: Direction | "square"; cells: Cell[] };
+
+function squareAt(board: Board, row: number, col: number): Cell[] | undefined {
+  if (row < 0 || col < 0 || row >= BOARD_SIZE - 1 || col >= BOARD_SIZE - 1) return;
+  const tile = board[row][col];
+  if (!isSymbol(tile)) return;
+  const cells = [{ row, col }, { row, col: col + 1 }, { row: row + 1, col }, { row: row + 1, col: col + 1 }];
+  if (cells.every(cell => isSymbol(at(board, cell)) && at(board, cell)?.kind === tile.kind)) return cells;
+}
+
+function matches(board: Board, squareMatches = false): MatchGroup[] {
+  const groups: MatchGroup[] = [];
   for (let row = 0; row < BOARD_SIZE; row++) {
     for (let col = 0; col < BOARD_SIZE; col++) {
       const tile = board[row][col];
@@ -126,19 +165,43 @@ function matches(board: Board): Cell[][] {
       if (col === 0 || isSpecial(board[row][col - 1]) || board[row][col - 1]?.kind !== tile.kind) {
         let end = col + 1;
         while (end < BOARD_SIZE && isSymbol(board[row][end]) && board[row][end]?.kind === tile.kind) end++;
-        if (end - col >= 3) groups.push(Array.from({ length: end - col }, (_, offset) => ({ row, col: col + offset })));
+        if (end - col >= 3) groups.push({ kind: "row", cells: Array.from({ length: end - col }, (_, offset) => ({ row, col: col + offset })) });
       }
       if (row === 0 || isSpecial(board[row - 1][col]) || board[row - 1][col]?.kind !== tile.kind) {
         let end = row + 1;
         while (end < BOARD_SIZE && isSymbol(board[end][col]) && board[end][col]?.kind === tile.kind) end++;
-        if (end - row >= 3) groups.push(Array.from({ length: end - row }, (_, offset) => ({ row: row + offset, col })));
+        if (end - row >= 3) groups.push({ kind: "column", cells: Array.from({ length: end - row }, (_, offset) => ({ row: row + offset, col })) });
       }
     }
+  }
+  if (squareMatches) for (let row = 0; row < BOARD_SIZE - 1; row++) for (let col = 0; col < BOARD_SIZE - 1; col++) {
+    const cells = squareAt(board, row, col);
+    if (cells) groups.push({ kind: "square", cells });
   }
   return groups;
 }
 
-function hasLegalMove(board: Board): boolean {
+/** All match cells changed by the authored opening, including overlapping squares. */
+export function authoredOpeningFootprint(puzzle: Puzzle): Cell[] {
+  if (!puzzle.opening) return [];
+  const [from, to] = puzzle.opening;
+  const board = copy(puzzle.board);
+  [board[from.row][from.col], board[to.row][to.col]] = [board[to.row][to.col], board[from.row][from.col]];
+  const footprint = new Map([from, to].map(cell => [key(cell), cell]));
+  const groups = matches(board, puzzle.squareMatches);
+  let count = 0;
+  while (count !== footprint.size) {
+    count = footprint.size;
+    for (const group of groups) {
+      if (group.cells.some(cell => footprint.has(key(cell)))) {
+        for (const cell of group.cells) footprint.set(key(cell), cell);
+      }
+    }
+  }
+  return [...footprint.values()];
+}
+
+function hasLegalMove(board: Board, squareMatches = false): boolean {
   for (let row = 0; row < BOARD_SIZE; row++) {
     for (let col = 0; col < BOARD_SIZE; col++) {
       const here = board[row][col];
@@ -147,7 +210,7 @@ function hasLegalMove(board: Board): boolean {
       for (const neighbor of [{ row: row + 1, col }, { row, col: col + 1 }]) {
         if (!inside(neighbor) || !at(board, neighbor) || isPod(at(board, neighbor)) || isCrate(at(board, neighbor)) || here.kind === at(board, neighbor)?.kind) continue;
         [board[row][col], board[neighbor.row][neighbor.col]] = [board[neighbor.row][neighbor.col], board[row][col]];
-        const legal = matches(board).length > 0;
+        const legal = matches(board, squareMatches).length > 0;
         [board[row][col], board[neighbor.row][neighbor.col]] = [board[neighbor.row][neighbor.col], board[row][col]];
         if (legal) return true;
       }
@@ -156,7 +219,7 @@ function hasLegalMove(board: Board): boolean {
   return false;
 }
 
-export function legalMove(board: Board): [Cell, Cell] | null {
+export function legalMove(board: Board, squareMatches = false): [Cell, Cell] | null {
   for (let row = 0; row < BOARD_SIZE; row++) {
     for (let col = 0; col < BOARD_SIZE; col++) {
       const from = { row, col };
@@ -166,7 +229,7 @@ export function legalMove(board: Board): [Cell, Cell] | null {
         if (isSpecial(at(board, from)) || isSpecial(at(board, to))) return [from, to];
         if (at(board, from)?.kind === at(board, to)?.kind) continue;
         [board[row][col], board[to.row][to.col]] = [board[to.row][to.col], board[row][col]];
-        const legal = matches(board).length > 0;
+        const legal = matches(board, squareMatches).length > 0;
         [board[row][col], board[to.row][to.col]] = [board[to.row][to.col], board[row][col]];
         if (legal) return [from, to];
       }
@@ -175,7 +238,7 @@ export function legalMove(board: Board): [Cell, Cell] | null {
   return null;
 }
 
-function makesMatch(board: Board, cell: Cell): boolean {
+function makesMatch(board: Board, cell: Cell, squareMatches: boolean): boolean {
   const kind = at(board, cell)?.kind;
   if (!kind || !isSymbol(at(board, cell))) return false;
   for (const [dr, dc] of [[1, 0], [0, 1]]) {
@@ -189,10 +252,13 @@ function makesMatch(board: Board, cell: Cell): boolean {
     }
     if (count >= 3) return true;
   }
-  return false;
+  return squareMatches && (squareAt(board, cell.row, cell.col) !== undefined
+    || squareAt(board, cell.row - 1, cell.col) !== undefined
+    || squareAt(board, cell.row, cell.col - 1) !== undefined
+    || squareAt(board, cell.row - 1, cell.col - 1) !== undefined);
 }
 
-function fill(board: Board, mask: BoardMask, seed: number, nextId: number, requireMove: boolean, symbols: SymbolKind[] = kinds, crust: CrustGrid = emptyCrust(), cycle?: SymbolCycle): { seed: number; nextId: number; shuffled: boolean } {
+function fill(board: Board, mask: BoardMask, seed: number, nextId: number, requireMove: boolean, symbols: SymbolKind[] = kinds, crust: CrustGrid = emptyCrust(), cycle?: SymbolCycle, squareMatches = false): { seed: number; nextId: number; shuffled: boolean } {
   const holes: Cell[] = [];
   for (let row = 0; row < BOARD_SIZE; row++) for (let col = 0; col < BOARD_SIZE; col++) if (mask[row][col] && !crust[row][col] && !board[row][col]) holes.push({ row, col });
   const shuffled = symbols.slice();
@@ -202,7 +268,7 @@ function fill(board: Board, mask: BoardMask, seed: number, nextId: number, requi
   const maxVisits = 5000;
   function visit(index: number, value: number): number | null {
     if (++visits > maxVisits) return null;
-    if (index === holes.length) return !requireMove || hasLegalMove(board) ? value : null;
+    if (index === holes.length) return !requireMove || hasLegalMove(board, squareMatches) ? value : null;
     const cell = holes[index];
     let current = value;
     const order = shuffled.slice();
@@ -214,7 +280,7 @@ function fill(board: Board, mask: BoardMask, seed: number, nextId: number, requi
     }
     for (const kind of order) {
       board[cell.row][cell.col] = cycleTile(nextId + index, kind, cycle);
-      if (!makesMatch(board, cell)) {
+      if (!makesMatch(board, cell, squareMatches)) {
         const result = visit(index + 1, current);
         if (result !== null) return result;
       }
@@ -231,7 +297,7 @@ function fill(board: Board, mask: BoardMask, seed: number, nextId: number, requi
     if (!mask[row][col] || crust[row][col] || isSpecial(tile) || isPod(tile) || isCrate(tile) || tile?.glitchCountdown) continue;
     board[row][col] = cycleTile(tile?.id ?? nextId++, symbols[(row + col) % symbols.length], cycle);
   }
-  if (requireMove && !hasLegalMove(board)) {
+  if (requireMove && !hasLegalMove(board, squareMatches)) {
     const rescue = board.flat().find(tile => tile && isSymbol(tile) && !tile.glitchCountdown);
     if (rescue) { rescue.jet = "row"; delete rescue.cycleBaseKind; }
   }
@@ -253,27 +319,27 @@ function settle(board: Board, mask: BoardMask, crust: CrustGrid = emptyCrust()):
   }
 }
 
-function newBoard(seed: number, nextId: number, mask: BoardMask, symbols: SymbolKind[] = kinds, crust: CrustGrid = emptyCrust(), carry?: Board, cycle?: SymbolCycle): { board: Board; seed: number; nextId: number } {
+function newBoard(seed: number, nextId: number, mask: BoardMask, symbols: SymbolKind[] = kinds, crust: CrustGrid = emptyCrust(), carry?: Board, cycle?: SymbolCycle, squareMatches = false): { board: Board; seed: number; nextId: number } {
   const board: Board = Array.from({ length: BOARD_SIZE }, (_, row) => Array.from({ length: BOARD_SIZE }, (_, col) => carry?.[row][col] && (isPod(carry[row][col]) || isCrate(carry[row][col]) || isSpecial(carry[row][col]) || carry[row][col]?.glitchCountdown) ? { ...carry[row][col]! } : null));
-  const result = fill(board, mask, seed, nextId, true, symbols, crust, cycle);
+  const result = fill(board, mask, seed, nextId, true, symbols, crust, cycle, squareMatches);
   return { board, ...result };
 }
 
-function lessonMove(board: Board, lesson: LevelDefinition["lesson"], crust: CrustGrid = emptyCrust()): [Cell, Cell] | undefined {
+function lessonMove(board: Board, lesson: LevelDefinition["lesson"], crust: CrustGrid = emptyCrust(), squareMatches = false): [Cell, Cell] | undefined {
   for (let row = 0; row < BOARD_SIZE; row++) for (let col = 0; col < BOARD_SIZE; col++) {
     const from = { row, col };
     for (const to of [{ row, col: col + 1 }, { row: row + 1, col }]) {
       if (!inside(to) || !at(board, from) || !at(board, to) || isSpecial(at(board, from)) || isSpecial(at(board, to)) || isPod(at(board, from)) || isPod(at(board, to)) || isCrate(at(board, from)) || isCrate(at(board, to)) || at(board, from)?.kind === at(board, to)?.kind) continue;
       [board[from.row][from.col], board[to.row][to.col]] = [board[to.row][to.col], board[from.row][from.col]];
-      const groups = matches(board);
+      const groups = matches(board, squareMatches);
       const components = matchComponents(groups);
-      const hasFive = components.some(component => component.some(group => group.length >= 5));
-      const hasCross = components.some(component => component.length > 1);
-      const hasFour = components.some(component => component.some(group => group.length === 4));
-      const hasPennant = groups.some(group => group.some(cell => board[cell.row][cell.col]?.kind === "pennant"));
-      const hasKey = groups.some(group => group.some(cell => board[cell.row][cell.col]?.kind === "key"));
-      const breaksCrust = groups.some(group => group.some(cell => orthogonal(cell).some(neighbor => crust[neighbor.row][neighbor.col] > 0)));
-      const hitsPod = groups.some(group => group.some(cell => orthogonal(cell).some(neighbor => isPod(at(board, neighbor)))));
+      const hasFive = components.some(component => component.some(group => group.kind !== "square" && group.cells.length >= 5));
+      const hasCross = components.some(component => crossIntersection(component));
+      const hasFour = components.some(component => component.some(group => group.kind !== "square" && group.cells.length === 4));
+      const hasPennant = groups.some(group => group.cells.some(cell => board[cell.row][cell.col]?.kind === "pennant"));
+      const hasKey = groups.some(group => group.cells.some(cell => board[cell.row][cell.col]?.kind === "key"));
+      const breaksCrust = groups.some(group => group.cells.some(cell => orthogonal(cell).some(neighbor => crust[neighbor.row][neighbor.col] > 0)));
+      const hitsPod = groups.some(group => group.cells.some(cell => orthogonal(cell).some(neighbor => isPod(at(board, neighbor)))));
       [board[from.row][from.col], board[to.row][to.col]] = [board[to.row][to.col], board[from.row][from.col]];
       if (lesson === "seedpod" && hitsPod || lesson === "crust" && breaksCrust || lesson === "pennant" && hasPennant || lesson === "key" && hasKey || lesson === "prism" && hasFive || lesson === "flywheel" && hasCross && !hasFive || lesson === "jet" && hasFour && !hasCross && !hasFive) return [from, to];
     }
@@ -359,7 +425,35 @@ export function createPuzzle(seedOrLevel: number | PlayableLevelDefinition = Dat
   if (level?.symbolCycle && (level.glitches || level.symbolCycle.source === level.symbolCycle.alternate || !Number.isInteger(level.symbolCycle.period) || level.symbolCycle.period < 1)) throw new Error("Invalid symbol cycle");
   const symbolCycle: SymbolCycle | undefined = level?.symbolCycle && { ...level.symbolCycle, remaining: level.symbolCycle.period, alternateActive: false };
   const symbols = level?.symbols ?? kinds;
-  let fresh = newBoard(seed || 1, 1, mask, symbols, crust, undefined, symbolCycle);
+  const squareMatches = level?.squareMatches;
+  const authoredRelays = (level?.relays ?? []).map(link => copyRelay({ switch: link.switch, gate: link.gate, open: false }));
+  for (const group of level?.relayGroups ?? []) {
+    if (!["and", "or", "xor"].includes(group.mode) || !Array.isArray(group.inputs) || group.inputs.length < 2) {
+      throw new Error("Relay group needs a valid mode and at least two inputs");
+    }
+    authoredRelays.push(copyRelay({
+      mode: group.mode, inputs: group.inputs, gate: group.gate, switch: group.inputs[0],
+      lit: group.inputs.map(() => false), open: false,
+    }));
+  }
+  const relays = authoredRelays.length ? authoredRelays : undefined;
+  if (relays) {
+    const reserved = new Set<string>();
+    const occupied = [...(level?.seedpods ?? []), ...(level?.crates ?? []), ...(level?.condensation?.wet ?? [])];
+    if (level?.lesson === "combo") occupied.push({ row: 3, col: 3 }, { row: 3, col: 4 });
+    for (const link of relays) {
+      for (const cell of [...(link.inputs ?? [link.switch]), link.gate]) {
+        if (!Number.isInteger(cell.row) || !Number.isInteger(cell.col) || !playable(mask, cell)
+          || crust[cell.row][cell.col] || reserved.has(key(cell))) {
+          throw new Error("Relay needs distinct playable switch and gate cells without overlapping blockers");
+        }
+        reserved.add(key(cell));
+      }
+      if (occupied.some(cell => sameCell(cell, link.gate))) throw new Error("Relay gate overlaps an authored occupant");
+    }
+  }
+  const occupancy = occupancyMask(mask, relays);
+  let fresh = newBoard(seed || 1, 1, occupancy, symbols, crust, undefined, symbolCycle, squareMatches);
   const placePods = (fresh: { board: Board; seed: number; nextId: number }) => {
     for (const cell of level?.seedpods ?? []) {
       if (!playable(mask, cell) || crust[cell.row][cell.col] || isPod(fresh.board[cell.row][cell.col]) || !Number.isInteger(cell.hp ?? 2) || (cell.hp ?? 2) < 1 || (cell.hp ?? 2) > 5) throw new Error(`Invalid seedpod at ${cell.row},${cell.col}`);
@@ -379,21 +473,21 @@ export function createPuzzle(seedOrLevel: number | PlayableLevelDefinition = Dat
     return fresh;
   };
   if (level?.crates?.length) fresh = placeCrates(fresh);
-  let opening: [Cell, Cell] | undefined = level?.condensation || level?.lesson === "current" ? level.opening : undefined;
+  let opening: [Cell, Cell] | undefined = level?.condensation || level?.lesson === "current" || squareMatches || relays ? level?.opening : undefined;
   if (level?.lesson === "combo") {
     fresh.board[3][3] = { ...fresh.board[3][3]!, jet: "row" };
     fresh.board[3][4] = { ...fresh.board[3][4]!, power: "flywheel" };
     opening = [{ row: 3, col: 3 }, { row: 3, col: 4 }];
-  } else if (level && level.lesson !== "practice" && level.lesson !== "crate" && level.lesson !== "current" && level.lesson !== "wrapCurrent" && level.lesson !== "frozenCurrent" && level.lesson !== "condensation") {
-    opening = lessonMove(fresh.board, level.lesson, crust);
+  } else if (!opening && level && level.lesson !== "practice" && level.lesson !== "crate" && level.lesson !== "current" && level.lesson !== "wrapCurrent" && level.lesson !== "frozenCurrent" && level.lesson !== "condensation") {
+    opening = lessonMove(fresh.board, level.lesson, crust, squareMatches);
     for (let attempt = 1; !opening && attempt < 50; attempt++) {
-      fresh = newBoard((seed + attempt * 7919) >>> 0, 1, mask, symbols, crust, undefined, symbolCycle);
+      fresh = newBoard((seed + attempt * 7919) >>> 0, 1, occupancy, symbols, crust, undefined, symbolCycle, squareMatches);
       if (level.seedpods?.length) fresh = placePods(fresh);
       if (level.crates?.length) fresh = placeCrates(fresh);
-      opening = lessonMove(fresh.board, level.lesson, crust);
+      opening = lessonMove(fresh.board, level.lesson, crust, squareMatches);
     }
   }
-  if ((level?.seedpods?.length || level?.crates?.length) && !hasLegalMove(fresh.board)) fresh = newBoard(fresh.seed, fresh.nextId, mask, symbols, crust, fresh.board, symbolCycle);
+  if ((level?.seedpods?.length || level?.crates?.length) && !hasLegalMove(fresh.board, squareMatches)) fresh = newBoard(fresh.seed, fresh.nextId, occupancy, symbols, crust, fresh.board, symbolCycle, squareMatches);
   if (level?.glitches || level?.glitchCount) {
     if (level.goals.glitch !== (level.glitches?.length ?? level.glitchCount) || !level.goals.glitch) throw new Error("Glitch goal must match marked tiles");
     const authored = level.glitches ?? (() => {
@@ -420,7 +514,7 @@ export function createPuzzle(seedOrLevel: number | PlayableLevelDefinition = Dat
       tile.glitchCountdown = 3;
     }
   } else if (level?.goals.glitch) throw new Error("Glitch goal requires marked tiles");
-  return { ...fresh, mask, crust, ...(current ? { current } : {}), ...(currents ? { currents } : {}), ...(condensation ? { condensation: { collectors, wet } } : {}), ...(symbolCycle ? { symbolCycle } : {}), symbols: [...symbols], chargeSymbol: level?.chargeSymbol ?? "leaf", grantedPower: level?.grantedPower ?? "jets", grantCount: level?.grantCount ?? 2, moves: level?.moves ?? START_MOVES,
+  return { ...fresh, mask, crust, ...(relays ? { relays } : {}), ...(squareMatches ? { squareMatches } : {}), ...(current ? { current } : {}), ...(currents ? { currents } : {}), ...(condensation ? { condensation: { collectors, wet } } : {}), ...(symbolCycle ? { symbolCycle } : {}), symbols: [...symbols], chargeSymbol: level?.chargeSymbol ?? "leaf", grantedPower: level?.grantedPower ?? "jets", grantCount: level?.grantCount ?? 2, moves: level?.moves ?? START_MOVES,
     goals: level ? { ...level.goals } : { ...TARGETS },
     keeperCharge: 0, keeperTarget: level?.keeperTarget ?? KEEPER_TARGET, keeperFired: false, grantedJetDirection: level?.grantedJetDirection, status: "playing",
     unlocked: level?.lesson === "jet" ? [] : level?.lesson === "flywheel" ? ["flywheel"] : ["flywheel", "prism"], opening };
@@ -433,26 +527,27 @@ function jetCells(cell: Cell, direction: Direction, mask: BoardMask): Cell[] {
 /** The victory refill deliberately permits matches; ordinary turns still use fill(). */
 export function resolveFinaleRefill(previous: Puzzle, clearedBoard: Board): { board: Board; steps: TurnStep[] } {
   const board = copy(clearedBoard);
+  const occupancy = occupancyMask(previous.mask, previous.relays);
   const steps: TurnStep[] = [];
   let seed = previous.seed;
   let nextId = previous.nextId;
   const record = (kind: TurnStep["kind"], cells: Cell[] = [], jets: TurnStep["jets"] = []) => {
-    steps.push({ kind, board: copy(board), crust: copyCrust(previous.crust), cells: cells.map(cell => ({ ...cell })), ...(previous.symbolCycle ? { symbolCycle: { ...previous.symbolCycle } } : {}),
+    steps.push({ kind, board: copy(board), crust: copyCrust(previous.crust), ...(previous.relays ? { relays: previous.relays.map(copyRelay) } : {}), cells: cells.map(cell => ({ ...cell })), ...(previous.symbolCycle ? { symbolCycle: { ...previous.symbolCycle } } : {}),
       jets: jets.map(jet => ({ cell: { ...jet.cell }, direction: jet.direction })),
       goals: { ...previous.goals }, keeperCharge: previous.keeperCharge });
   };
   const randomRefill = () => {
     for (let row = 0; row < BOARD_SIZE; row++) for (let col = 0; col < BOARD_SIZE; col++) {
-      if (!previous.mask[row][col] || previous.crust[row][col] || board[row][col]) continue;
+      if (!occupancy[row][col] || previous.crust[row][col] || board[row][col]) continue;
       const [next, roll] = random(seed);
       seed = next;
       board[row][col] = cycleTile(nextId++, previous.symbols[Math.floor(roll * previous.symbols.length)], previous.symbolCycle);
     }
     record("refill");
   };
-  const clearMatches = (groups: Cell[][]) => {
+  const clearMatches = (groups: MatchGroup[]) => {
     const removal = new Map<string, Cell>();
-    for (const group of groups) for (const cell of group) removal.set(key(cell), cell);
+    for (const group of groups) for (const cell of group.cells) removal.set(key(cell), cell);
     const queue = [...removal.values()];
     const fired = new Set<string>();
     const jets: TurnStep["jets"] = [];
@@ -469,27 +564,27 @@ export function resolveFinaleRefill(previous: Puzzle, clearedBoard: Board): { bo
     }
     for (const cell of removal.values()) if (at(board, cell)?.power !== "prism" && !isPod(at(board,cell)) && !isCrate(at(board,cell))) board[cell.row][cell.col] = null;
     record("clear", [...removal.values()], jets);
-    settle(board, previous.mask, previous.crust);
+    settle(board, occupancy, previous.crust);
     record("fall");
   };
 
-  settle(board, previous.mask, previous.crust);
+  settle(board, occupancy, previous.crust);
   record("fall");
   randomRefill();
   // Keep the spectacle finite even if a lucky refill repeatedly makes matches.
   for (let round = 0; round < 5; round++) {
-    const groups = matches(board);
+    const groups = matches(board, previous.squareMatches);
     if (!groups.length) return { board, steps };
     clearMatches(groups);
     if (round < 4) randomRefill();
   }
   // Drain matches without adding new random symbols, then make a match-free final fill.
-  let groups = matches(board);
+  let groups = matches(board, previous.squareMatches);
   while (groups.length) {
     clearMatches(groups);
-    groups = matches(board);
+    groups = matches(board, previous.squareMatches);
   }
-  const result = fill(board, previous.mask, seed, nextId, false, previous.symbols, previous.crust, previous.symbolCycle);
+  const result = fill(board, occupancy, seed, nextId, false, previous.symbols, previous.crust, previous.symbolCycle, previous.squareMatches);
   record(result.shuffled ? "shuffle" : "refill");
   return { board, steps };
 }
@@ -508,26 +603,71 @@ function selectedKind(board: Board, symbols: SymbolKind[]): SymbolKind {
   return symbols.reduce((best, kind) => count.get(kind)! > count.get(best)! ? kind : best, symbols[0]);
 }
 
-function matchComponents(groups: Cell[][]): Cell[][][] {
-  const components: Cell[][][] = [];
+function matchComponents(groups: MatchGroup[]): MatchGroup[][] {
+  const components: MatchGroup[][] = [];
   const unseen = new Set(groups.map((_, i) => i));
   while (unseen.size) {
     const first = unseen.values().next().value as number;
     unseen.delete(first);
     const component = [groups[first]];
-    const seen = new Set(groups[first].map(key));
+    const seen = new Set(groups[first].cells.map(key));
     let changed = true;
     while (changed) {
       changed = false;
-      for (const i of [...unseen]) if (groups[i].some(cell => seen.has(key(cell)))) {
+      for (const i of [...unseen]) if (groups[i].cells.some(cell => seen.has(key(cell)))) {
         unseen.delete(i); component.push(groups[i]);
-        groups[i].forEach(cell => seen.add(key(cell)));
+        groups[i].cells.forEach(cell => seen.add(key(cell)));
         changed = true;
       }
     }
     components.push(component);
   }
   return components;
+}
+
+function crossIntersection(component: MatchGroup[]): Cell | undefined {
+  const rows = new Set(component.filter(group => group.kind === "row").flatMap(group => group.cells.map(key)));
+  const columns = new Set(component.filter(group => group.kind === "column").flatMap(group => group.cells.map(key)));
+  // Use the existing cell order, even where several crosses share a component.
+  return component.flatMap(group => group.cells).find(cell => rows.has(key(cell)) && columns.has(key(cell)));
+}
+
+function scarabTargets(state: Puzzle, origin: Cell, unavailable: (cell: Cell) => boolean, jet?: Direction): Cell[] {
+  const { board, crust, goals, mask } = state;
+  type Target = { cell: Cell; weight: number };
+  const remote: Target[] = [];
+  const nearby: Target[] = [];
+  for (let row = 0; row < BOARD_SIZE; row++) for (let col = 0; col < BOARD_SIZE; col++) {
+    const cell = { row, col }, tile = at(board, cell);
+    if (!playable(mask, cell) || key(cell) === key(origin) || unavailable(cell) || isCrate(tile) || tile?.power === "prism" || (!tile && !crust[row][col])) continue;
+    let cargoSupport = false;
+    if (goals.crate) for (let above = row - 1; above >= 0 && mask[above][col]; above--) {
+      if (isCrate(board[above][col])) { cargoSupport = true; break; }
+    }
+    const directGoal = Boolean((isSymbol(tile) && ((goals[tile.kind as GoalKind] ?? 0) > 0 || (tile.glitchCountdown && goals.glitch)))
+      || (isPod(tile) && goals.seedpod) || (crust[row][col] && goals.crust));
+    const weight = (directGoal ? 2 : 0) + (cargoSupport ? 3 : 0);
+    const distance = Math.abs(row - origin.row) + Math.abs(col - origin.col);
+    (distance > 1 ? remote : nearby).push({ cell, weight });
+  }
+  const pick = (candidates: Target[], weighted: boolean): Cell => {
+    if (weighted && !candidates.some(candidate => candidate.weight)) weighted = false;
+    const total = candidates.reduce((sum, candidate) => sum + (weighted ? candidate.weight : 1), 0);
+    const [next, roll] = random(state.seed);
+    state.seed = next;
+    let cursor = roll * total;
+    const index = candidates.findIndex(candidate => (cursor -= weighted ? candidate.weight : 1) < 0);
+    return candidates.splice(index, 1)[0].cell;
+  };
+  if (!remote.length && !nearby.length) return [];
+  // A lone remote target can take the random hit when a nearby target helps a goal.
+  const usefulNearbyFallback = remote.length === 1 && remote[0].weight === 0 && nearby.some(target => target.weight > 0);
+  const firstPool = remote.length && !usefulNearbyFallback ? remote : nearby;
+  const first = pick(firstPool, true);
+  const secondPool = remote.length ? remote : nearby;
+  if (!secondPool.length) return [first];
+  const differentLanes = jet && secondPool.filter(({ cell }) => jet === "row" ? cell.row !== first.row : cell.col !== first.col);
+  return [first, pick(differentLanes && differentLanes.length ? differentLanes : secondPool, false)];
 }
 
 export function playTurn(previous: Puzzle, from: Cell, to: Cell): Turn { return resolveAction(previous, { kind: "swap", from, to }); }
@@ -537,7 +677,8 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
   if (previous.status !== "playing" || previous.moves <= 0) return invalid;
   const bomb = action.kind === "tileBomb";
   const from = bomb ? action.target : action.from, to = bomb ? action.target : action.to;
-  if (!playable(previous.mask, from) || !playable(previous.mask, to)) return invalid;
+  let occupancy = occupancyMask(previous.mask, previous.relays);
+  if (!playable(occupancy, from) || !playable(occupancy, to)) return invalid;
   if (bomb) {
     const target = at(previous.board, from);
     if (!previous.crust[from.row][from.col] && !isPod(target) && (!target || isSpecial(target) || isCrate(target))) return invalid;
@@ -560,14 +701,16 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
   // Prism selection must refer to the tiles the player actually swapped.
   const swappedFrom = { ...at(board, from) } as Tile;
   const swappedTo = { ...at(board, to) } as Tile;
-  const swappedTwoPowers = !direct && !bomb && isSpecial(swappedFrom) && isSpecial(swappedTo);
-  const initial = matches(board);
+  const scarabSwap = swappedFrom.power === "scarab" || swappedTo.power === "scarab";
+  const swappedTwoPowers = !direct && !bomb && isSpecial(swappedFrom) && isSpecial(swappedTo)
+    && (!scarabSwap || previous.squareMatches);
+  const initial = matches(board, previous.squareMatches);
   const activated = (bomb ? [] : direct ? [from] : [from, to]).filter(cell => isSpecial(at(board, cell)));
   // Prisms only fire when the player selected them. A beam or later cascade
   // can pass over an idle Prism without consuming it.
   const selectedPrisms = new Set(activated.map(cell => at(board, cell)).filter(tile => tile?.power === "prism").map(tile => tile!.id));
   if (!bomb && action.kind !== "freeSwap" && !initial.length && !activated.length) return invalid;
-  const state: Puzzle = { ...previous, board, crust: copyCrust(previous.crust), ...(previous.condensation ? { condensation: { collectors: copyMask(previous.condensation.collectors), wet: copyMask(previous.condensation.wet) } } : {}), ...(previous.symbolCycle ? { symbolCycle: { ...previous.symbolCycle } } : {}), moves: previous.moves - (action.kind === "swap" ? 1 : 0), goals: { ...previous.goals } };
+  const state: Puzzle = { ...previous, board, crust: copyCrust(previous.crust), ...(previous.relays ? { relays: previous.relays.map(copyRelay) } : {}), ...(previous.condensation ? { condensation: { collectors: copyMask(previous.condensation.collectors), wet: copyMask(previous.condensation.wet) } } : {}), ...(previous.symbolCycle ? { symbolCycle: { ...previous.symbolCycle } } : {}), moves: previous.moves - (action.kind === "swap" ? 1 : 0), goals: { ...previous.goals } };
   const cleared = new Map<string, Cell>();
   const jetsCreated: Cell[] = [];
   const powersCreated: Turn["powersCreated"] = [];
@@ -584,7 +727,7 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
     if ((state.goals.glitch ?? 0) > 0) { state.goals.glitch!--; collections.push({ cell, kind: "glitch" }); }
   };
   const record = (kind: TurnStep["kind"], cells: Cell[] = [], jets: TurnStep["jets"] = [], effects: NonNullable<TurnStep["effects"]> = [], sequence: NonNullable<TurnStep["sequence"]> = [], crustHits: Cell[] = [], crustEvents: NonNullable<TurnStep["crustEvents"]> = [], podHits: Cell[] = [], podEvents: NonNullable<TurnStep["podEvents"]> = [], collections: NonNullable<TurnStep["collections"]> = [], spread: Cell[] = []) => {
-    steps.push({ kind, board: copy(board), crust: copyCrust(state.crust), cells: cells.map(cell => ({ ...cell })), ...(state.symbolCycle ? { symbolCycle: { ...state.symbolCycle } } : {}), crustHits: crustHits.map(cell => ({ ...cell })), crustEvents, podHits: podHits.map(cell => ({ ...cell })), podEvents, jets: jets.map(jet => ({ cell: { ...jet.cell }, direction: jet.direction })), effects, sequence,
+    steps.push({ kind, board: copy(board), crust: copyCrust(state.crust), ...(state.relays ? { relays: state.relays.map(copyRelay) } : {}), cells: cells.map(cell => ({ ...cell })), ...(state.symbolCycle ? { symbolCycle: { ...state.symbolCycle } } : {}), crustHits: crustHits.map(cell => ({ ...cell })), crustEvents, podHits: podHits.map(cell => ({ ...cell })), podEvents, jets: jets.map(jet => ({ cell: { ...jet.cell }, direction: jet.direction })), effects, sequence,
       collections: collections.map(credit => ({ cell: { ...credit.cell }, kind: credit.kind })), ...(state.condensation ? { wet: copyMask(state.condensation.wet), spread: spread.map(cell => ({ ...cell })) } : {}), goals: { ...state.goals }, keeperCharge: state.keeperCharge });
   };
   if (bomb) record("bomb", [from]);
@@ -592,7 +735,7 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
   const createdThisTurn = new Set<number>();
   const countedPowerActivations = new Set<number>();
   let iterations = 0;
-  const resolveGroups = (initialGroups: Cell[][], initialForced: Cell[]) => {
+  const resolveGroups = (initialGroups: MatchGroup[], initialForced: Cell[]) => {
   let groups = initialGroups;
   let forced = initialForced;
   while ((groups.length || forced.length) && iterations++ < 50) {
@@ -600,33 +743,52 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
     // before any match or power in the wave fired.
     const wetBefore = state.condensation ? copyMask(state.condensation.wet) : undefined;
     const crustBefore = state.condensation ? copyCrust(state.crust) : undefined;
+    const relaysHit = new Set<number>();
+    const groupHits = new Map<number, Set<number>>();
+    const hitRelay = (cell: Cell) => {
+      state.relays?.forEach((relay, index) => {
+        if (relay.open) return;
+        if (!relay.inputs) {
+          if (sameCell(cell, relay.switch)) relaysHit.add(index);
+          return;
+        }
+        const input = relay.inputs.findIndex(endpoint => sameCell(cell, endpoint));
+        if (input < 0) return;
+        const hits = groupHits.get(index) ?? new Set<number>();
+        hits.add(input);
+        groupHits.set(index, hits);
+      });
+    };
     const wasWet = (cell: Cell) => Boolean(wetBefore?.[cell.row]?.[cell.col]);
     const removal = new Map<string, Cell>();
     const collections: NonNullable<TurnStep["collections"]> = [];
-    for (const group of groups) for (const cell of group) removal.set(key(cell), cell);
+    for (const group of groups) for (const cell of group.cells) removal.set(key(cell), cell);
     for (const cell of forced) removal.set(key(cell), cell);
     if (groups.length) for (const component of matchComponents(groups)) {
-      const cells = [...new Map(component.flat().map(cell => [key(cell), cell])).values()];
-      const five = component.find(group => group.length >= 5);
-      const cross = component.length > 1;
-      const four = component.find(group => group.length >= 4);
-      if (!five && !cross && !four) continue;
-      const intersection = cross ? cells.find(cell => component.filter(group => group.some(member => key(member) === key(cell))).length > 1) : undefined;
+      const cells = [...new Map(component.flatMap(group => group.cells).map(cell => [key(cell), cell])).values()];
+      const lines = component.filter(group => group.kind !== "square");
+      const five = lines.find(group => group.cells.length >= 5);
+      const intersection = crossIntersection(component);
+      const four = lines.find(group => group.cells.length >= 4);
+      const square = component.find(group => group.kind === "square");
+      if (!five && !intersection && !four && !square) continue;
       const firstWave = iterations === 1;
-      const line = component.reduce((longest, group) => group.length > longest.length ? group : longest, component[0]);
-      const center = line[Math.floor((line.length - 1) / 2)];
-      const origin = [firstWave ? to : undefined, firstWave ? from : undefined, intersection, center, ...cells].find(cell => cell && cells.some(member => key(member) === key(cell)) && isSymbol(at(board, cell)))!;
+      const line = lines.reduce<MatchGroup | undefined>((longest, group) => !longest || group.cells.length > longest.cells.length ? group : longest, undefined);
+      const center = line?.cells[Math.floor((line.cells.length - 1) / 2)] ?? square?.cells[0];
+      const power = five && state.unlocked.includes("prism") ? "prism"
+        : intersection && state.unlocked.includes("flywheel") ? "flywheel"
+        : four ? "jet" : square ? "scarab" : undefined;
+      if (!power) continue;
+      const anchors = power === "scarab" ? component.filter(group => group.kind === "square").flatMap(group => group.cells) : cells;
+      const origin = [firstWave ? to : undefined, firstWave ? from : undefined, intersection, center, ...anchors].find(cell => cell && anchors.some(member => key(member) === key(cell)) && isSymbol(at(board, cell)))!;
       const tile = at(board, origin)!;
-      const previousPower = isSpecial(tile);
-      if (five && state.unlocked.includes("prism")) tile.power = "prism";
-      else if (cross && state.unlocked.includes("flywheel")) tile.power = "flywheel";
-      else if (four) tile.jet = four[0].row === four[1].row ? "row" : "column";
-      else continue;
-      if (!previousPower) stabilizeGlitch(tile, origin, collections);
+      if (power === "jet" && four?.kind !== "square") tile.jet = four?.kind;
+      else if (power !== "jet") tile.power = power;
+      stabilizeGlitch(tile, origin, collections);
       delete tile.cycleBaseKind;
       createdThisTurn.add(tile.id);
-      powersCreated.push({ cell: origin, power: tile.power ?? "jet" });
-      stats.powersCreated[tile.power ?? "jet"]++;
+      powersCreated.push({ cell: origin, power });
+      stats.powersCreated[power] = (stats.powersCreated[power] ?? 0) + 1;
       if (tile.jet) jetsCreated.push(origin);
     }
     // A freshly created power is visible in this step but cannot detonate this turn.
@@ -639,7 +801,7 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
     const jets: TurnStep["jets"] = [];
     const effects: NonNullable<TurnStep["effects"]> = [];
     const sequence: NonNullable<TurnStep["sequence"]> = [];
-    type DamageEvent = { kind: "match" | "power" | "prism"; clears: Map<string, Cell>; adjacency: Map<string, Cell>; direct: Map<string, Cell>; wetTargets: Map<string, Cell>; eligibleWetTargets: Map<string, Cell>; wetOrigin: boolean; after: number };
+    type DamageEvent = { kind: "match" | "power" | "prism"; clears: Map<string, Cell>; adjacency: Map<string, Cell>; direct: Map<string, Cell>; wetTargets: Map<string, Cell>; eligibleWetTargets: Map<string, Cell>; wetOrigin: boolean; after: number; firstImpact?: Map<string, number> };
     const events: DamageEvent[] = [];
     // Only the powers explicitly created by this Prism combo inherit its water.
     const wetPrismCopies = new Set<number>();
@@ -651,26 +813,37 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
       claimed.add(key(cell)); event.clears.set(key(cell), cell);
     };
     if (bomb && iterations === 1) {
+      hitRelay(from);
       const event = newEvent("power");
       event.direct.set(key(from), from);
       if (!state.crust[from.row][from.col] && !isPod(at(board, from))) claim(from, event);
     }
     for (const component of matchComponents(groups)) {
       const event = newEvent("match");
-      event.wetOrigin = component.some(group => group.some(wasWet));
-      for (const cell of component.flat()) { event.adjacency.set(key(cell), cell); claim(cell, event); }
+      event.wetOrigin = component.some(group => group.cells.some(wasWet));
+      for (const cell of component.flatMap(group => group.cells)) {
+        hitRelay(cell);
+        event.adjacency.set(key(cell), cell);
+        claim(cell, event);
+      }
     }
     const fireJet = (cell: Cell, direction: Direction) => { jets.push({ cell, direction }); sequence.push({ kind: "jet", index: jets.length - 1 }); };
     const fireEffect = (effect: NonNullable<TurnStep["effects"]>[number]) => { effects.push(effect); sequence.push({ kind: "effect", index: effects.length - 1 }); };
     const queue: Cell[] = [...removal.values()];
-    const addHits = (hits: Cell[], event: DamageEvent) => {
+    const addHits = (hits: Cell[], event: DamageEvent, impact?: number) => {
       for (const hit of hits) {
-        event.wetTargets.set(key(hit), hit);
-        if (state.crust[hit.row][hit.col] > 0 || isPod(at(board, hit))) event.direct.set(key(hit), hit);
+        if (state.relays && !playable(occupancy, hit)) continue;
+        hitRelay(hit);
+        const hitKey = key(hit);
         const occupant = at(board, hit);
+        event.wetTargets.set(hitKey, hit);
+        if ((state.crust[hit.row][hit.col] > 0 || isPod(occupant)) && !event.direct.has(hitKey)) {
+          event.direct.set(hitKey, hit);
+          if (impact !== undefined) (event.firstImpact ??= new Map()).set(hitKey, impact);
+        }
         if (isPod(occupant) || isCrate(occupant)) continue;
         if (occupant?.power === "prism" && !selectedPrisms.has(occupant.id)) continue;
-        if (!removal.has(key(hit))) removal.set(key(hit), hit);
+        if (!removal.has(hitKey)) removal.set(hitKey, hit);
         claim(hit, event);
         queue.push(hit);
       }
@@ -684,7 +857,7 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
         let wet = event.wetOrigin || wasWet(origin);
         for (let n = axis + step; n >= 0 && n < BOARD_SIZE; n += step) {
           const cell = direction === "row" ? { row: origin.row, col: n } : { row: n, col: origin.col };
-          if (!playable(state.mask, cell)) continue;
+          if (!playable(occupancy, cell)) continue;
           if (wasWet(cell)) wet = true;
           if (wet) event.eligibleWetTargets.set(key(cell), cell);
         }
@@ -694,9 +867,13 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
       const left = at(board, from)!; const right = at(board, to)!;
       const comboName = [left.power ?? "jet", right.power ?? "jet"].sort().join("+");
       stats.combinations[comboName] = (stats.combinations[comboName] ?? 0) + 1;
-      stats.powersActivated[left.power ?? "jet"]++;
-      stats.powersActivated[right.power ?? "jet"]++;
+      for (const tile of [left, right]) {
+        const power = tile.power ?? "jet";
+        stats.powersActivated[power] = (stats.powersActivated[power] ?? 0) + 1;
+      }
       countedPowerActivations.add(left.id); countedPowerActivations.add(right.id);
+      hitRelay(from);
+      hitRelay(to);
       fired.add(left.id); fired.add(right.id);
       const event = newEvent("power");
       event.wetOrigin = wasWet(from) || wasWet(to) || carriedWetPowers.has(left.id) || carriedWetPowers.has(right.id);
@@ -711,7 +888,9 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
       } else if (left.power === "prism" || right.power === "prism") {
         const partner = left.power === "prism" ? right : left;
         if (event.wetOrigin) wetPrismCopies.add(partner.id);
-        const target = partner.kind as SymbolKind;
+        const beforeMatch = left.power === "prism" ? swappedTo : swappedFrom;
+        const target = beforeMatch.kind as SymbolKind;
+        const convertedTo = partner.jet ? "jet" : partner.power === "scarab" ? "scarab" : "flywheel";
         const hits = board.flatMap((row, r) => row.flatMap((tile, c) => isSymbol(tile) && tile.kind === target ? [{ row: r, col: c }] : []));
         for (const hit of hits) event.wetTargets.set(key(hit), hit);
         for (const cell of hits) {
@@ -721,16 +900,41 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
           if (event.wetOrigin) wetPrismCopies.add(tile.id);
           convertedOriginals.set(tile.id, tile.kind as SymbolKind);
           if (partner.jet) tile.jet = partner.jet;
-          else tile.power = "flywheel";
+          else tile.power = convertedTo === "scarab" ? "scarab" : "flywheel";
         }
         // This snapshot lets the rainbow rays visibly turn symbols into powers
         // before any of the copied powers fire in the following clear step.
         record("convert", hits, [], [{ cell: left.power === "prism" ? from : to, power: "prism", targets: hits, selected: target,
-          convertedTo: partner.jet ? "jet" : "flywheel" }], [], [], [], [], [], collections);
+          convertedTo }], [], [], [], [], [], collections);
         collections.length = 0;
         // Conversion is not a power hit. The copied powers each make their own event.
         for (const hit of hits) { if (!removal.has(key(hit))) removal.set(key(hit), hit); queue.push(hit); }
         fired.delete(partner.id); // The original partner joins the same chain.
+      } else if (scarabSwap) {
+        const origin = left.power === "scarab" ? from : to;
+        const partner = left.power === "scarab" ? right : left;
+        const unavailable = (cell: Cell) => removal.has(key(cell)) || protectedCells.has(key(cell));
+        const landings = scarabTargets(state, origin, unavailable, partner.jet);
+        if (partner.power === "scarab") {
+          const reserved = new Set(landings.map(key));
+          const otherLandings = scarabTargets(state, to, cell => unavailable(cell) || reserved.has(key(cell)));
+          fireEffect({ cell: origin, power: "scarab", targets: landings });
+          fireEffect({ cell: to, power: "scarab", targets: otherLandings });
+          addHits([...landings, ...otherLandings], event);
+        } else for (const landing of landings) {
+          const carried = partner.jet ?? "flywheel";
+          fireEffect({ cell: origin, power: "scarab", targets: [landing], carried });
+          if (partner.jet) {
+            fireJet(landing, partner.jet);
+            wetJetRay(landing, partner.jet, event);
+            addHits(jetCells(landing, partner.jet, state.mask), event, sequence.length - 1);
+          } else {
+            const hits = area(landing, 1, state.mask);
+            fireEffect({ cell: landing, power: "flywheel", targets: hits });
+            addHits(hits, event, sequence.length - 1);
+          }
+        }
+        // One damage event deduplicates overlapping landings. Each obstacle reveals at its first impact.
       } else if (left.power === "flywheel" && right.power === "flywheel") {
         const hits = area(to, 2, state.mask); fireEffect({ cell: to, power: "flywheel", targets: hits }); addHits(hits, event);
       } else if (left.power === "flywheel" || right.power === "flywheel") {
@@ -753,13 +957,24 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
       const cell = queue[head++]; const tile = at(board, cell);
       if (!tile || !isSpecial(tile) || fired.has(tile.id) || protectedCells.has(key(cell)) || tile.power === "prism" && !selectedPrisms.has(tile.id)) continue;
       fired.add(tile.id);
-      if (!countedPowerActivations.has(tile.id)) { stats.powersActivated[tile.power ?? "jet"]++; countedPowerActivations.add(tile.id); }
+      hitRelay(cell);
+      if (!countedPowerActivations.has(tile.id)) {
+        const power = tile.power ?? "jet";
+        stats.powersActivated[power] = (stats.powersActivated[power] ?? 0) + 1;
+        countedPowerActivations.add(tile.id);
+      }
       const event = newEvent(tile.power === "prism" ? "prism" : "power");
       event.wetOrigin = wasWet(cell) || carriedWetPowers.has(tile.id) || wetPrismCopies.has(tile.id);
       event.clears.set(key(cell), cell);
       if (event.wetOrigin) event.wetTargets.set(key(cell), cell);
       if (tile.jet) { fireJet(cell, tile.jet); wetJetRay(cell, tile.jet, event); addHits(jetCells(cell, tile.jet, previous.mask), event); }
       if (tile.power === "flywheel") { const hits = area(cell, 1, state.mask); fireEffect({ cell, power: "flywheel", targets: hits, converted: convertedOriginals.has(tile.id) }); addHits(hits, event); }
+      if (tile.power === "scarab") {
+        const hits = scarabTargets(state, cell, target => protectedCells.has(key(target)) || removal.has(key(target)));
+        fireEffect({ cell, power: "scarab", targets: hits,
+          ...(convertedOriginals.has(tile.id) ? { converted: true } : {}) });
+        addHits(hits, event);
+      }
       if (tile.power === "prism") {
         const target = !direct && iterations === 1 && activated.some(member => key(member) === key(cell))
           ? key(cell) === key(from) && isSymbol(swappedTo) ? swappedTo.kind
@@ -778,6 +993,12 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
     const crustEvents: NonNullable<TurnStep["crustEvents"]> = [];
     const spread: Cell[] = [];
     const freedByWetEvent = new Map<(typeof events)[number], Cell[]>();
+    const collectObstacleHit = <Hit extends { cell: Cell }>(byImpact: Map<number, Hit[]>, event: DamageEvent, hit: Hit) => {
+      const after = event.firstImpact?.get(key(hit.cell)) ?? event.after;
+      const hits = byImpact.get(after);
+      if (hits) hits.push(hit);
+      else byImpact.set(after, [hit]);
+    };
     for (const event of events) {
       const candidates = new Map(event.direct);
       if (event.kind === "match" || event.kind === "prism") for (const cell of (event.kind === "match" ? event.adjacency : event.clears).values()) {
@@ -786,38 +1007,38 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
         if (event.kind === "prism" && !isSymbol(at(board, cell))) continue;
         for (const neighbor of orthogonal(cell)) if (state.crust[neighbor.row][neighbor.col] > 0) candidates.set(key(neighbor), neighbor);
       }
-      const hits: { cell: Cell; hp: number }[] = [];
+      const saltByImpact = new Map<number, NonNullable<TurnStep["crustEvents"]>[number]["hits"]>();
       for (const cell of candidates.values()) if (state.crust[cell.row][cell.col] > 0) {
         state.crust[cell.row][cell.col]--;
         stats.saltHits++;
         crustHits.set(key(cell), cell);
-        hits.push({ cell: { ...cell }, hp: state.crust[cell.row][cell.col] });
+        collectObstacleHit(saltByImpact, event, { cell: { ...cell }, hp: state.crust[cell.row][cell.col] });
         if (state.crust[cell.row][cell.col] === 0) {
           stats.saltBlocksBroken++;
           if (event.wetOrigin || event.eligibleWetTargets.has(key(cell))) freedByWetEvent.set(event, [...(freedByWetEvent.get(event) ?? []), cell]);
           if ((state.goals.crust ?? 0) > 0) { state.goals.crust!--; collections.push({ cell, kind: "crust" }); }
         }
       }
-      if (hits.length) crustEvents.push({ after: event.after, hits });
+      for (const [after, hits] of saltByImpact) crustEvents.push({ after, hits });
       const podCandidates = new Map(event.direct);
       if (event.kind === "match" || event.kind === "prism") for (const cell of (event.kind === "match" ? event.adjacency : event.clears).values()) {
         if (event.kind === "prism" && !isSymbol(at(board, cell))) continue;
         for (const neighbor of orthogonal(cell)) if (isPod(at(board, neighbor))) podCandidates.set(key(neighbor), neighbor);
       }
-      const podDamage: { cell: Cell; hp: number; id: number }[] = [];
+      const podsByImpact = new Map<number, NonNullable<TurnStep["podEvents"]>[number]["hits"]>();
       for (const cell of podCandidates.values()) {
         const tile = at(board, cell);
         if (!isPod(tile)) continue;
         tile!.hp = Math.max(0, (tile!.hp ?? 2) - 1);
         stats.seedpodHits++; podHits.set(key(cell), cell);
-        podDamage.push({ cell: { ...cell }, hp: tile!.hp, id: tile!.id });
+        collectObstacleHit(podsByImpact, event, { cell: { ...cell }, hp: tile!.hp, id: tile!.id });
         if (tile!.hp === 0) {
           stats.seedpodsOpened++;
           if ((state.goals.seedpod ?? 0) > 0) { state.goals.seedpod!--; collections.push({ cell, kind: "seedpod" }); }
           board[cell.row][cell.col] = null; openedPods.push(cell);
         }
       }
-      if (podDamage.length) podEvents.push({ after: event.after, hits: podDamage });
+      for (const [after, hits] of podsByImpact) podEvents.push({ after, hits });
     }
     // Resolve salt first. A power that strikes salt cracks it, but cannot wet
     // the net underneath in the same clear wave, even if another power also hits.
@@ -852,10 +1073,32 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
       convertedOriginals.delete(tile.id);
       board[cell.row][cell.col] = null; cleared.set(key(cell), cell); removed.push(cell);
     }
+    const relaysOpened: number[] = [];
+    const relayChanges: RelayChange[] = [];
+    state.relays?.forEach((relay, index) => {
+      if (relaysHit.has(index)) {
+        relay.open = true;
+        relaysOpened.push(index);
+        return;
+      }
+      const hits = groupHits.get(index);
+      if (!hits || !relay.lit) return;
+      const before = relay.lit;
+      const after = before.map((lit, input) => hits.has(input) ? relay.mode === "xor" ? !lit : true : lit);
+      const changedInputs = after.flatMap((lit, input) => lit !== before[input] ? [input] : []);
+      const litCount = after.filter(Boolean).length;
+      relay.lit = after;
+      relay.open = relay.mode === "and" ? litCount === after.length : relay.mode === "or" ? litCount > 0 : litCount === 1;
+      if (changedInputs.length) relayChanges.push({ index, changedInputs });
+      if (relay.open) relaysOpened.push(index);
+    });
+    if (relaysOpened.length) occupancy = occupancyMask(state.mask, state.relays);
     record("clear", [...removed, ...openedPods], jets, effects, sequence, [...crustHits.values()], crustEvents, [...podHits.values()], podEvents, collections, spread);
-    settle(board, state.mask, state.crust); record("fall");
+    if (relaysOpened.length) steps[steps.length - 1].relaysOpened = relaysOpened;
+    if (relayChanges.length) steps[steps.length - 1].relayChanges = relayChanges;
+    settle(board, occupancy, state.crust); record("fall");
     deliverAtExits();
-    groups = matches(board); forced = [];
+    groups = matches(board, state.squareMatches); forced = [];
   }
   };
   // Cargo exits at every bottom edge of the authored board mask. Salt is
@@ -874,16 +1117,16 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
       if (!deliveries.length) break;
       record("deliver", deliveries.map(item => item.cell), [], [], [], [], [], [], [], credits);
       steps[steps.length - 1].deliveries = deliveries;
-      settle(board, state.mask, state.crust); record("fall");
+      settle(board, occupancy, state.crust); record("fall");
     }
   }
   resolveGroups(initial, bomb ? [from] : activated);
-  let refill = fill(board, state.mask, state.seed, state.nextId, false, state.symbols, state.crust, state.symbolCycle);
+  let refill = fill(board, occupancy, state.seed, state.nextId, false, state.symbols, state.crust, state.symbolCycle, state.squareMatches);
   state.seed = refill.seed; state.nextId = refill.nextId;
   record(refill.shuffled ? "shuffle" : "refill");
   let refillShuffled = refill.shuffled;
   const routes = state.currents ?? (state.current ? [{id:"main",closure:"loop" as const,cells:state.current}] : []);
-  const activeRoutes = routes.filter(route => !route.cells.some(cell => state.crust[cell.row][cell.col] > 0));
+  const activeRoutes = routes.filter(route => !route.cells.some(cell => !playable(occupancy, cell) || state.crust[cell.row][cell.col] > 0));
   if (action.kind === "swap" && activeRoutes.length) {
     const before = copy(board), motions: CurrentMotion[] = [];
     for (const route of activeRoutes) route.cells.forEach((from,index) => {
@@ -894,20 +1137,21 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
     record("current", activeRoutes.flatMap(route=>route.cells));
     steps[steps.length-1].currentMotions = motions;
     steps[steps.length-1].currentRouteIds = activeRoutes.map(route=>route.id);
-    const currentGroups = matches(board);
+    const currentGroups = matches(board, state.squareMatches);
     if (currentGroups.length) {
       resolveGroups(currentGroups, []);
-      refill = fill(board, state.mask, state.seed, state.nextId, false, state.symbols, state.crust, state.symbolCycle);
+      refill = fill(board, occupancy, state.seed, state.nextId, false, state.symbols, state.crust, state.symbolCycle, state.squareMatches);
       state.seed = refill.seed; state.nextId = refill.nextId;
       record(refill.shuffled ? "shuffle" : "refill");
       refillShuffled ||= refill.shuffled;
     } else {
       // A carried crate can reach a bottom exit without making a match.
+      const beforeDelivery = steps.length;
       deliverAtExits();
-      const deliveryGroups = matches(board);
-      if (deliveryGroups.length) {
-        resolveGroups(deliveryGroups, []);
-        refill = fill(board, state.mask, state.seed, state.nextId, false, state.symbols, state.crust, state.symbolCycle);
+      const deliveryGroups = matches(board, state.squareMatches);
+      if (deliveryGroups.length) resolveGroups(deliveryGroups, []);
+      if (deliveryGroups.length || (state.squareMatches && steps.length > beforeDelivery)) {
+        refill = fill(board, occupancy, state.seed, state.nextId, false, state.symbols, state.crust, state.symbolCycle, state.squareMatches);
         state.seed = refill.seed; state.nextId = refill.nextId;
         record(refill.shuffled ? "shuffle" : "refill");
         refillShuffled ||= refill.shuffled;
@@ -928,10 +1172,10 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
     }
     record("glitch", transformed);
     steps[steps.length - 1].glitchTransformed = transformed;
-    const glitchGroups = matches(board);
+    const glitchGroups = matches(board, state.squareMatches);
     if (glitchGroups.length) {
       resolveGroups(glitchGroups, []);
-      refill = fill(board, state.mask, state.seed, state.nextId, false, state.symbols, state.crust, state.symbolCycle);
+      refill = fill(board, occupancy, state.seed, state.nextId, false, state.symbols, state.crust, state.symbolCycle, state.squareMatches);
       state.seed = refill.seed; state.nextId = refill.nextId;
       record(refill.shuffled ? "shuffle" : "refill");
       refillShuffled ||= refill.shuffled;
@@ -954,10 +1198,10 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
     record("symbolCycle", transformed);
     steps[steps.length - 1].transformedCells = transformed;
     if (transformed.length) {
-      const cycleGroups = matches(board);
+      const cycleGroups = matches(board, state.squareMatches);
       if (cycleGroups.length) {
         resolveGroups(cycleGroups, []);
-        refill = fill(board, state.mask, state.seed, state.nextId, false, state.symbols, state.crust, state.symbolCycle);
+        refill = fill(board, occupancy, state.seed, state.nextId, false, state.symbols, state.crust, state.symbolCycle, state.squareMatches);
         state.seed = refill.seed; state.nextId = refill.nextId;
         record(refill.shuffled ? "shuffle" : "refill");
         refillShuffled ||= refill.shuffled;
@@ -982,11 +1226,11 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
   }
   state.status = Object.values(state.goals).every(value => value === 0) ? "won" : state.moves === 0 ? "lost" : "playing";
   let shuffled = refillShuffled;
-  if (state.status === "playing" && !hasLegalMove(board)) {
-    const fresh = newBoard(state.seed, state.nextId, state.mask, state.symbols, state.crust, board, state.symbolCycle);
+  if (state.status === "playing" && !hasLegalMove(board, state.squareMatches)) {
+    const fresh = newBoard(state.seed, state.nextId, occupancy, state.symbols, state.crust, board, state.symbolCycle, state.squareMatches);
     state.board = fresh.board; state.seed = fresh.seed; state.nextId = fresh.nextId; shuffled = true;
     stats.reshuffles++;
-    steps.push({ kind: "shuffle", board: copy(state.board), crust: copyCrust(state.crust), ...(state.symbolCycle ? { symbolCycle: { ...state.symbolCycle } } : {}), cells: [], jets: [], goals: { ...state.goals }, keeperCharge: state.keeperCharge });
+    steps.push({ kind: "shuffle", board: copy(state.board), crust: copyCrust(state.crust), ...(state.relays ? { relays: state.relays.map(copyRelay) } : {}), ...(state.symbolCycle ? { symbolCycle: { ...state.symbolCycle } } : {}), cells: [], jets: [], goals: { ...state.goals }, keeperCharge: state.keeperCharge });
   }
   if (refillShuffled) stats.reshuffles++;
   return { state, valid: true, cleared: [...cleared.values()], jetsCreated, powersCreated, keeperJets, shuffled, steps, stats };

@@ -1,6 +1,6 @@
 {
   "rulesVersion": "signal-phase-1",
-  "contentVersion": "chapter-10-1",
+  "contentVersion": "chapter-14-1",
   "levels": [
     {
       "id": "pumpHouse",
@@ -494,13 +494,213 @@
     },
     {
       "id": "resolveTheEcho",
-      "moves": 29,
+      "moves": 32,
       "chapter": "raida"
     },
     {
       "id": "openTheSkyway",
       "moves": 30,
       "chapter": "raida"
+    },
+    {
+      "id": "wingedSignal",
+      "moves": 24,
+      "chapter": "skyPoint"
+    },
+    {
+      "id": "twinDispatches",
+      "moves": 24,
+      "chapter": "skyPoint"
+    },
+    {
+      "id": "brassArray",
+      "moves": 25,
+      "chapter": "skyPoint"
+    },
+    {
+      "id": "freightTerrace",
+      "moves": 24,
+      "chapter": "skyPoint"
+    },
+    {
+      "id": "twinBeacons",
+      "moves": 23,
+      "chapter": "skyPoint"
+    },
+    {
+      "id": "sunCourt",
+      "moves": 22,
+      "chapter": "skyPoint"
+    },
+    {
+      "id": "brassLocks",
+      "moves": 23,
+      "chapter": "skyPoint"
+    },
+    {
+      "id": "prismGallery",
+      "moves": 24,
+      "chapter": "skyPoint"
+    },
+    {
+      "id": "evidenceLift",
+      "moves": 24,
+      "chapter": "skyPoint"
+    },
+    {
+      "id": "restoreTheRelay",
+      "moves": 26,
+      "chapter": "skyPoint"
+    },
+    {
+      "id": "silentHoist",
+      "moves": 10,
+      "chapter": "observatory"
+    },
+    {
+      "id": "twinReceivers",
+      "moves": 14,
+      "chapter": "observatory"
+    },
+    {
+      "id": "upperGantry",
+      "moves": 18,
+      "chapter": "observatory"
+    },
+    {
+      "id": "saltWorks",
+      "moves": 20,
+      "chapter": "observatory"
+    },
+    {
+      "id": "seedVault",
+      "moves": 22,
+      "chapter": "observatory"
+    },
+    {
+      "id": "mirrorPool",
+      "moves": 17,
+      "chapter": "observatory"
+    },
+    {
+      "id": "eastGallery",
+      "moves": 22,
+      "chapter": "observatory"
+    },
+    {
+      "id": "meridian",
+      "moves": 25,
+      "chapter": "observatory"
+    },
+    {
+      "id": "nightWatch",
+      "moves": 24,
+      "chapter": "observatory"
+    },
+    {
+      "id": "openTheFallsRoute",
+      "moves": 27,
+      "chapter": "observatory"
+    },
+    {
+      "id": "stillLip",
+      "moves": 22,
+      "chapter": "waterfall"
+    },
+    {
+      "id": "splitChute",
+      "moves": 23,
+      "chapter": "waterfall"
+    },
+    {
+      "id": "whiteCrust",
+      "moves": 21,
+      "chapter": "waterfall"
+    },
+    {
+      "id": "siltBaskets",
+      "moves": 24,
+      "chapter": "waterfall"
+    },
+    {
+      "id": "crossedSluices",
+      "moves": 22,
+      "chapter": "waterfall"
+    },
+    {
+      "id": "rainbowPool",
+      "moves": 20,
+      "chapter": "waterfall"
+    },
+    {
+      "id": "saltCurtain",
+      "moves": 23,
+      "chapter": "waterfall"
+    },
+    {
+      "id": "counterweightRun",
+      "moves": 23,
+      "chapter": "waterfall"
+    },
+    {
+      "id": "lowerRace",
+      "moves": 24,
+      "chapter": "waterfall"
+    },
+    {
+      "id": "restoreTheCascade",
+      "moves": 24,
+      "chapter": "waterfall"
+    },
+    {
+      "id": "twinBolts",
+      "moves": 12,
+      "chapter": "gatesOfMoloch"
+    },
+    {
+      "id": "basaltSteps",
+      "moves": 16,
+      "chapter": "gatesOfMoloch"
+    },
+    {
+      "id": "eitherWatch",
+      "moves": 14,
+      "chapter": "gatesOfMoloch"
+    },
+    {
+      "id": "splitGuard",
+      "moves": 19,
+      "chapter": "gatesOfMoloch"
+    },
+    {
+      "id": "thirdBolt",
+      "moves": 21,
+      "chapter": "gatesOfMoloch"
+    },
+    {
+      "id": "balanceLock",
+      "moves": 16,
+      "chapter": "gatesOfMoloch"
+    },
+    {
+      "id": "doubleWatch",
+      "moves": 21,
+      "chapter": "gatesOfMoloch"
+    },
+    {
+      "id": "watchCurrent",
+      "moves": 22,
+      "chapter": "gatesOfMoloch"
+    },
+    {
+      "id": "oldOrders",
+      "moves": 24,
+      "chapter": "gatesOfMoloch"
+    },
+    {
+      "id": "openTheLavaRoute",
+      "moves": 27,
+      "chapter": "gatesOfMoloch"
     }
   ]
 }

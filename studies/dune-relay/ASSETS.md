@@ -196,3 +196,16 @@ Walking sheet (`stylized-concept`): Production four-column/two-row sheet with ei
 Portrait (`identity-preserve`): Exact same beetle from generated sheet; Fieldkeeper portrait supplies circular parchment/gold-rim format only. Clear close head-and-shoulders view facing left, curled antennae inside medallion, olive-bronze chitin, black eyes, navy coat, cream cravat, rust waistcoat and edge of oxblood ledger below face. Serious helpful expression, crisp ink and flat watercolor readable at 48 pixels. Transparent outside circle; no lettering, labels, scenery or glow.
 
 Source generation IDs: castle `e5aad0b4-b9aa-4eee-9b92-75206a4ae808`; walking sheet `e18abb57-deb8-4d5c-8cd6-b74b27b8203d`; portrait `4846fe6b-0b0e-4809-a070-50c9c55467f3`. No existing asset was overwritten.
+
+## Sky Point Castle Scarab playtest art
+
+The built-in ImageGen tool produced the approved brass-winged Scarab with a turquoise body on transparent background.
+
+- [Source PNG](docs/assets/sky-scarab-source.png) preserves the approved 1254 × 1254 RGBA export byte for byte. Its SHA-256 is `9f8ac9bb4de9558e4fbe259957670174e20358b5e02d8591ce8e7bc9df58f799`.
+- [Runtime sprite](public/sprites/sky-scarab.png) uses a uniform Lanczos resize to 226 × 226 pixels on a 256 × 256 transparent canvas. The 15-pixel transparent border keeps the wings clear at tile size. The board displays the original matching symbol under the sprite so its color stays visible.
+
+## Sky Point Castle playtest backdrop
+
+The built-in ImageGen tool generated the approved eastern relay terrace. The [original PNG](docs/assets/sky-point-castle-source.png) preserves the 1672 × 941 export byte for byte. Its SHA-256 is `2586827e16c18c26590e5e9c6e59fcc965580bedae2d62cf05fafe912b232c51`. The [generation record](docs/assets/sky-point-castle-provenance.json) preserves the exact prompt, visual references reviewed, and layout notes.
+
+The [preview backdrop](public/sky-point-castle.webp) uses a same-size WebP encode at quality 88. The standalone Scarab boards use it as a backdrop. The source remains available for a later map scene.
