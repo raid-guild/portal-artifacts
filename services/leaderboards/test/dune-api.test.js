@@ -389,6 +389,30 @@ test('Sky campaign API gates, old cohorts, new arrivals, active finish, replay, 
       assert.equal((await post('/attempts',{...newBody,attemptId:randomUUID()})).status,503);
       pass=true;
       skyProfile=finished.profile;
+      if (to==='skyPoint') {
+        const levelId='twinBeacons', pathFor=id=>`/attempts/${id}`;
+        const prefix=content.levels.slice(0,104).map(level=>level.id);
+        skyProfile={...skyProfile,revision:skyProfile.revision+1,
+          campaign:deriveCampaign(prefix,skyProfile.campaign.coins,skyProfile.campaign)};
+        await pool.query('UPDATE artifact_leaderboards.dune_profiles SET profile=$2 WHERE player_id=$1',[accountId,skyProfile]);
+        const old={attemptId:randomUUID(),levelId,boosters:[],companionId:'artificer',contentVersion:'chapter-14-1'};
+        const current={...old,attemptId:randomUUID(),contentVersion:content.contentVersion};
+        for (const body of [old,current]) {
+          const prepared=await ok(await post('/attempts',body));
+          const retry=await ok(await post('/attempts',body));
+          assert.equal(retry.attemptId,prepared.attemptId);
+          assert.equal(retry.contentVersion,body.contentVersion);
+          await ok(await post(pathFor(body.attemptId)+'/activate',{expectedRevision:prepared.profile.revision}));
+        }
+        const finish=(body,remainingMoves)=>post(pathFor(body.attemptId)+'/finish',{levelId,remainingMoves,contentVersion:body.contentVersion});
+        assert.equal((await finish(current,22)).status,400);
+        assert.equal((await finish(old,24)).status,400);
+        const restoredWin=await ok(await finish(old,23));
+        assert.equal(restoredWin.reward,89);
+        assert.equal((await ok(await finish(old,23))).alreadyFinished,true);
+        assert.equal((await ok(await finish(current,21))).reward,0);
+        skyProfile=restoredWin.profile;
+      }
       const ending=to+'Ending';
       const finale=deriveCampaign(content.levels.slice(0,boundary).map(level=>level.id),skyProfile.campaign.coins,{...skyProfile.campaign,[ending]:'film'});
       skyProfile={...skyProfile,revision:skyProfile.revision+1,campaign:finale};
