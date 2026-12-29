@@ -139,7 +139,7 @@ export function createSkyPointLevels({ crossBoardCurrent, currentPerimeter }: Cu
       crates: [13, 25, 41],
     })),
     twinBeacons: campaignLevel("twinBeacons", "Twin Beacons", "Beacon records recovered", authoredBoard({
-      seed: 11577, moves: 23, goals: { water: 30, seedpod: 4 },
+      seed: 11577, moves: 21, goals: { water: 30, seedpod: 4 },
       layout: ".###.###./####.####/#########/#########/.#######./#########/#########/####.####/.###.###.",
       currents: [loop("L1133", 1, 1, 3, 3, true), loop("R1537", 1, 5, 3, 7, false)],
       pods: [21, 27, 62, 66],
@@ -150,13 +150,13 @@ export function createSkyPointLevels({ crossBoardCurrent, currentPerimeter }: Cu
       currents: [loop("R3355", 3, 3, 5, 5, false)],
     })),
     brassLocks: campaignLevel("brassLocks", "Brass Locks", "The channels are open", authoredBoard({
-      seed: 11701, moves: 23, goals: { water: 34, crust: 6 },
+      seed: 11701, moves: 21, goals: { water: 34, crust: 6 },
       layout: "...###.../.#######./#########/#########/.#######./#########/#########/.#######./...###...",
       currents: [crossBoardCurrent(2, true, "E2"), crossBoardCurrent(3, false, "W3"), crossBoardCurrent(6, true, "E6")],
       salt: [22, 26, 42, 46, 63, 65], twoHitSalt: [22, 26, 42, 46],
     })),
     prismGallery: campaignLevel("prismGallery", "Prism Gallery", "The call comes into focus", authoredBoard({
-      seed: 11848, moves: 24, goals: { water: 32, key: 22, seedpod: 3 },
+      seed: 11848, moves: 22, goals: { water: 32, key: 22, seedpod: 3 },
       layout: "..#####../.#######./.#######./#########/###...###/#########/.#######./.#######./..#####..",
       currents: [loop("L1236", 1, 2, 3, 6, true), loop("R5276", 5, 2, 7, 6, false)],
       pods: [23, 25, 64],
@@ -168,7 +168,7 @@ export function createSkyPointLevels({ crossBoardCurrent, currentPerimeter }: Cu
       crates: [12, 16, 34], salt: [32, 36, 62, 64, 66], twoHitSalt: [62, 64, 66],
     })),
     restoreTheRelay: campaignLevel("restoreTheRelay", "Restore the Relay", "The sky relay answers", authoredBoard({
-      seed: 111006, moves: 26, goals: { water: 40, crate: 4, crust: 6 },
+      seed: 111006, moves: 24, goals: { water: 40, crate: 4, crust: 6 },
       layout: ".#.###.#./#########/#########/#########/#########/#########/#########/#########/#########",
       currents: [loop("L2177", 2, 1, 7, 7, true), loop("R3355", 3, 3, 5, 5, false)],
       crates: [12, 14, 16, 44], salt: [31, 37, 42, 46, 72, 76], twoHitSalt: [31, 37, 72, 76],

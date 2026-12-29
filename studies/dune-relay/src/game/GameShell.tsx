@@ -28,7 +28,7 @@ import { chapterLevelLabel, chapterReplayReady, isChapterFinalLevel, replayAllow
 import { useInstallApp } from "./useInstallApp";
 import { InstallDialog } from "./InstallDialog";
 import { ModalCloseButton } from "./ModalCloseButton";
-import { CHAPTER_ARRIVALS, CHAPTER_FINALES } from "./chapterFinales";
+import { CHAPTER_FINALES } from "./chapterFinales";
 import { KingdomMapViewport } from "./KingdomMapViewport";
 import { pendingKingdomPreview } from "./kingdomPreview";
 
@@ -219,7 +219,12 @@ export default function GameShell() {
   const tutorialReturnFocus = useRef<string | null>(null);
   const tutorialBoardFocus = useRef(false);
   const [filmBlocked, setFilmBlocked] = useState(false);
-  const [filmReady, setFilmReady] = useState(false);
+  const [filmReady, setFilmReady] = useState<string | null>(null);
+  const filmPlay = useRef<((retry?: boolean) => void) | null>(null);
+  const skyTravel = useRef<{ generation: number } | null>(null);
+  const [skyTravelGeneration, setSkyTravelGeneration] = useState<number | null>(null);
+  const atlasSelection = useRef<{ destination: NewDestination; generation: number } | null>(null);
+  const skyPassReturn = useRef<{ destination: NewDestination; generation: number; acknowledge: boolean; fromAtlas: boolean } | null>(null);
   const [sceneIssue, setSceneIssue] = useState<string | null>(null);
   const [revealing, setRevealing] = useState(false);
   const skipReveal = useRef<(() => void) | null>(null);
@@ -239,6 +244,7 @@ export default function GameShell() {
   const saveRef = useRef<Save>({ ...EMPTY_SAVE, completed: [], companions: [] });
   const cloudRef = useRef<{ accountId: string; profile: cloudApi.CloudProfile; pending: cloudApi.CloudOperation[]; syncing: boolean } | null>(null);
   const cloudGeneration = useRef(0);
+  const skyTravelBusy = skyTravelGeneration !== null && skyTravelGeneration === cloudGeneration.current;
   const farmlandGeneration = useRef(0);
   const passGeneration = useRef(0);
   const passRequest = useRef(0);
@@ -263,10 +269,9 @@ export default function GameShell() {
   const authorizing = useRef(false);
   const gateOpenedPending = useRef(false);
   const displayRegion=visitedRegion??save.region;
-  const arrival = finaleReplay ? null : arrivalDestination(save);
-  const filmKind: Region = finaleReplay?.region ?? arrival ?? closingDestination(save, "film") ?? (save.raidaEnding === "film" ? "raida" : save.balloonEnding === "film" ? "balloon" : save.collectionEnding === "celebration" ? "collection" : save.riverEnding === "film" ? "river" : save.castleEnding === "film" ? "castle" : save.townEnding === "film" ? "town" : save.farmlandEnding === "film" ? "farmland" : save.demoEnding === "film" ? "gatehouse" : save.transition?.from === "caravan" ? "caravan" : "oasis");
-  const filmContent = arrival ? CHAPTER_ARRIVALS[arrival] : CHAPTER_FINALES[filmKind];
-  const filmIdentity = finaleReplay ? `replay-${finaleReplay.token}` : `${arrival ? "arrival" : "closing"}-${filmKind}-${cloudGeneration.current}`;
+  const filmKind: Region = finaleReplay?.region ?? closingDestination(save, "film") ?? (save.raidaEnding === "film" ? "raida" : save.balloonEnding === "film" ? "balloon" : save.collectionEnding === "celebration" ? "collection" : save.riverEnding === "film" ? "river" : save.castleEnding === "film" ? "castle" : save.townEnding === "film" ? "town" : save.farmlandEnding === "film" ? "farmland" : save.demoEnding === "film" ? "gatehouse" : save.transition?.from === "caravan" ? "caravan" : "oasis");
+  const filmContent = CHAPTER_FINALES[filmKind];
+  const filmIdentity = finaleReplay ? `replay-${finaleReplay.token}` : `closing-${filmKind}-${cloudGeneration.current}`;
   const liveFilmIdentity = useRef<string | null>(null);
   liveFilmIdentity.current = overlay === "film" ? filmIdentity : null;
 
@@ -381,8 +386,8 @@ export default function GameShell() {
   const selectedTrack = playtest ? playtestTrack : trackPreference;
   const effectiveTrack = selectedTrack === "auto" || unlockedTracks.includes(selectedTrack) ? selectedTrack : "auto";
   useEffect(() => {
-    if (ready) sound.current?.setScene(displayRegion, effectiveTrack, overlay === "film");
-  }, [ready, displayRegion, effectiveTrack, overlay]);
+    if (ready) sound.current?.setScene(overlay === "film" && filmContent?.silent ? filmKind : displayRegion, effectiveTrack, overlay === "film", filmContent?.silent === true);
+  }, [ready, displayRegion, effectiveTrack, overlay, filmKind, filmContent]);
 
   useEffect(() => {
     if (settings || tutorialLibrary || tutorialSession || overlay !== null || wipe !== "hidden" || mode !== "puzzle" || document.hidden || sceneIssue) recordPause(); else recordResume();
@@ -396,51 +401,99 @@ export default function GameShell() {
   }, [settings, tutorialLibrary, tutorialSession, overlay, wipe, mode, sceneIssue]);
 
   useEffect(() => {
-    if (overlay !== "film") { setFilmReady(false); return; }
+    setFilmReady(null);
+    setFilmBlocked(false);
+    if (overlay !== "film") return;
     let cancelled = false;
     void waitForGameIdle().then(() => {
       if (cancelled) return;
       logDiagnostic("film-renderer-idle");
-      setFilmReady(true);
+      setFilmReady(filmIdentity);
     });
     return () => { cancelled = true; };
-  }, [overlay]);
+  }, [overlay, filmIdentity]);
 
   useEffect(() => {
-    if (overlay !== "film" || !filmReady || !film.current) return;
+    if (overlay !== "film" || filmReady !== filmIdentity || !film.current || !filmContent) return;
     const video = film.current;
-    logDiagnostic("film-source-attached", { film: filmKind });
+    const source = assetUrl(filmContent.source);
+    video.defaultMuted = filmContent.silent === true || muted;
+    video.muted = video.defaultMuted;
+    video.playsInline = true;
+    video.volume = sfxVolume;
+    video.src = source;
+    logDiagnostic("film-source-attached", { film: filmKind, source, muted: video.muted, inline: video.playsInline });
     return () => {
       video.pause(); video.removeAttribute("src"); video.load();
-      logDiagnostic("film-source-released", { film: filmKind });
+      logDiagnostic("film-source-released", { film: filmKind, source });
     };
-  }, [overlay, filmReady, filmIdentity]);
+  }, [overlay, filmReady, filmIdentity, filmContent]);
 
   useEffect(() => {
-    if (overlay !== "film" || !filmReady || wipe !== "hidden" || !film.current) return;
+    const video = film.current;
+    if (!video || overlay !== "film") return;
+    video.muted = filmContent?.silent === true || muted;
+    video.volume = sfxVolume;
+  }, [overlay, filmIdentity, filmContent, muted, sfxVolume]);
+
+  useEffect(() => {
+    if (overlay !== "film" || filmReady !== filmIdentity || wipe !== "hidden" || !film.current) return;
     let cancelled = false;
     let playGeneration = 0;
+    let needsGesture = false;
     const video = film.current;
-    setFilmBlocked(false);
-    video.muted = muted;
-    video.volume = sfxVolume;
-    const play = () => {
-      if (cancelled || document.hidden || video.ended) return;
+    let frameId: number | undefined;
+    const playingVisible = () => !cancelled && !document.hidden && !video.paused &&
+      film.current === video && liveFilmIdentity.current === filmIdentity;
+    const reportFrame: VideoFrameRequestCallback = (_now, frame) => {
+      if (cancelled) return;
+      if (playingVisible()) {
+        logDiagnostic("film-frame-presented", { film: filmKind, source: video.currentSrc, mediaTime: frame.mediaTime });
+      } else frameId = video.requestVideoFrameCallback(reportFrame);
+    };
+    const progress = () => {
+      if (!playingVisible() || video.currentTime <= 0 || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
+      video.removeEventListener("timeupdate", progress);
+      // Older browsers expose playback progress without compositor frame callbacks.
+      logDiagnostic("film-playback-progress", { film: filmKind, source: video.currentSrc, mediaTime: video.currentTime });
+    };
+    if (typeof video.requestVideoFrameCallback === "function") frameId = video.requestVideoFrameCallback(reportFrame);
+    else video.addEventListener("timeupdate", progress);
+    const play = (retry = false) => {
+      if (cancelled || document.hidden || video.ended || (!retry && needsGesture)) return;
       const generation = ++playGeneration;
+      if (retry && video.error) video.load();
       void video.play().then(() => {
-        if (!cancelled && generation === playGeneration) logDiagnostic("film-playing", { film: filmKind });
+        if (cancelled || generation !== playGeneration) return;
+        needsGesture = false;
+        setFilmBlocked(false);
+        logDiagnostic("film-playing", { film: filmKind });
       }).catch(error => {
-        if (!cancelled && generation === playGeneration) { logDiagnostic("film-play-failed", { message: String(error).slice(0, 160) }); setFilmBlocked(true); }
+        if (cancelled || generation !== playGeneration) return;
+        needsGesture = true;
+        logDiagnostic("film-play-failed", { film: filmKind, message: String(error).slice(0, 160) });
+        setFilmBlocked(true);
       });
     };
-    const visibility = () => {
-      if (document.hidden) { playGeneration++; video.pause(); logDiagnostic("film-paused-hidden"); }
-      else if (!video.ended) { logDiagnostic("film-resume-visible"); play(); }
-    };
+    const hide = () => { playGeneration++; video.pause(); logDiagnostic("film-paused-hidden", { film: filmKind }); };
+    const resume = () => { if (video.paused) play(); };
+    const visibility = () => { if (document.hidden) hide(); else resume(); };
+    filmPlay.current = play;
     document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", resume);
     play();
-    return () => { cancelled = true; playGeneration++; document.removeEventListener("visibilitychange", visibility); video.pause(); };
-  }, [overlay, filmReady, muted, sfxVolume, wipe, filmIdentity]);
+    return () => {
+      cancelled = true; playGeneration++;
+      if (frameId !== undefined) video.cancelVideoFrameCallback(frameId);
+      video.removeEventListener("timeupdate", progress);
+      filmPlay.current = null;
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", resume);
+      video.pause();
+    };
+  }, [overlay, filmReady, wipe, filmIdentity]);
 
   function recordPause() { if (activeRecord.current && activeSince.current !== null) { activeRecord.current = { ...activeRecord.current, activeMs: activeRecord.current.activeMs + Math.max(0, performance.now() - activeSince.current) }; activeSince.current = null; storeRecord(); } }
   function recordResume() { if (activeRecord.current?.outcome === "playing" && activeSince.current === null && !document.hidden) activeSince.current = performance.now(); }
@@ -1155,7 +1208,7 @@ export default function GameShell() {
     }
   }
   function overlayForSave(value: Save): Overlay {
-    if (arrivalDestination(value) || closingDestination(value, "film")) return "film";
+    if (closingDestination(value, "film")) return "film";
     if (closingDestination(value, "thanks")) return "relayThanks";
     return value.raidaEnding === "film" || value.balloonEnding === "film" ? "film"
       : value.collectionEnding === "celebration" ? "film"
@@ -1178,6 +1231,7 @@ export default function GameShell() {
       : value.oasisTransition === "film" ? "film"
       : value.oasisTransition === "keeper" ? "handoff"
       : value.oasisTransition === "atlas" ? "atlas"
+      : isNewDestination(value.region) && value[NEW_DESTINATIONS[value.region].ready] && !value.completed.includes(NEW_DESTINATIONS[value.region].first) ? "relayGuide"
       : null;
   }
   function requestGameFullscreen(source: "intro" | "manual" = "manual") {
@@ -1240,6 +1294,8 @@ export default function GameShell() {
     else if (installApp.isAppWindow) lockLandscape();
     const unlocked = sound.current?.unlock();
     void unlocked?.then(() => sound.current?.play("ui"));
+    const arrival = arrivalDestination(saveRef.current);
+    if (arrival) { travelSky(arrival); return; }
     const enteringOverlay = overlayForSave(saveRef.current);
     void transitionTo(() => { setOverlay(enteringOverlay); setAttempt(value => value + 1); }, enteringOverlay !== "film");
   }
@@ -1771,19 +1827,16 @@ export default function GameShell() {
     persist(normalizeSave({ ...saveRef.current, demoEnding: "film" }));
     setOverlay("film");
   }
+  function completeFilm(reason: "ended" | "skip", video = film.current) {
+    if (wipe !== "hidden" || transitioning.current || liveFilmIdentity.current !== filmIdentity) return;
+    if (reason === "ended" && (video !== film.current || (filmContent?.silent && !video?.ended))) return;
+    if (reason === "skip") void sound.current?.unlock();
+    liveFilmIdentity.current = null;
+    logDiagnostic(reason === "ended" ? "film-ended" : "film-skipped", { film: filmKind, source: filmContent?.source ?? "", mediaTime: video?.currentTime ?? 0 });
+    if (finaleReplay) finishFinaleReplay(finaleReplay.token);
+    else finishFilm();
+  }
   function finishFilm() {
-    if (liveFilmIdentity.current !== filmIdentity || (arrival && transitioning.current)) return;
-    if (arrival) {
-      const current = saveRef.current;
-      if (arrivalDestination(current) !== arrival) return;
-      const ready = advanceChapterTransition(current, "arrival", "ready");
-      if (ready === current || !ready[NEW_DESTINATIONS[arrival].ready]) return;
-      liveFilmIdentity.current = null;
-      film.current?.pause();
-      persist(ready);
-      void transitionTo(() => { setMode("map"); setOverlay("relayGuide"); setAttempt(value => value + 1); });
-      return;
-    }
     const closing = closingDestination(saveRef.current, "film");
     if (closing) {
       const { ending } = NEW_DESTINATIONS[closing];
@@ -1812,8 +1865,33 @@ export default function GameShell() {
     checkpoint("film", "keeper");
     setOverlay("handoff");
   }
+  function travelSky(destination: NewDestination) {
+    void sound.current?.unlock();
+    if (transitioning.current || saveRef.current.transition?.to !== destination) return;
+    const account = cloudRef.current, generation = cloudGeneration.current;
+    void transitionTo(() => {
+      if (account !== cloudRef.current || generation !== cloudGeneration.current || saveRef.current.transition?.to !== destination) return;
+      const { stage } = saveRef.current.transition;
+      if (stage !== "handoff" && stage !== "atlas" && stage !== "arrival") return;
+      // Queue each checkpoint in the order the campaign API accepts it.
+      if (stage === "handoff") persist(advanceChapterTransition(saveRef.current, "handoff", "atlas"));
+      if (saveRef.current.transition?.stage === "atlas") persist(advanceChapterTransition(saveRef.current, "atlas", "arrival"));
+      persist(advanceChapterTransition(saveRef.current, "arrival", "ready"));
+      if (!saveRef.current[NEW_DESTINATIONS[destination].ready]) return;
+      atlasSelection.current = null;
+      setVisitedRegion(null);
+      setMode("map"); setOverlay("relayGuide"); setAttempt(value => value + 1);
+    });
+  }
+  function selectedSkyFromAtlas(destination: NewDestination) {
+    return atlasSelection.current?.destination === destination && atlasSelection.current.generation === cloudGeneration.current;
+  }
   function acceptHandoff() {
-    if (isNewDestination(saveRef.current.transition?.to)) {
+    void sound.current?.unlock();
+    const destination = saveRef.current.transition?.to;
+    if (isNewDestination(destination)) {
+      if (saveRef.current.transition?.stage !== "handoff") return;
+      if (selectedSkyFromAtlas(destination)) { travelSky(destination); return; }
       persist(advanceChapterTransition(saveRef.current, "handoff", "atlas"));
       setOverlay("atlas");
       return;
@@ -1829,17 +1907,9 @@ export default function GameShell() {
     setOverlay("atlas");
   }
   function travelToCaravan() {
-    if (isNewDestination(saveRef.current.transition?.to)) {
-      const account = cloudRef.current, generation = cloudGeneration.current;
-      void transitionTo(() => {
-        if (account !== cloudRef.current || generation !== cloudGeneration.current) return;
-        const next = advanceChapterTransition(saveRef.current, "atlas", "arrival");
-        if (!arrivalDestination(next)) return;
-        persist(next);
-        setMode("map"); setOverlay("film"); setAttempt(value => value + 1);
-      }, false);
-      return;
-    }
+    void sound.current?.unlock();
+    const destination = saveRef.current.transition?.to;
+    if (isNewDestination(destination)) { travelSky(destination); return; }
     if (saveRef.current.transition?.from === "collection" || saveRef.current.transition?.from === "balloon") { persist(advanceChapterTransition(saveRef.current, "atlas", "arrival")); persist(advanceChapterTransition(saveRef.current, "arrival", "ready")); void transitionTo(() => { setMode("map"); setOverlay(null); setAttempt(value => value + 1); }); return; }
     if (saveRef.current.transition?.from === "river") { persist(advanceChapterTransition(saveRef.current, "atlas", "arrival")); void transitionTo(() => { setMode("map"); setOverlay(null); setAttempt(value => value + 1); }); return; }
     if (saveRef.current.transition?.from === "castle") { persist(advanceChapterTransition(saveRef.current, "atlas", "arrival")); void transitionTo(() => { setMode("map"); setOverlay(null); setAttempt(value => value + 1); }); return; }
@@ -1922,6 +1992,7 @@ export default function GameShell() {
     finally {if(token===replayToken.current) launching.current=false;}
   }
   async function launchFinaleReplay() {
+    void sound.current?.unlock();
     if(resetPending.current){setReplayError('Resolve the pending Start over request before replaying.');setResetConfirm(true);setResetDeferred(false);return;}
     if (launching.current || transitioning.current || mode!=="map" || overlay!=="replayBriefing" || !replayChoices.includes(replaySelection) || !isChapterFinalLevel(replaySelection)) return;
     const region=LEVELS[replaySelection].chapter??"oasis";
@@ -1945,6 +2016,7 @@ export default function GameShell() {
     finally {if(token===replayToken.current){launching.current=false;setReplayChecking(false);}}
   }
   function launchPlaytestFinaleReplay() {
+    void sound.current?.unlock();
     if (!playtest || transitioning.current || !isChapterFinalLevel(replaySelection)) return;
     const region=LEVELS[replaySelection].chapter??"oasis";
     if (!CHAPTER_FINALES[region]) return;
@@ -2054,7 +2126,7 @@ export default function GameShell() {
         setMode("map"); setPuzzle(null); setAttempt(value => value + 1); setOverlay(relayFilm || skyFilm || collectionCelebration ? "film" : relayThanks ? "relayThanks" : collectionOpen ? "collectionOpen" : balloonOpen ? "balloonOpen" : raidaOpen ? "raidaOpen" : chapterEnd ? "film" : harvestOpen ? "harvestOpen" : townOpen ? "townOpen" : castleOpen ? "castleOpen" : riverOpen ? "riverOpen" : null);
       }, !(chapterEnd || collectionCelebration || skyFilm || relayFilm));
   }
-  function finish() { leaveBoard("left-board"); }
+  function finish() { void sound.current?.unlock(); leaveBoard("left-board"); }
   function previewTransition(kind: "oasis" | "caravan" | "gatehouse") {
     if (!playtest || transitioning.current) return;
     abandonRecord("preview-transition"); activeRecord.current = null;
@@ -2417,9 +2489,60 @@ export default function GameShell() {
     if (saveRef.current.riverEnding !== "done") return;
     travelToChapter("river","collection");
   }
+  async function beginNewSky(region: NewDestination, acknowledge = false, fromAtlas = overlay === "kingdom") {
+    void sound.current?.unlock();
+    const generation = cloudGeneration.current;
+    if (skyTravel.current?.generation === generation || transitioning.current) return;
+    const destination = NEW_DESTINATIONS[region];
+    if (!saveRef.current.completed.includes(destination.previous)) return;
+    const request = { generation };
+    const account = cloudRef.current;
+    const sameSession = () => cloudRef.current === account && cloudGeneration.current === generation;
+    const requireAccess = () => {
+      if (!sameSession()) return;
+      skyPassReturn.current = { destination: region, generation, acknowledge, fromAtlas };
+      setOverlay("dunePass");
+    };
+    skyTravel.current = request;
+    setSkyTravelGeneration(generation);
+    try {
+      if (!playtest) {
+        if (account?.pending.length) {
+          await flushCloud(true);
+          if (!sameSession()) return;
+          if (account.pending.length) {
+            setPassError(lastCloudError.current ?? "Sync the last chapter before travelling.");
+            requireAccess();
+            return;
+          }
+        }
+        if ((await verifyTownPass()) !== "allowed") { requireAccess(); return; }
+        if (!sameSession()) return;
+      }
+      skyPassReturn.current = null;
+      let current = saveRef.current;
+      if (current[destination.ready]) { visitRegion(region); return; }
+      if (current.transition && current.transition.to !== region) return;
+      if (acknowledge && current[destination.previousEnding] === "thanks") {
+        persist(normalizeSave({ ...current, [destination.previousEnding]: "done" }));
+        current = saveRef.current;
+      }
+      if (current[destination.previousEnding] !== "done") return;
+      atlasSelection.current = fromAtlas ? { destination: region, generation } : null;
+      if (!current.transition) persist(normalizeSave({ ...current, transition: { from: destination.from, to: region, stage: "handoff" } }));
+      if (arrivalDestination(saveRef.current) || (fromAtlas && saveRef.current.transition?.stage === "atlas")) travelSky(region);
+      else setOverlay(overlayForSave(saveRef.current));
+    } finally {
+      if (skyTravel.current === request) {
+        skyTravel.current = null;
+        setSkyTravelGeneration(null);
+      }
+    }
+  }
   async function beginSky(region: "balloon" | "raida" | NewDestination) {
-    const destination = isNewDestination(region) ? NEW_DESTINATIONS[region] : null;
-    const endpoint = destination?.previous ?? (region === "balloon" ? "openTheSkyRoute" : "openTheCloudRoute");
+    if (isNewDestination(region)) { await beginNewSky(region); return; }
+    void sound.current?.unlock();
+    const endpoint = region === "balloon" ? "openTheSkyRoute" : "openTheCloudRoute";
     if (!saveRef.current.completed.includes(endpoint)) return;
     const account=cloudRef.current,generation=cloudGeneration.current;
     if (!playtest) {
@@ -2427,16 +2550,7 @@ export default function GameShell() {
       if ((await verifyTownPass())!=="allowed") { if (cloudRef.current===account && generation===cloudGeneration.current) setOverlay("dunePass"); return; }
       if (cloudRef.current!==account || generation!==cloudGeneration.current) return;
     }
-    if (destination && isNewDestination(region)) {
-      const current = saveRef.current;
-      if (current[destination.ready]) { visitRegion(region); return; }
-      if (current[destination.previousEnding] !== "done" || current.transition && current.transition.to !== region) return;
-      if (!current.transition) persist(normalizeSave({ ...current, transition: { from: destination.from, to: region, stage: "handoff" } }));
-      setOverlay(overlayForSave(saveRef.current));
-      return;
-    }
     if (saveRef.current[region === "balloon" ? "balloonReady" : "raidaReady"]) { visitRegion(region); return; }
-    if (isNewDestination(region)) return;
     if (saveRef.current.transition?.to===region) { travelToChapter(region === "balloon" ? "collection" : "balloon",region); return; }
     if (saveRef.current[region === "balloon" ? "collectionEnding" : "balloonEnding"]!=="done") return;
     persist(normalizeSave({...saveRef.current,transition:{from:region === "balloon" ? "collection" : "balloon",to:region,stage:"handoff"}}));
@@ -2459,12 +2573,21 @@ export default function GameShell() {
     if (!farmlandEligible) return <p className="farmland-status">Complete all 30 demo levels on this Portal account to unlock Farmland.</p>;
     return <button className="farmland-action" onClick={() => void unlockFarmland()}>Unlock Farmland →</button>;
   }
+  function exitPassAccess() {
+    if (skyTravelBusy) return;
+    const request = skyPassReturn.current;
+    skyPassReturn.current = null;
+    if (request?.generation === cloudGeneration.current && request.acknowledge) {
+      setOverlay(overlayForSave(saveRef.current));
+    } else setOverlay("kingdom");
+  }
   function passAccess() {
+    const travel = skyPassReturn.current?.generation === cloudGeneration.current ? skyPassReturn.current : null;
     if (cloudRef.current?.pending.length) return <><p role="alert">{lastCloudError.current ?? "Your progress needs to sync before this chapter opens."}</p><button className="farmland-action" onClick={()=>void flushCloud(true)} disabled={cloudStatus==="syncing"}>Retry sync →</button></>;
     if (!cloudRef.current || cloudStatus === "expired") return <><p>Sign in through RaidGuild Portal to claim the Dune Pass. Your guest progress stays on this device.</p><a className="farmland-action" href={cloudApi.PORTAL_LOGIN_URL}>Sign in with Portal →</a></>;
     if (passChecking && !campaignPass) return <p role="status">Checking Dune Pass access…</p>;
     if (passError) return <><p role="alert">Dune Pass access could not be checked: {passError}</p><button className="farmland-action" onClick={() => void refreshPass(true)} disabled={passChecking}>{passChecking ? "Checking…" : "Retry access check"}</button></>;
-    if (campaignPass?.state === "active") return <><p>Your Dune Pass is active. Continue to the next chapter.</p><button className="farmland-action" onClick={() => void (saveRef.current.gatesOfMolochEnding === "done" ? setOverlay("kingdom") : saveRef.current.waterfallEnding === "done" ? beginSky("gatesOfMoloch") : saveRef.current.observatoryEnding === "done" ? beginSky("waterfall") : saveRef.current.completed.includes("restoreTheRelay") ? beginSky("observatory") : saveRef.current.completed.includes("openTheSkyway") ? beginSky("skyPoint") : saveRef.current.completed.includes("openTheCloudRoute") ? beginSky("raida") : saveRef.current.completed.includes("openTheSkyRoute") ? beginSky("balloon") : saveRef.current.completed.includes("openTheCollectionRoute") ? beginCollection() : saveRef.current.completed.includes("openTheUpstreamRoute") ? beginRiver() : saveRef.current.completed.includes("openTheMarket") ? beginCastle() : beginTown())} disabled={passChecking}>Continue journey →</button></>;
+    if (campaignPass?.state === "active") return <><p>Your Dune Pass is active. Continue to the next chapter.</p><button className="farmland-action" onClick={() => void (travel ? beginNewSky(travel.destination, travel.acknowledge, travel.fromAtlas) : saveRef.current.gatesOfMolochEnding === "done" ? setOverlay("kingdom") : saveRef.current.waterfallEnding === "done" ? beginSky("gatesOfMoloch") : saveRef.current.observatoryEnding === "done" ? beginSky("waterfall") : saveRef.current.completed.includes("restoreTheRelay") ? beginSky("observatory") : saveRef.current.completed.includes("openTheSkyway") ? beginSky("skyPoint") : saveRef.current.completed.includes("openTheCloudRoute") ? beginSky("raida") : saveRef.current.completed.includes("openTheSkyRoute") ? beginSky("balloon") : saveRef.current.completed.includes("openTheCollectionRoute") ? beginCollection() : saveRef.current.completed.includes("openTheUpstreamRoute") ? beginRiver() : saveRef.current.completed.includes("openTheMarket") ? beginCastle() : beginTown())} disabled={passChecking || skyTravelBusy}>Continue journey →</button></>;
     if (campaignPass?.state === "unavailable" || passError || !campaignPass) return <><p role="status">Dune Pass access could not be checked. Your current campaign is safe.</p>{passError && <p>{passError}</p>}<button className="farmland-action" onClick={() => void refreshPass(true)} disabled={passChecking}>{passChecking ? "Checking…" : "Retry access check"}</button></>;
     return <><p>Claim the Dune Pass in the RaidGuild store. Pay what you want, including $0 with Portal login. Chapter 5 is ready.</p>{campaignPass.storeUrl ? <a className="farmland-action" href={campaignPass.storeUrl}>Open the Dune Pass store →</a> : <p>The store link is not available yet.</p>}<button className="quiet" onClick={() => void refreshPass(true)} disabled={passChecking}>{passChecking ? "Checking…" : "Check access"}</button></>;
   }
@@ -2651,16 +2774,18 @@ export default function GameShell() {
       })()}
       {overlay==='toolBuy' && toolBuying && <div className="scrim"><div className="dialog-card tool-buy" role="dialog" aria-modal="true" aria-label={`Buy ${TOOLS.find(item=>item.kind===toolBuying)?.title}`}><div className="modal-sticky-header"><span className="speaker">IN-GAME TOOL</span><ModalCloseButton label="Cancel tool purchase" disabled={toolBusy || Boolean(purchaseJournal.current)} onClick={()=>{setToolBuying(null);setToolError(null);setOverlay(null);}}/></div><h2>{TOOLS.find(item=>item.kind===toolBuying)?.title}</h2><img src={assetUrl(TOOLS.find(item=>item.kind===toolBuying)!.image as `/${string}`)} alt=""/><p>{TOOLS.find(item=>item.kind===toolBuying)?.instruction}</p><p>{TOOL_PRICE} coins · {save.coins.toLocaleString('en-US')} available</p>{toolError&&<p role="alert">{toolError}</p>}<div className="briefing-actions"><button className="quiet" disabled={toolBusy || Boolean(purchaseJournal.current)} onClick={()=>{setToolBuying(null);setToolError(null);setOverlay(null);}}>Cancel</button><button className="primary" disabled={toolBusy || save.coins<TOOL_PRICE} onClick={()=>void buyTool(toolBuying)}>{purchaseJournal.current?'Retry purchase':`Buy · ${TOOL_PRICE} coins`}</button></div></div></div>}
       {overlay === "film" && <div className={`film-screen${filmContent?.backdrop ? " film-with-backdrop" : ""}`}>
-        {filmContent?.backdrop && <img className="film-backdrop" src={assetUrl(filmContent.backdrop)} alt="" onError={event => { event.currentTarget.hidden = true; }} />}
-        {filmContent && <video key={filmIdentity} ref={film} src={filmReady ? assetUrl(filmContent.source) : undefined} poster={assetUrl(filmContent.poster)} playsInline preload="metadata" onEnded={finaleReplay ? () => finishFinaleReplay(finaleReplay.token) : finishFilm} onLoadedMetadata={event => logDiagnostic("film-metadata", { film: filmKind, width: event.currentTarget.videoWidth, height: event.currentTarget.videoHeight })} onError={() => { logDiagnostic("film-media-error", { film: filmKind }); setFilmBlocked(true); }} aria-label={filmContent.label} />}
+        {filmContent?.backdrop && <img className="film-backdrop" style={{ pointerEvents: "none" }} src={assetUrl(filmContent.backdrop)} alt="" onError={event => { event.currentTarget.hidden = true; }} />}
+        {filmContent && <video key={filmIdentity} ref={film} style={{ pointerEvents: "none" }} poster={assetUrl(filmContent.poster)} playsInline preload="metadata" onEnded={event => completeFilm("ended", event.currentTarget)} onLoadedMetadata={event => logDiagnostic("film-metadata", { film: filmKind, width: event.currentTarget.videoWidth, height: event.currentTarget.videoHeight })} onError={event => { if (!event.currentTarget.error || liveFilmIdentity.current !== filmIdentity) return; logDiagnostic("film-media-error", { film: filmKind, source: filmContent.source, code: event.currentTarget.error.code }); setFilmBlocked(true); }} aria-label={filmContent.label} />}
         {filmContent && <div className="film-caption">{filmContent.caption}</div>}
-        {filmBlocked && <button className="primary film-play" onClick={() => { void film.current?.play().then(() => setFilmBlocked(false)).catch(() => setFilmBlocked(true)); }}>Play scene <span>▶</span></button>}
-        <button className="film-skip" disabled={Boolean(arrival && wipe !== "hidden")} onClick={finaleReplay ? () => finishFinaleReplay(finaleReplay.token) : finishFilm}>Skip scene →</button>
+        {filmBlocked && <div style={{ position: "absolute", inset: 0, zIndex: 1, display: "grid", placeItems: "center", pointerEvents: "none" }}>
+          <button className="primary" style={{ pointerEvents: "auto" }} disabled={wipe !== "hidden"} onClick={() => { void sound.current?.unlock(); filmPlay.current?.(true); }}>Play scene <span>▶</span></button>
+        </div>}
+        <button className="film-skip" style={{ zIndex: 1 }} disabled={wipe !== "hidden"} onClick={() => completeFilm("skip")}>Skip scene →</button>
       </div>}
       {overlay === "handoff" && <div className="scrim"><div className="dialog-card">
         <div className="speaker-row"><img className="speaker-avatar" src={handoff ? handoff.handoffHost.portrait : save.transition?.from === "balloon" || save.transition?.from === "collection" ? COMPANIONS.artificer.portrait : save.transition?.from === "river" ? assetUrl("/sprites/skiff-avatar.png") : save.transition?.from === "castle" ? assetUrl("/sprites/quartermaster-avatar.png") : save.transition?.from === "town" ? assetUrl("/sprites/towncrier-avatar.png") : save.transition?.from === "farmland" ? assetUrl("/sprites/fieldkeeper-avatar.png") : save.transition?.from === "gatehouse" ? assetUrl("/sprites/gatewright-avatar.png") : save.transition?.from === "caravan" ? assetUrl("/sprites/wayfinder-avatar.png") : assetUrl("/sprites/keeper-avatar.png")} alt="" /><span className="speaker">{handoff ? handoff.handoffHost.name.toUpperCase() : save.transition?.from === "balloon" || save.transition?.from === "collection" ? "THE ARTIFICER" : save.transition?.from === "river" ? "SKIFF" : save.transition?.from === "castle" ? "THE QUARTERMASTER" : save.transition?.from === "town" ? "THE TOWN CRIER" : save.transition?.from === "farmland" ? "THE FIELDKEEPER" : save.transition?.from === "gatehouse" ? "THE GATEWRIGHT" : save.transition?.from === "caravan" ? "THE WAYFINDER" : "THE KEEPER"}</span></div>
         {handoff ? <p>{handoff.handoff}</p> : save.transition?.from === "balloon" ? <p>The twin towers finally agree, but the shared cloud signal above them still changes. Queen Raida is coordinating the routes there. Meet her and decide how the party will cross.</p> : save.transition?.from === "collection" ? <p>The reservoirs lifted the airship. At the twin towers, the landing relays disagree. Find the Artificer at the balloon landing zone and compare the signals.</p> : save.transition?.from === "river" ? <p>The last bend brought us to the second oasis. The Artificer keeps its water collection nets, but the reservoirs are dry. Step onto the maintenance deck and help refill them before the balloon route can launch.</p> : save.transition?.from === "castle" ? <p>The castle manifest points upstream, where water has vanished from the route. Skiff has readied a repair boat. Follow the current together and see where the missing flow goes.</p> : save.transition?.from === "town" ? <p>The market records point to Castle Island across the river. The Quartermaster keeps the dock manifest. Let’s take our ledger to him and trace the missing shipments upstream.</p> : save.transition?.from === "farmland" ? <p>The harvest is moving, but the town ledger reports crates delivered to two different addresses. Take this tally to the Crier at the evening market. He knows the routes and can help us follow the missing castle shipments.</p> : save.transition?.from === "gatehouse" ? <p>The bridge is open, but the seed ledger is wrong: stores are sealed while the harvest route waits. The Fieldkeeper keeps the terrace records. Follow me across and ask him what was diverted.</p> : save.transition?.from === "caravan" ? <p>The beacon connects the desert road, but the river crossing is sealed. Walkers cannot carry the caravan over it. The Gatewright tends the bridge winches. Let’s bring her the keys and reopen the way into farmland.</p> : <p>Listen to that water. The pump can run without us now. Beyond the dunes, the walker train needs a marked route. Take the map, and find the Wayfinder. A shared road is how we carry this oasis to the rest of the kingdom.</p>}
-        <button className="primary" onClick={acceptHandoff}>Open the kingdom map <span>→</span></button>
+        <button className="primary" disabled={wipe !== "hidden"} onClick={acceptHandoff}>{save.transition && isNewDestination(save.transition.to) && selectedSkyFromAtlas(save.transition.to) ? `Travel to ${NEW_DESTINATIONS[save.transition.to].name}` : "Open the kingdom map"} <span>→</span></button>
       </div></div>}
       {(overlay === "atlas" || overlay === "kingdom") && <div className="atlas-screen" role="dialog" aria-label="Kingdom Map">
         <header className="atlas-header">
@@ -2715,8 +2840,8 @@ export default function GameShell() {
           {overlay === "atlas" && <button className="primary atlas-action" onClick={travelToCaravan}>{isNewDestination(save.transition?.to) ? `Travel to ${NEW_DESTINATIONS[save.transition.to].name}` : save.transition?.to === "raida" ? "Enter the cloud domain" : save.transition?.to === "balloon" ? "Visit the twin towers" : save.transition?.to === "collection" ? "Visit the Collection Station" : save.transition?.to === "river" ? "Board the river boat" : save.transition?.to === "castle" ? "Cross to Castle Island" : save.transition?.to === "town" ? "Travel to Town on the Hill" : save.transition?.to === "farmland" ? "Cross into Farmland" : save.transition?.to === "gatehouse" ? "Travel to the river bridge" : "Travel to the caravan"} <span>→</span></button>}
         </footer>
       </div>}
-      {overlay === "farmland" && <div className="scrim"><div className="dialog-card farmland-card"><div className="modal-sticky-header"><span className="speaker">THE ROAD BEYOND THE BRIDGE</span><ModalCloseButton label="Close kingdom access" onClick={()=>setOverlay("kingdom")}/></div><h2>Farmland · Chapter 4</h2><p>The gate is open. Farmland is the Portal login bonus for players who finish this 30-level demo. The seed stores and water terraces are ready to explore.</p>{farmlandAccess()}<button className="quiet" onClick={() => setOverlay("kingdom")}>Back to the kingdom map</button></div></div>}
-      {overlay === "dunePass" && <div className="scrim"><div className="dialog-card farmland-card" role="dialog" aria-modal="true" aria-label="Dune Pass"><div className="modal-sticky-header"><span className="speaker">THE ROAD CONTINUES</span><ModalCloseButton label="Close kingdom access" onClick={()=>setOverlay("kingdom")}/></div><h2>Dune Pass</h2>{passAccess()}<button className="quiet" onClick={() => setOverlay("kingdom")}>Back to the kingdom map</button></div></div>}
+      {overlay === "farmland" && <div className="scrim"><div className="dialog-card farmland-card"><div className="modal-sticky-header"><span className="speaker">THE ROAD BEYOND THE BRIDGE</span><ModalCloseButton label="Close kingdom access" onClick={exitPassAccess}/></div><h2>Farmland · Chapter 4</h2><p>The gate is open. Farmland is the Portal login bonus for players who finish this 30-level demo. The seed stores and water terraces are ready to explore.</p>{farmlandAccess()}<button className="quiet" onClick={exitPassAccess}>{skyPassReturn.current?.acknowledge ? "Back to chapter ending" : "Back to the kingdom map"}</button></div></div>}
+      {overlay === "dunePass" && <div className="scrim"><div className="dialog-card farmland-card" role="dialog" aria-modal="true" aria-label="Dune Pass"><div className="modal-sticky-header"><span className="speaker">THE ROAD CONTINUES</span><ModalCloseButton label="Close kingdom access" onClick={exitPassAccess}/></div><h2>Dune Pass</h2>{passAccess()}<button className="quiet" onClick={exitPassAccess}>{skyPassReturn.current?.acknowledge ? "Back to chapter ending" : "Back to the kingdom map"}</button></div></div>}
       {overlay === "party" && <div className="scrim"><div className="party-card" role="dialog" aria-modal="true" aria-label="Raid Party">
         <div className="modal-sticky-header"><div><div className="eyebrow">THE RAID PARTY</div><h2>Those who keep the road open</h2></div><ModalCloseButton label="Close Raid Party" disabled={save.castleReady && !save.activeCompanion} onClick={()=>setOverlay(null)}/></div>
         <div className="party-list modal-scroll-body">
@@ -2768,7 +2893,7 @@ export default function GameShell() {
         <div className="speaker-row"><img className="speaker-avatar" src={relayHost.portrait} alt=""/><span className="speaker">{relayHost.name}</span></div>
         <h2>{NEW_DESTINATIONS[relayRegion].name}</h2>
         <p>{NEW_DESTINATIONS[relayRegion].guide}</p>
-        <button className="primary" onClick={() => startLevel(NEW_DESTINATIONS[relayRegion].first)}>Begin the chapter →</button>
+        <button className="primary" onClick={() => { void sound.current?.unlock(); startLevel(NEW_DESTINATIONS[relayRegion].first); }}>Begin the chapter →</button>
         <button className="quiet" onClick={() => setOverlay(null)}>Explore the map</button>
       </div></div>}
       {overlay === "relayThanks" && thanksRegion && (() => {
@@ -2783,12 +2908,16 @@ export default function GameShell() {
           <div className="speaker-row"><img className="speaker-avatar" src={destination.host.portrait} alt=""/><span className="speaker">{destination.host.name.toUpperCase()}</span></div>
           <h2>{destination.finaleTitle}</h2>
           <p>{destination.finale}</p>
-          <button className="primary" onClick={() => { if (!acknowledge()) return; setOverlay("kingdom"); if (next) void beginSky(next); }}>{destination.onward} →</button>
-          <button className="quiet" onClick={() => { if (acknowledge()) setOverlay(null); }}>Stay here</button>
+          <button className="primary" disabled={skyTravelBusy || wipe !== "hidden"} onClick={() => {
+            if (skyTravel.current?.generation === cloudGeneration.current) return;
+            if (next) void beginNewSky(next, true);
+            else { void sound.current?.unlock(); if (acknowledge()) setOverlay("kingdom"); }
+          }}>{skyTravelBusy ? "Checking travel access…" : `${destination.onward} →`}</button>
+          <button className="quiet" disabled={skyTravelBusy} onClick={() => { if (skyTravel.current?.generation !== cloudGeneration.current && acknowledge()) setOverlay(null); }}>Stay here</button>
         </div></div>;
       })()}
       {overlay === "raidaGuide" && <div className="scrim"><div className="dialog-card"><div className="speaker-row"><img className="speaker-avatar" src={assetUrl("/sprites/raida-avatar.webp")} alt=""/><span className="speaker">QUEEN RAIDA · CLOUD DOMAIN</span></div><h2>One shared signal</h2><p>I took shape to help the kingdom coordinate its many routes. Here, every reed joins one rhythm: three moves as reeds, three as water, then back again. New reeds join the same phase. The signal can guide us; the decisions remain yours.</p><button className="primary" onClick={openRaida}>Enter the cloud domain <span>→</span></button></div></div>}
-      {overlay === "raidaOpen" && <div className="scrim demo-ending"><div className="dialog-card demo-thanks"><div className="speaker-row"><img className="speaker-avatar" src={assetUrl("/sprites/raida-avatar.webp")} alt=""/><span className="speaker">QUEEN RAIDA · SHARED ROUTE</span></div><h2>THE CLOUD ROUTE HOLDS</h2><p>The relays agree, and the party has learned to work with a changing signal. Sky Point Castle lies beyond this domain. Its warning never reached the mountain.</p><button className="primary" onClick={()=>{persist(normalizeSave({...saveRef.current,raidaEnding:"done"}));void beginSky("skyPoint");}}>See the next route <span>→</span></button><button className="quiet" onClick={()=>{persist(normalizeSave({...saveRef.current,raidaEnding:"done"}));setOverlay(null);}}>Stay with Raida</button></div></div>}
+      {overlay === "raidaOpen" && <div className="scrim demo-ending"><div className="dialog-card demo-thanks"><div className="speaker-row"><img className="speaker-avatar" src={assetUrl("/sprites/raida-avatar.webp")} alt=""/><span className="speaker">QUEEN RAIDA · SHARED ROUTE</span></div><h2>THE CLOUD ROUTE HOLDS</h2><p>The relays agree, and the party has learned to work with a changing signal. Sky Point Castle lies beyond this domain. Its warning never reached the mountain.</p><button className="primary" disabled={skyTravelBusy || wipe !== "hidden"} onClick={()=>void beginNewSky("skyPoint", true)}>{skyTravelBusy ? "Checking travel access…" : "See the next route"} <span>→</span></button><button className="quiet" disabled={skyTravelBusy} onClick={()=>{if (skyTravel.current?.generation === cloudGeneration.current) return; persist(normalizeSave({...saveRef.current,raidaEnding:"done"}));setOverlay(null);}}>Stay with Raida</button></div></div>}
       {overlay === "riverOpen" && <div className="scrim demo-ending"><div className="demo-confetti" data-paused={wipe !== "hidden"} aria-hidden="true">{Array.from({length:32},(_,index)=><span key={index} style={{"--x":`${(index*31+7)%100}%`,"--drift":`${(index*13%21)-10}cqw`,"--spin":`${360+index*29}deg`,"--delay":`${index%8*75}ms`,"--duration":`${2400+index%5*180}ms`,backgroundColor:["#ffd77d","#78dfca","#e8ad59","#df8b73"][index%4]} as CSSProperties}/>)}</div><div className="dialog-card demo-thanks"><div className="speaker-row"><img className="speaker-avatar" src={assetUrl("/sprites/skiff-avatar.png")} alt=""/><span className="speaker">SKIFF · THE UPSTREAM ROUTE</span></div><h2>THE RIVER ROUTE IS OPEN</h2><p>Skiff brings the repair boat to the second oasis. The Artificer needs help restarting dry collection nets so the balloon reservoirs can fill.</p><button className="primary" onClick={()=>{persist(normalizeSave({...saveRef.current,riverEnding:"done",transition:{from:"river",to:"collection",stage:"handoff"}}));persist(advanceChapterTransition(saveRef.current,"handoff","atlas"));setOverlay("atlas");}}>View the Collection Station route <span>→</span></button><button className="quiet" onClick={()=>{persist(normalizeSave({...saveRef.current,riverEnding:"done"}));setOverlay(null);}}>Return to the boat</button></div></div>}
       {overlay === "quartermaster" && <div className="scrim"><div className="dialog-card"><div className="speaker-row"><img className="speaker-avatar" src={assetUrl("/sprites/quartermaster-avatar.png")} alt=""/><span className="speaker">THE QUARTERMASTER · CASTLE DOCK</span></div><p>The town sent one manifest. My storehouse holds another. The water route runs upstream from this dock, but first we must clear the stores and reconcile the crates. Choose who leads your raid party; their familiar power will help us.</p><button className="primary" onClick={openCastle}>Choose your leader <span>→</span></button></div></div>}
       {overlay === "castleOpen" && <div className="scrim demo-ending"><div className="demo-confetti" data-paused={wipe !== "hidden"} aria-hidden="true">{Array.from({length:32},(_,index)=><span key={index} style={{"--x":`${(index*31+7)%100}%`,"--drift":`${(index*13%21)-10}cqw`,"--spin":`${360+index*29}deg`,"--delay":`${index%8*75}ms`,"--duration":`${2400+index%5*180}ms`,backgroundColor:["#ffd77d","#78dfca","#e8ad59","#df8b73"][index%4]} as CSSProperties}/>)}</div><div className="dialog-card demo-thanks"><div className="speaker-row"><img className="speaker-avatar" src={assetUrl("/sprites/quartermaster-avatar.png")} alt=""/><span className="speaker">THE QUARTERMASTER · UPSTREAM ROUTE</span></div><h2>THE UPSTREAM ROUTE IS OPEN</h2><p>The castle manifest is reconciled. Skiff’s boat waits upstream. Tap River Journey on the kingdom map to board.</p><button className="primary" onClick={()=>{persist(normalizeSave({...saveRef.current,castleEnding:"done",riverReady:false,transition:{from:"castle",to:"river",stage:"handoff"}}));persist(advanceChapterTransition(saveRef.current,"handoff","atlas"));setOverlay("atlas");}}>View the river route <span>→</span></button><button className="quiet" onClick={()=>{persist(normalizeSave({...saveRef.current,castleEnding:"done",riverReady:false}));setOverlay(null);}}>Stay on Castle Island</button></div></div>}

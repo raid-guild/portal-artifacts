@@ -20,7 +20,7 @@ const raida = ['sharedSignal','cloudCourtyard','echoGalleries','signalWindows','
 const cell = (row,col) => ({row,col});
 assert.deepEqual(LEVEL_ORDER.slice(80,100), [...balloon,...raida]);
 assert.equal(crypto.createHash('sha256').update(JSON.stringify(LEVEL_ORDER.slice(0,80).map(id=>LEVELS[id]))).digest('hex'), '070804634e0f00a8c131efbeecc3d779b08ea1a8c318f9046bc9d8a8f79d9dfc', 'existing 80 level definitions stay unchanged');
-assert.equal(contentVersion,'chapter-14-1');
+assert.equal(contentVersion,'chapter-14-2');
 assert.equal(serverContent.contentVersion,contentVersion);
 assert.equal(Object.keys(oldCaps).length,100);
 assert.equal(Object.keys(tunedCaps).length,100);

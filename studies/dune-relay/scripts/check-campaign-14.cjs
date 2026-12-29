@@ -176,7 +176,7 @@ function verifyLayout(level) {
 
 async function verify() {
   const rules = await import('../../../services/leaderboards/src/dune-rules.js');
-  assert.equal(contentVersion, 'chapter-14-1');
+  assert.equal(contentVersion, 'chapter-14-2');
   assert.equal(rules.content.contentVersion, contentVersion);
   assert.equal(LEVEL_ORDER.length, 140);
   assert.equal(new Set(LEVEL_ORDER).size, 140);

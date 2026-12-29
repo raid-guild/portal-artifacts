@@ -19,14 +19,15 @@ async function mockAccount(context,routes,fixture={oldIds,chapterIds,region:'rai
   const rules = await import('../../../services/leaderboards/src/dune-rules.js');
   const {chapterRewards,REWARD_CATALOG_VERSION} = await import('../../../services/leaderboards/src/dune-rewards.js');
   const previous = ['gatehouse','farmland','town','castle','river','collection','balloon','raida'];
-  if (fixture.region === 'observatory') previous.push('skyPoint','observatory');
+  const later = ['skyPoint','observatory','waterfall','gatesOfMoloch'];
+  previous.push(...later.slice(0,later.indexOf(fixture.region)+1));
   const original = {revision:100,campaignGeneration:1,imported:true,inventory,
     rewardClaims:{fieldToolkitV1:time},
     campaign:{...rules.emptyCampaign(),completed:fixture.oldIds,coins:initialCoins,region:fixture.region,activeCompanion:companion,
       oasisTransition:'ready',demoEnding:'done',
       companions:['keeper','wayfinder','gatewright','fieldkeeper','towncrier','artificer'],
       ...Object.fromEntries(previous.map(region => [region+'Ready',true])),
-      ...Object.fromEntries(previous.slice(1).map(region => [region+'Ending','done']))}};
+      ...Object.fromEntries(previous.slice(1).map(region => [region+'Ending','done'])), ...fixture.campaign}};
   if (fixture.legacy) {
     for (const region of ['waterfall','gatesOfMoloch']) {
       delete original.campaign[region+'Ready'];
@@ -35,7 +36,8 @@ async function mockAccount(context,routes,fixture={oldIds,chapterIds,region:'rai
   }
   let profile = rules.normalizeProfile(original);
   assert.deepEqual(profile.campaign.completed,fixture.oldIds);
-  assert.equal(profile.campaign.region,fixture.region);
+  const journey = fixture.campaign?.transition;
+  assert.equal(profile.campaign.region,journey?.stage === 'arrival' ? journey.to : fixture.region);
   assert.equal(profile.campaign.activeCompanion,companion);
   assert.equal(profile.campaign.coins,initialCoins);
   if (fixture.legacy) {
@@ -153,7 +155,7 @@ async function mockAccount(context,routes,fixture={oldIds,chapterIds,region:'rai
 
 const button = (page,name) => page.getByRole('button',{name});
 const atlas = page => page.locator('.atlas-route');
-const board = page => page.locator('canvas[data-play-ready="true"]');
+const board = page => page.locator('.frame[data-mode="puzzle"] canvas[data-play-ready="true"]');
 const wipe = page => page.locator('.awning-wipe').waitFor({state:'detached'});
 const enter = page => page.locator('.intro-card button.primary').click();
 
@@ -187,7 +189,7 @@ async function tapStop(page,levelId) {
   await clickCanvas(page,x,y);
 }
 
-async function arrive(page,account,region,name,{filmId,reload = false} = {}) {
+async function arrive(page,account,region,name,{reload = false} = {}) {
   const handoff = page.locator('.frame[data-overlay="handoff"] .dialog-card button.primary');
   const destination = atlas(page).getByRole('button',{name});
   await wipe(page);
@@ -196,22 +198,18 @@ async function arrive(page,account,region,name,{filmId,reload = false} = {}) {
     if (!(await destination.isVisible())) await button(page,'Kingdom Map').click();
     await destination.click();
   }
+  const opensAtlas = /Open the kingdom map/.test(await handoff.innerText());
   await handoff.click();
-  await page.locator('.atlas-action').click();
-  const video = page.locator('.film-screen video');
-  await video.waitFor();
-  if (filmId) await page.locator(`.film-screen video[src*="/${filmId}.mp4"]`).waitFor();
+  if (opensAtlas) await page.locator('.atlas-action').click();
+  await button(page,/Begin the chapter/).waitFor();
+  assert.equal(await page.locator('.film-screen video').count(),0,'Arrival opens the live destination map');
   if (reload) {
-    await until(() => account.snapshot().campaign.transition?.stage === 'arrival','Arrival recovery checkpoint missing');
-    const before = account.snapshot();
+    await until(() => account.snapshot().campaign[region+'Ready'],'Ready checkpoint missing before reload');
     await page.reload({waitUntil:'domcontentloaded'});
     await enter(page);
-    await video.waitFor();
-    assert.deepEqual(account.snapshot(),before);
+    await button(page,/Begin the chapter/).waitFor();
+    assert.equal(await page.locator('.film-screen video').count(),0);
   }
-  await wipe(page);
-  await button(page,/Skip scene/).click();
-  await button(page,/Begin the chapter/).waitFor();
   await until(() => {
     const journey = account.snapshot().campaign;
     return journey.region === region && journey.transition === null && journey[region+'Ready'];

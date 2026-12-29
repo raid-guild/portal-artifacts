@@ -136,7 +136,8 @@ export function guestImportId(accountId: string): string {
 export function clearGuestImportId(accountId: string): void {
   try { localStorage.removeItem(`dune-relay-import-${accountId}-v1`); } catch { /* Storage may be unavailable. */ }
 }
-export const contentVersion = 'chapter-14-1';
+export const contentVersion = 'chapter-14-2';
+export const chapter14Version = 'chapter-14-1';
 export const chapter12Version = 'chapter-12-1';
 // Unversioned prepares were first written before Chapter 10 was tuned.
 export const chapter10TunedVersion = 'chapter-10-2';
@@ -279,17 +280,25 @@ export const hasRetunedBudget = (id: LevelId): boolean => Object.prototype.hasOw
 const isPostRaidaLevel = (id: LevelId): boolean => LEVEL_ORDER.indexOf(id) > LEVEL_ORDER.indexOf("openTheSkyway");
 export const usesVersionedAttemptRecovery = (id: LevelId): boolean => hasRetunedBudget(id) || isPostRaidaLevel(id);
 
+// Only these caps changed in chapter-14-2; all other definitions are identical.
+const chapter14InitialCaps: Readonly<Partial<Record<LevelId, number>>> = {
+  twinBeacons: 23, brassLocks: 23, prismGallery: 24, restoreTheRelay: 26,
+};
+
 export function preparedAttemptLevel(id: LevelId, version: string): LevelDefinition {
   const level = LEVELS[id];
   if (!recoverableToolJournalVersion(version, id)) {
     throw new Error('The saved attempt uses an unsupported content version.');
   }
-  if (version !== previousContentVersion && version !== chapter10TunedVersion && version !== chapter12Version) return level;
+  if (version === contentVersion) return level;
+  const historical = level.squareMatches ? { ...level, legacyScarabPair: true as const } : level;
+  if (version === chapter14Version) return { ...historical, moves: chapter14InitialCaps[id] ?? level.moves };
+  if (version !== previousContentVersion && version !== chapter10TunedVersion && version !== chapter12Version) return historical;
   const snapshot = chapter12Budgets[id];
   if (!snapshot) throw new Error('The saved attempt uses an unsupported content version.');
   const [moves, goals] = snapshot;
   const original = version === previousContentVersion ? previousBudgets[id] : undefined;
-  return { ...level, moves: original?.moves ?? moves, goals: original ? { ...goals, leaf: original.leaf } : { ...goals } };
+  return { ...historical, moves: original?.moves ?? moves, goals: original ? { ...goals, leaf: original.leaf } : { ...goals } };
 }
 
 // A tool can be charged before a browser reloads into this budget-only update.
@@ -298,6 +307,7 @@ const journalLevelCounts: Readonly<Record<string,number>> = {
   [previousContentVersion]: 100,
   [chapter10TunedVersion]: 100,
   [chapter12Version]: 120,
+  [chapter14Version]: 140,
   'chapter-8-2': 80,
   'chapter-8-1': 80,
   'chapter-7-7': 70,

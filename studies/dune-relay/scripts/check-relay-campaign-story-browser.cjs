@@ -62,12 +62,10 @@ async function withSave(browser, save, run) {
     }, async page => {
       await page.getByRole('button', { name: /Enter the cloud domain/ }).click();
       await page.getByRole('button', { name: /Travel to Sky Point Castle/ }).click();
-      await visibleFilm(page, 'sky-point-arrival', 'sky-point-castle.webp');
-      assert.equal(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).transition.stage, saveKey), 'arrival');
+      await page.getByRole('button', { name: /Begin the chapter/ }).waitFor();
+      assert.equal(await page.locator('.film-screen video').count(), 0);
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.getByRole('button', { name: /Enter Sky Point Castle/ }).click();
-      await visibleFilm(page, 'sky-point-arrival', 'sky-point-castle.webp');
-      await page.getByRole('button', { name: /Skip scene/ }).click();
       await page.getByRole('heading', { name: 'Sky Point Castle' }).waitFor();
       const result = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), saveKey);
       assert.equal(result.transition, null);
@@ -87,14 +85,14 @@ async function withSave(browser, save, run) {
       await page.getByRole('button', { name: /See the descent|Travel to Waterfall Station/ }).click();
       if (waterfallAvailable) {
         const access = page.getByRole('dialog', { name: 'Dune Pass' });
-        await access.getByRole('button', { name: 'Back to the kingdom map' }).click();
-        await page.locator('.atlas-route').getByRole('button', { name: /waterfall station/i }).waitFor();
+        await access.getByRole('button', { name: 'Back to chapter ending' }).click();
+        await page.getByRole('heading', { name: 'The Falls route is open' }).waitFor();
       } else {
         await page.getByLabel('WATERFALL STATION · The descent · Coming soon').waitFor();
         assert.equal(await page.getByRole('button', { name: /waterfall station/i }).count(), 0);
       }
       const result = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), saveKey);
-      assert.equal(result.observatoryEnding, 'done');
+      assert.equal(result.observatoryEnding, waterfallAvailable ? 'thanks' : 'done');
       assert.equal(result.region, 'observatory');
       assert.equal(result.coins, 1400);
     });

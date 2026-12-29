@@ -27,12 +27,12 @@ const signatures = [
   [11020, 24, { water: 30, leaf: 0, crate: 2 }],
   [11118, 25, { water: 36, leaf: 0, crust: 4 }],
   [11408, 24, { water: 36, leaf: 0, crate: 3 }],
-  [11577, 23, { water: 30, leaf: 0, seedpod: 4 }],
+  [11577, 21, { water: 30, leaf: 0, seedpod: 4 }],
   [11635, 22, { water: 26, leaf: 0, pennant: 18 }],
-  [11701, 23, { water: 34, leaf: 0, crust: 6 }],
-  [11848, 24, { water: 32, leaf: 0, key: 22, seedpod: 3 }],
+  [11701, 21, { water: 34, leaf: 0, crust: 6 }],
+  [11848, 22, { water: 32, leaf: 0, key: 22, seedpod: 3 }],
   [11935, 24, { water: 0, leaf: 0, key: 26, crate: 3, crust: 5 }],
-  [111006, 26, { water: 40, leaf: 0, crate: 4, crust: 6 }],
+  [111006, 24, { water: 40, leaf: 0, crate: 4, crust: 6 }],
 ];
 
 const shapeKey = mask => mask.map(row => row.map(open => open ? '#' : '.').join('')).join('/');
@@ -119,9 +119,9 @@ for (const [index, id] of SKY_POINT_LEVEL_IDS.entries()) {
 
 const expectedSpare = [
   [15, 18, 17, 16, 16, 17], [14, 16, 16, 14, 14, 16], [12, 12, 14, 11, 12, 14],
-  [14, 13, 15, 11, 11, 15], [13, 16, 16, 14, 14, 16], [13, 14, 11, 14, 12, 14],
-  [13, 13, 14, 13, 14, 14], [15, 16, 18, 15, 16, 18], [12, 13, 15, 14, 14, 15],
-  [9, 13, 13, 7, 12, 13],
+  [14, 13, 15, 13, 11, 15], [11, 14, 14, 12, 12, 14], [15, 15, 15, 14, 14, 15],
+  [11, 11, 12, 11, 12, 12], [13, 14, 16, 13, 14, 16], [12, 13, 15, 14, 14, 15],
+  [7, 11, 11, 5, 12, 11],
 ];
 const pairKey = (levelId, companionId) => `${levelId}/${companionId}`;
 const expectedPairs = SKY_POINT_LEVEL_IDS.flatMap(id => companionIds.map(companionId => pairKey(id, companionId))).sort();
@@ -205,6 +205,11 @@ for (const [id, combo, prefix] of [
     puzzle = finalTurn.state;
   }
   assert.equal(finalTurn.stats.combinations[combo], 1, `${id}: natural ${combo}`);
+  if (combo === 'scarab+scarab') {
+    const waves = finalTurn.steps.flatMap(step => (step.effects ?? []).filter(effect => effect.paired));
+    assert.equal(waves.length, 3);
+    assert.equal(new Set(waves.flatMap(effect => [effect.targets[0],effect.paired.target]).map(cellKey)).size, 6);
+  }
   if (combo === 'jet+scarab') {
     const beams = finalTurn.steps.flatMap(step => step.jets);
     assert.equal(beams.length, 2);

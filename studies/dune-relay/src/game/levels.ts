@@ -36,6 +36,7 @@ export type LevelDefinition = {
   lesson: "jet" | "flywheel" | "prism" | "combo" | "practice" | "pennant" | "key" | "crust" | "seedpod" | "crate" | "current" | "wrapCurrent" | "frozenCurrent" | "condensation";
   opening?: [Cell, Cell];
   squareMatches?: true;
+  legacyScarabPair?: true;
   relays?: RelayLink[];
   relayGroups?: RelayGroup[];
   boardShape?: "clippedCorners" | "twinChambers" | "steppedBasin";

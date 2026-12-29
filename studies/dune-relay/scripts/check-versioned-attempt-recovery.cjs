@@ -26,9 +26,8 @@ const callers = callerNames.map(name => {
 });
 const callerJs = ts.transpileModule(callers.join('\n'), { compilerOptions }).outputText;
 
-async function scenario({ restoredVersion, lostResponse }) {
-  const shopLevel = 'silentHoist';
-  const campaign = { ...readPlaytestLaunch('?playtest=1&chapter=12').chapterSave, coins: 75 };
+async function scenario({ restoredVersion, lostResponse, shopLevel = 'silentHoist', chapter = 12 }) {
+  const campaign = { ...readPlaytestLaunch(`?playtest=1&chapter=${chapter}`).chapterSave, coins: 75 };
   const snapshot = companionSnapshot('fieldkeeper');
   const account = { accountId: 'fixture-account', pending: [], profile: { campaign, campaignGeneration: 2, revision: 9 } };
   const pendingAttempt = { current: null };
@@ -104,10 +103,17 @@ async function scenario({ restoredVersion, lostResponse }) {
   assert.equal(await methods.authorizeSceneReady(), true);
   assert.equal(activationCount, 1);
   assert.equal(ref.current.coins, 75);
+  if (shopLevel === 'twinBeacons') {
+    assert.equal(pendingAttempt.current.puzzle.moves, restoredVersion ? 23 : 21);
+    assert.equal(pendingAttempt.current.puzzle.pairedScarabs, restoredVersion ? undefined : true);
+  }
 }
 
 (async () => {
   await scenario({ restoredVersion: cloud.chapter12Version, lostResponse: false });
   await scenario({ restoredVersion: null, lostResponse: true });
-  console.log('GameShell caller recovery passed: saved Chapter 12 cohort, lost no-booster prepare, preserved companion and identity, single activation, unchanged coins.');
+  await scenario({ restoredVersion: cloud.chapter14Version, lostResponse: true, shopLevel: 'twinBeacons', chapter: 11 });
+  await scenario({ restoredVersion: null, lostResponse: false, shopLevel: 'twinBeacons', chapter: 11 });
+  assert(cloud.recoverableToolJournalVersion(cloud.chapter14Version,'openTheLavaRoute'));
+  console.log('GameShell caller recovery passed for Chapter 12 and 14-1 prepares, including old/current Scarab behavior and move caps, retained IDs, and single activation.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

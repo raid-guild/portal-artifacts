@@ -64,12 +64,13 @@ async function verify() {
   assert.deepEqual(Object.keys(observatory),OBSERVATORY_LEVEL_ORDER);
   assert.deepEqual([oldIds.at(-1),chapterIds[0],chapterIds[9],chapterIds[10],chapterIds[19]],
     ['openTheSkyway','wingedSignal','restoreTheRelay','silentHoist','openTheFallsRoute']);
-  assert([legacyVersion,'chapter-14-1'].includes(contentVersion));
+  assert([legacyVersion,'chapter-14-1','chapter-14-2'].includes(contentVersion));
   if (contentVersion === legacyVersion) assert.equal(LEVEL_ORDER.length,120);
   else assert.deepEqual(Object.keys(historical[legacyVersion]),legacyOrder);
   for (const id of legacyOrder) {
-    assert.equal(preparedAttemptLevel(id,legacyVersion).moves,LEVELS[id].moves,id);
-    assert.equal(rules.moveCapForVersion(rules.levels.get(id),legacyVersion),LEVELS[id].moves,id);
+    const historicalCap = historical[legacyVersion]?.[id] ?? LEVELS[id].moves;
+    assert.equal(preparedAttemptLevel(id,legacyVersion).moves,historicalCap,id);
+    assert.equal(rules.moveCapForVersion(rules.levels.get(id),legacyVersion),historicalCap,id);
   }
   for (const id of LEVEL_ORDER.slice(120)) {
     assert.equal(rules.moveCapForVersion(rules.levels.get(id),legacyVersion),null,id);

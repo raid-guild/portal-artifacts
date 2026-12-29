@@ -208,7 +208,7 @@ class AudioContextFake {
   close() { this.state = 'closed'; return Promise.resolve(); }
 }
 const listeners = new Map();
-global.window = {};
+global.window = { addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: name => listeners.delete(name) };
 global.document = { hidden: false, addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: name => listeners.delete(name) };
 global.AudioContext = AudioContextFake;
 const { GameAudio } = require('../src/game/audio.ts');
@@ -395,6 +395,42 @@ assert(buzzLength < 0.3 && relayBuzz.cooldown > buzzLength, 'relay sparks share 
     assert.equal(arrivalRun.step, step);
     assert.equal(arrivalRun.nextAt, nextAt);
   }
+  audio.setScene('skyPoint', 'auto', false);
+  const castleRun = audio.currentRun;
+  const castleScheduler = audio.scheduler;
+  audio.play('jet');
+  audio.setScene('skyPoint', 'auto', true, true);
+  assert.equal(audio.currentRun, castleRun, 'silent film retains the outgoing arrangement');
+  assert.equal(audio.scheduler, castleScheduler, 'silent film keeps the one running scheduler');
+  assert.ok(Math.abs(audio.music.gain.value - .042) < 1e-10, '25% music is ducked during a silent film');
+  assert.equal(audio.sfx.gain.value, 0);
+  assert.equal(audio.ambience.gain.value, 0);
+  assert.equal(audio.ambientSource, undefined);
+  assert.equal(audio.sfxGroups.size, 0);
+  assert.ok(audio.musicVoices.size > 0, 'the quiet score continues scheduling voices');
+  audio.setLevels(true, .7, .22, .25);
+  assert.equal(audio.music.gain.value, 0);
+  assert.equal(audio.scheduler, undefined);
+  audio.setLevels(false, .7, .22, 0);
+  assert.equal(audio.music.gain.value, 0);
+  audio.setLevels(false, .7, .22, .25);
+  audio.setScene('observatory', 'skyPoint', false);
+  assert.equal(audio.currentRun, castleRun, 'pinned soundtrack persists after arrival');
+  audio.setScene('observatory', 'auto', false);
+  assert.equal(audio.currentRun.id, 'observatory');
+  assert.equal(audio.music.gain.value, .12);
+  audio.context.state = 'interrupted';
+  const nativeResume = audio.context.resume.bind(audio.context);
+  audio.context.resume = () => Promise.reject(new Error('automatic resume denied'));
+  listeners.get('pageshow')();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(audio.context.state, 'interrupted');
+  audio.context.resume = nativeResume;
+  const scheduler = audio.scheduler;
+  listeners.get('pointerup')();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(audio.context.state, 'running');
+  assert.equal(audio.scheduler, scheduler, 'trusted retry reuses scheduler');
   document.hidden = true; listeners.get('visibilitychange')();
   assert.equal(audio.scheduler, undefined, 'hidden tab stops scheduler');
   document.hidden = false; listeners.get('visibilitychange')();
