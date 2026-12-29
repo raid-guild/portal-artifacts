@@ -292,14 +292,41 @@ assert.deepEqual(timedWheel.effects.filter(effect => effect.power === 'flywheel'
 assert.deepEqual(timedObstacleHits(timedWheel.crustEvents), [[1, 5, 5, 1], [1, 6, 3, 1], [3, 6, 7, 1]], 'first-only and shared salt reveal at the first blast, second-only salt at the second');
 assert.deepEqual(timedObstacleHits(timedWheel.podEvents), [[1, 4, 3, 1], [1, 4, 5, 1], [3, 4, 7, 1]], 'first-only and shared pods reveal at the first blast, second-only pods at the second');
 
-for (const [samples, expected] of [[[[2, 2], [3, 4], [6, 6], [8, 8], [8, 6]], 4], [[[2, 2], [3, 4], [6, 6]], 3]]) {
-  const turn = runCombo([[0, 1, 'water', { power: 'scarab' }], ...samples.map(position => [...position, 'water'])]);
-  const hits = scarabEffects(turn).flatMap(effect => effect.targets);
-  assert.deepEqual(turn.stats.combinations, { 'scarab+scarab': 1 });
-  assert.equal(turn.stats.powersActivated.scarab, 2);
-  assert.equal(hits.length, expected);
-  assert.equal(new Set(hits.map(target => JSON.stringify(target))).size, expected);
+const otherScarab = [0, 1, 'water', { power: 'scarab' }];
+const landings = [[2, 2], [3, 4], [6, 6], [8, 8], [8, 6], [6, 2], [2, 7]];
+for (let available = 0; available <= landings.length; available++) {
+  const samples = landings.slice(0, available);
+  const state = fixture([origin, otherScarab, [4, 0, 'water', {power:'prism'}], [4, 8, 'crate'],
+    ...samples.map(position => [...position, 'water'])]);
+  for (const [from, to] of [[comboLeft, comboRight], [comboRight, comboLeft]]) {
+    const action = playTurn(state, from, to);
+    const effects = scarabEffects(action);
+    const hits = effects.flatMap(effect => [...effect.targets, ...(effect.paired.target ? [effect.paired.target] : [])]);
+    assert.deepEqual(action, playTurn(state, from, to), 'pair and refill repeat exactly');
+    assert.deepEqual(action.stats.combinations, { 'scarab+scarab': 1 });
+    assert.equal(action.stats.powersActivated.scarab, 2);
+    assert.equal(hits.length, Math.min(available, 6));
+    assert.equal(new Set(hits.map(hit => JSON.stringify(hit))).size, hits.length);
+    assert.equal(effects.length, Math.min(3, Math.ceil(available / 2)));
+    for (const effect of effects) {
+      assert.deepEqual(effect.cell, from);
+      assert.deepEqual(effect.paired.cell, to);
+      assert.equal(effect.targets.length, 1);
+    }
+    assert.equal(effects.filter(effect => effect.paired.target).length, Math.min(3, Math.floor(available / 2)));
+    assert(hits.every(hit => samples.some(([row,col]) => hit.row === row && hit.col === col)));
+  }
 }
+const legacyPair = fixture([origin, otherScarab, ...landings.map(position => [...position,'water'])]);
+delete legacyPair.pairedScarabs;
+const legacyEffects = scarabEffects(playTurn(legacyPair, comboLeft, comboRight));
+assert.equal(legacyEffects.flatMap(effect => effect.targets).length, 4);
+assert(legacyEffects.every(effect => effect.paired === undefined));
+
+const pairedObstacles = fixture([origin, otherScarab, [2, 2, 'seedpod', {hp:2}]], {salt:[[6,6]]});
+const pairedImpact = comboClear(playTurn(pairedObstacles, comboLeft, comboRight));
+assert.deepEqual(timedObstacleHits(pairedImpact.podEvents), [[0, 2, 2, 1]]);
+assert.deepEqual(timedObstacleHits(pairedImpact.crustEvents), [[0, 6, 6, 1]]);
 
 const prismBoard = fixture([
   [0, 0, 'water', { power: 'scarab' }], [0, 1, 'key', { power: 'prism' }],

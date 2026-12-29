@@ -40,7 +40,7 @@ async function campaign(browser, routes) {
     await button(page, /Enter Mountain Observatory/).waitFor();
     assert.equal(await button(page, 'Chapter Select').count(), 0, 'production ignores playtest deep link');
     await enter(page);
-    await arrive(page, account, 'waterfall', /Waterfall Station/i, {filmId: 'waterfall-arrival', reload: true});
+    await arrive(page, account, 'waterfall', /Waterfall Station/i, {reload: true});
 
     let coins = initialCoins;
     for (const [index, levelId] of chapterIds.entries()) {
@@ -73,7 +73,7 @@ async function campaign(browser, routes) {
       console.log(`${index + 121}/140 ${levelId}: ${coins} coins`);
       if (index === 9) {
         await finale(page, account, true, 'waterfall-gates-route');
-        await arrive(page, account, 'gatesOfMoloch', /Gates of Moloch/i, {filmId: 'gates-of-moloch-arrival'});
+        await arrive(page, account, 'gatesOfMoloch', /Gates of Moloch/i);
       }
       if (index === 19) await finale(page, account, false, 'gates-lava-pool-passage');
     }

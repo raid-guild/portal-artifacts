@@ -230,7 +230,9 @@ for (const action of ['level', 'finale-level', 'film']) {
   let inventory = { tileBomb: 8 };
   let launched = null;
   let film = null;
+  let soundUnlocks = 0;
   const scope = {
+    sound: { current: { unlock() { soundUnlocks++; } } },
     playtest: true, CHAPTER_PLAYTEST_KEY, PLAYTEST_STARTING_INVENTORY: { tileBomb: 2, freeSwap: 2, jet: 1, flywheel: 1, prism: 1 },
     chapterPlaytest: { current: false }, directChapterIntro: { current: null }, chapterTutorials: { current: new Set(['stale']) }, chapterToolLessons: { current: new Set(['stale']) },
     archiveKey: { current: PLAYTEST_KEY }, archive: { current: addAttempt(emptyArchive(), ordinaryAttempt) },
@@ -266,6 +268,7 @@ for (const action of ['level', 'finale-level', 'film']) {
   if (action === 'film') {
     assert.equal(launched, null);
     assert.equal(film.region, 'observatory');
+    assert.equal(soundUnlocks, 1);
     assert.deepEqual(scope.saveRef.current.completed, originalSave.completed);
   } else {
     assert.equal(film, null);

@@ -52,6 +52,7 @@ export type Puzzle = {
   status: "playing" | "won" | "lost";
   unlocked: LegacyPower[];
   squareMatches?: true;
+  pairedScarabs?: true;
   relays?: RelayState[];
   opening?: [Cell, Cell];
   current?: Cell[];
@@ -94,7 +95,7 @@ export type TurnStep = {
   podEvents?: { after: number; hits: { cell: Cell; hp: number; id: number }[] }[];
   crustEvents?: { after: number; hits: { cell: Cell; hp: number }[] }[];
   jets: { cell: Cell; direction: Direction }[];
-  effects?: { cell: Cell; power: Power; targets: Cell[]; selected?: SymbolKind; converted?: boolean; convertedTo?: "jet" | "flywheel" | "scarab"; carried?: Direction | "flywheel" }[];
+  effects?: { cell: Cell; power: Power; targets: Cell[]; selected?: SymbolKind; converted?: boolean; convertedTo?: "jet" | "flywheel" | "scarab"; carried?: Direction | "flywheel"; paired?: { cell: Cell; target?: Cell } }[];
   sequence?: { kind: "jet" | "effect"; index: number }[];
   goals: Goals;
   keeperCharge: number;
@@ -514,7 +515,7 @@ export function createPuzzle(seedOrLevel: number | PlayableLevelDefinition = Dat
       tile.glitchCountdown = 3;
     }
   } else if (level?.goals.glitch) throw new Error("Glitch goal requires marked tiles");
-  return { ...fresh, mask, crust, ...(relays ? { relays } : {}), ...(squareMatches ? { squareMatches } : {}), ...(current ? { current } : {}), ...(currents ? { currents } : {}), ...(condensation ? { condensation: { collectors, wet } } : {}), ...(symbolCycle ? { symbolCycle } : {}), symbols: [...symbols], chargeSymbol: level?.chargeSymbol ?? "leaf", grantedPower: level?.grantedPower ?? "jets", grantCount: level?.grantCount ?? 2, moves: level?.moves ?? START_MOVES,
+  return { ...fresh, mask, crust, ...(relays ? { relays } : {}), ...(squareMatches ? { squareMatches, ...(!level?.legacyScarabPair ? { pairedScarabs: true as const } : {}) } : {}), ...(current ? { current } : {}), ...(currents ? { currents } : {}), ...(condensation ? { condensation: { collectors, wet } } : {}), ...(symbolCycle ? { symbolCycle } : {}), symbols: [...symbols], chargeSymbol: level?.chargeSymbol ?? "leaf", grantedPower: level?.grantedPower ?? "jets", grantCount: level?.grantCount ?? 2, moves: level?.moves ?? START_MOVES,
     goals: level ? { ...level.goals } : { ...TARGETS },
     keeperCharge: 0, keeperTarget: level?.keeperTarget ?? KEEPER_TARGET, keeperFired: false, grantedJetDirection: level?.grantedJetDirection, status: "playing",
     unlocked: level?.lesson === "jet" ? [] : level?.lesson === "flywheel" ? ["flywheel"] : ["flywheel", "prism"], opening };
@@ -632,14 +633,20 @@ function crossIntersection(component: MatchGroup[]): Cell | undefined {
   return component.flatMap(group => group.cells).find(cell => rows.has(key(cell)) && columns.has(key(cell)));
 }
 
-function scarabTargets(state: Puzzle, origin: Cell, unavailable: (cell: Cell) => boolean, jet?: Direction): Cell[] {
+function scarabTargetEligible(state: Puzzle, cell: Cell, mask = state.mask): boolean {
+  const tile = at(state.board, cell);
+  return playable(mask, cell) && !isCrate(tile) && tile?.power !== "prism"
+    && Boolean(tile || state.crust[cell.row][cell.col]);
+}
+
+function scarabTargets(state: Puzzle, origin: Cell, unavailable: (cell: Cell) => boolean, jet?: Direction, limit = 2): Cell[] {
   const { board, crust, goals, mask } = state;
   type Target = { cell: Cell; weight: number };
   const remote: Target[] = [];
   const nearby: Target[] = [];
   for (let row = 0; row < BOARD_SIZE; row++) for (let col = 0; col < BOARD_SIZE; col++) {
     const cell = { row, col }, tile = at(board, cell);
-    if (!playable(mask, cell) || key(cell) === key(origin) || unavailable(cell) || isCrate(tile) || tile?.power === "prism" || (!tile && !crust[row][col])) continue;
+    if (!scarabTargetEligible(state, cell) || sameCell(cell, origin) || unavailable(cell)) continue;
     let cargoSupport = false;
     if (goals.crate) for (let above = row - 1; above >= 0 && mask[above][col]; above--) {
       if (isCrate(board[above][col])) { cargoSupport = true; break; }
@@ -665,9 +672,12 @@ function scarabTargets(state: Puzzle, origin: Cell, unavailable: (cell: Cell) =>
   const firstPool = remote.length && !usefulNearbyFallback ? remote : nearby;
   const first = pick(firstPool, true);
   const secondPool = remote.length ? remote : nearby;
-  if (!secondPool.length) return [first];
+  if (limit === 1 || !secondPool.length) return [first];
   const differentLanes = jet && secondPool.filter(({ cell }) => jet === "row" ? cell.row !== first.row : cell.col !== first.col);
-  return [first, pick(differentLanes && differentLanes.length ? differentLanes : secondPool, false)];
+  const hits = [first, pick(differentLanes && differentLanes.length ? differentLanes : secondPool, false)];
+  const thirdPool = remote.length ? remote : nearby;
+  if (limit === 3 && thirdPool.length) hits.push(pick(thirdPool, false));
+  return hits;
 }
 
 export function playTurn(previous: Puzzle, from: Cell, to: Cell): Turn { return resolveAction(previous, { kind: "swap", from, to }); }
@@ -914,14 +924,31 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
         const origin = left.power === "scarab" ? from : to;
         const partner = left.power === "scarab" ? right : left;
         const unavailable = (cell: Cell) => removal.has(key(cell)) || protectedCells.has(key(cell));
-        const landings = scarabTargets(state, origin, unavailable, partner.jet);
-        if (partner.power === "scarab") {
+        if (partner.power === "scarab" && state.pairedScarabs) {
+          const reserved = new Set([key(from), key(to)]);
+          const blocked = (cell: Cell) => reserved.has(key(cell)) || unavailable(cell) || !playable(occupancy, cell);
+          const available = board.flatMap((row, r) => row.map((_, c) => ({ row: r, col: c })))
+            .filter(cell => !blocked(cell) && scarabTargetEligible(state, cell)).length;
+          const pickHalf = (cell: Cell, count: number) => {
+            const targets = count ? scarabTargets(state, cell, blocked, undefined, Math.min(count, 3)) : [];
+            for (const target of targets) reserved.add(key(target));
+            return targets;
+          };
+          const first = pickHalf(from, Math.ceil(available / 2));
+          const second = pickHalf(to, Math.floor(available / 2));
+          for (const [index, target] of first.entries()) {
+            const other = second[index];
+            fireEffect({ cell: from, power: "scarab", targets: [target], paired: { cell: to, target: other } });
+            addHits(other ? [target, other] : [target], event, sequence.length - 1);
+          }
+        } else if (partner.power === "scarab") {
+          const landings = scarabTargets(state, origin, unavailable, partner.jet);
           const reserved = new Set(landings.map(key));
           const otherLandings = scarabTargets(state, to, cell => unavailable(cell) || reserved.has(key(cell)));
           fireEffect({ cell: origin, power: "scarab", targets: landings });
           fireEffect({ cell: to, power: "scarab", targets: otherLandings });
           addHits([...landings, ...otherLandings], event);
-        } else for (const landing of landings) {
+        } else for (const landing of scarabTargets(state, origin, unavailable, partner.jet)) {
           const carried = partner.jet ?? "flywheel";
           fireEffect({ cell: origin, power: "scarab", targets: [landing], carried });
           if (partner.jet) {

@@ -2643,45 +2643,49 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       });
       await Promise.all(effects);
     }
-    async showScarab(effect: NonNullable<TurnStep["effects"]>[number], speed: number) {
+    async showScarabLanding(effect: NonNullable<TurnStep["effects"]>[number], target: Cell, index: number,
+      speed: number, flightDuration?: number) {
       const origin = this.center(effect.cell);
-      for (const [index, target] of effect.targets.entries()) {
-        if (!this.sceneAlive || this.revealSkipped) return;
-        const destination = this.center(target);
-        props.audio?.play("scarabFlutter", (target.row + target.col) % 4);
-        if (!props.reducedMotion) {
-          const sprite = drawScarab(this, 0, effect.carried ? -6 : 0, 47);
-          const flight = this.add.container(origin.x, origin.y, [sprite]).setDepth(27);
-          if (effect.carried) {
-            const payload = effect.carried === "flywheel"
-              ? drawPiece(this, 0, 12, "gear", undefined, false, "flywheel")
-              : drawPiece(this, 0, 12, "water", effect.carried, false);
-            flight.addAt(payload.setScale(0.48), 0);
-          }
-          const preferredSide = (index + target.row + target.col) % 2 === 0 ? 1 : -1;
-          const motion = scarabFlight(origin, destination, {
-            left: GRID_X + 12, right: GRID_X + CELL * BOARD_SIZE - 12,
-            top: GRID_Y + 12, bottom: GRID_Y + CELL * BOARD_SIZE - 12,
-          }, preferredSide);
-          const progress = { value: 0 };
-          const spriteScale = sprite.scaleX;
-          flight.setRotation(motion.frame(0).rotation);
-          await this.tween(progress, {
-            value: 1, duration: motion.duration / speed,
-            onUpdate: () => {
-              const frame = motion.frame(progress.value);
-              flight.setPosition(frame.x, frame.y).setRotation(frame.rotation);
-              sprite.setScale(spriteScale * frame.scaleX, spriteScale * frame.scaleY);
-            },
-          });
-          flight.destroy();
-          if (!this.sceneAlive || this.revealSkipped) return;
+      if (!this.sceneAlive || this.revealSkipped) return;
+      const destination = this.center(target);
+      props.audio?.play("scarabFlutter", (target.row + target.col) % 4);
+      if (!props.reducedMotion) {
+        const sprite = drawScarab(this, 0, effect.carried ? -6 : 0, 47);
+        const flight = this.add.container(origin.x, origin.y, [sprite]).setDepth(27);
+        if (effect.carried) {
+          const payload = effect.carried === "flywheel"
+            ? drawPiece(this, 0, 12, "gear", undefined, false, "flywheel")
+            : drawPiece(this, 0, 12, "water", effect.carried, false);
+          flight.addAt(payload.setScale(0.48), 0);
         }
-        const impact = this.add.graphics().setDepth(26);
-        impact.lineStyle(3, 0x96fff0).strokeRoundedRect(destination.x - 23, destination.y - 23, 46, 46, 7);
-        impact.fillStyle(0xf8cc78, 0.35).fillRoundedRect(destination.x - 20, destination.y - 20, 40, 40, 6);
-        await this.tween(impact, { alpha: 0, duration: (props.reducedMotion ? 95 : 115) / speed });
-        impact.destroy();
+        const preferredSide = (index + target.row + target.col) % 2 === 0 ? 1 : -1;
+        const motion = scarabFlight(origin, destination, {
+          left: GRID_X + 12, right: GRID_X + CELL * BOARD_SIZE - 12,
+          top: GRID_Y + 12, bottom: GRID_Y + CELL * BOARD_SIZE - 12,
+        }, preferredSide);
+        const progress = { value: 0 };
+        const spriteScale = sprite.scaleX;
+        flight.setRotation(motion.frame(0).rotation);
+        await this.tween(progress, {
+          value: 1, duration: (flightDuration ?? motion.duration) / speed,
+          onUpdate: () => {
+            const frame = motion.frame(progress.value);
+            flight.setPosition(frame.x, frame.y).setRotation(frame.rotation);
+            sprite.setScale(spriteScale * frame.scaleX, spriteScale * frame.scaleY);
+          },
+        });
+        flight.destroy();
+        if (!this.sceneAlive || this.revealSkipped) return;
+      }
+      const impact = this.add.graphics().setDepth(26);
+      impact.lineStyle(3, 0x96fff0).strokeRoundedRect(destination.x - 23, destination.y - 23, 46, 46, 7);
+      impact.fillStyle(0xf8cc78, 0.35).fillRoundedRect(destination.x - 20, destination.y - 20, 40, 40, 6);
+      await this.tween(impact, { alpha: 0, duration: (props.reducedMotion ? 95 : 115) / speed });
+      impact.destroy();
+    }
+    async showScarab(effect: NonNullable<TurnStep["effects"]>[number], speed: number) {
+      for (const [index, target] of effect.targets.entries()) {
+        await this.showScarabLanding(effect, target, index, speed);
       }
     }
     async showPowers(effects: NonNullable<TurnStep["effects"]>, speed = 1) {
@@ -2768,7 +2772,25 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         const item = step.sequence[index];
         if (item.kind === "effect") {
           const effect = step.effects![item.index];
-          if (effect.converted) {
+          if (effect.paired) {
+            const flights: Promise<void>[] = [];
+            while (index < step.sequence.length && step.sequence[index].kind === "effect") {
+              const pair = step.effects![step.sequence[index].index];
+              if (!pair.paired) break;
+              const { cell, target } = pair.paired;
+              const order = flights.length, sequenceIndex = index++;
+              flights.push((async () => {
+                if (order) await this.wait(order * (props.reducedMotion ? 55 : 225) / speed);
+                if (!this.sceneAlive || this.revealSkipped) return;
+                await Promise.all([
+                  this.showScarabLanding(pair, pair.targets[0], order, speed, 325),
+                  target ? this.showScarabLanding({ ...pair, cell }, target, order + 1, speed, 325) : undefined,
+                ]);
+                if (this.sceneAlive && !this.revealSkipped) await revealHitsAt(sequenceIndex);
+              })());
+            }
+            await Promise.all(flights);
+          } else if (effect.converted) {
             const wave: { effect: NonNullable<TurnStep["effects"]>[number]; sequenceIndex: number }[] = [];
             while (index < step.sequence.length && step.sequence[index].kind === "effect" &&
               step.effects![step.sequence[index].index].converted && wave.length < 6) {

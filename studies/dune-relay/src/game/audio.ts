@@ -34,6 +34,8 @@ export class GameAudio {
   private region: Region = "oasis";
   private track: TrackPreference = "auto";
   private cinematic = false;
+  private cinematicScore = false;
+  private passiveResume?: Promise<void>;
   private disposed = false;
   private noiseBuffer?: AudioBuffer;
   private voices = 0;
@@ -50,32 +52,57 @@ export class GameAudio {
     if (typeof document !== "undefined") {
       this.hidden = document.hidden;
       document.addEventListener("visibilitychange", this.visibility);
+      window.addEventListener("pagehide", this.background);
+      window.addEventListener("pageshow", this.visibility);
+      window.addEventListener("pointerup", this.gesture, true);
+      window.addEventListener("keydown", this.gesture, true);
     }
   }
 
+  private gesture = () => {
+    if (this.context && this.context.state !== "running") void this.unlock();
+  };
+
+  private background = () => {
+    if (this.disposed || this.hidden) return;
+    this.hidden = true;
+    this.stopTransientSounds();
+    this.stopScheduler();
+    this.stopAmbience();
+    this.stopMusicVoices();
+    const context = this.context;
+    void context?.suspend().then(() => {
+      // A quick return can resolve suspend after the foreground resume.
+      if (!this.disposed && !this.hidden && this.context === context && context.state !== "running") {
+        this.resumeContext(context, false);
+      }
+    }).catch(() => undefined);
+  };
+
   private visibility = () => {
     if (this.disposed) return;
-    this.hidden = document.hidden;
-    if (this.hidden) {
-      this.stopTransientSounds();
-      this.stopScheduler();
-      this.stopAmbience();
-      this.stopMusicVoices();
-      const context = this.context;
-      void context?.suspend().then(() => {
-        // A quick hide/show can resolve suspend after resume; restore the visible tab.
-        if (!this.disposed && !this.hidden && this.context === context) {
-          void context.resume().then(() => this.refreshBackground(true)).catch(() => undefined);
-        }
-      }).catch(() => undefined);
-    } else if (this.context) {
-      const context = this.context;
-      void context.resume().then(() => {
-        if (this.disposed || this.hidden || this.context !== context) return;
-        this.refreshBackground(true);
-      }).catch(() => undefined);
-    }
+    if (document.hidden) { this.background(); return; }
+    this.hidden = false;
+    this.applyVolumes();
+    if (this.context) this.resumeContext(this.context, false);
   };
+
+  private resumeContext(context: AudioContext, gesture: boolean) {
+    if (context.state === "closed" || this.hidden) return;
+    if (context.state === "running") {
+      this.refreshBackground(!this.scheduler);
+      return Promise.resolve();
+    }
+    if (!gesture && this.passiveResume) return this.passiveResume;
+    // A pending passive resume must not consume a subsequent trusted gesture.
+    const resumed = context.resume().then(() => {
+      if (!this.disposed && !this.hidden && this.context === context) this.refreshBackground(!this.scheduler);
+    }).catch(() => undefined).finally(() => {
+      if (this.passiveResume === resumed) this.passiveResume = undefined;
+    });
+    if (!gesture) this.passiveResume = resumed;
+    return resumed;
+  }
 
   unlock() {
     if (typeof window === "undefined" || this.disposed) return;
@@ -97,16 +124,7 @@ export class GameAudio {
         this.createNoiseBuffer();
       }
       this.applyVolumes();
-      if (!this.hidden) {
-        const context = this.context;
-        if (context.state === "running") {
-          this.refreshBackground();
-          return Promise.resolve();
-        }
-        return context.resume().then(() => {
-          if (!this.disposed && !this.hidden && this.context === context) this.refreshBackground(true);
-        }).catch(() => undefined);
-      }
+      return this.resumeContext(this.context, true);
     } catch { /* Audio is optional when the browser blocks it. */ }
   }
 
@@ -120,11 +138,12 @@ export class GameAudio {
     this.refreshBackground();
   }
 
-  setScene(region: Region, track: TrackPreference, cinematic: boolean) {
+  setScene(region: Region, track: TrackPreference, cinematic: boolean, cinematicScore = false) {
     if (cinematic && !this.cinematic) this.stopTransientSounds();
     this.region = region;
     this.track = track;
     this.cinematic = cinematic;
+    this.cinematicScore = cinematic && cinematicScore;
     this.applyVolumes();
     this.refreshBackground();
   }
@@ -134,7 +153,8 @@ export class GameAudio {
     this.sfx?.gain.setTargetAtTime(this.muted || this.hidden || this.cinematic ? 0 : this.sfxVolume * GAME_SFX_MASTER_TRIM, time, 0.025);
     const silent = this.muted || this.cinematic || this.hidden;
     this.ambience?.gain.setTargetAtTime(silent ? 0 : this.ambienceVolume * 0.12, time, 0.12);
-    this.music?.gain.setTargetAtTime(silent ? 0 : this.musicVolume * 0.48, time, 0.12);
+    const musicSilent = this.muted || this.hidden || (this.cinematic && !this.cinematicScore);
+    this.music?.gain.setTargetAtTime(musicSilent ? 0 : this.musicVolume * 0.48 * (this.cinematicScore ? 0.35 : 1), time, 0.12);
   }
 
   private createNoiseBuffer() {
@@ -200,8 +220,8 @@ export class GameAudio {
   private refreshBackground(resuming = false) {
     const context = this.context;
     if (!context || this.disposed) return;
-    const active = !this.hidden && !this.muted && !this.cinematic && context.state === "running";
-    if (!active || this.ambienceVolume === 0) this.stopAmbience();
+    const active = !this.hidden && !this.muted && context.state === "running";
+    if (!active || this.cinematic || this.ambienceVolume === 0) this.stopAmbience();
     else if (this.ambientSource && this.ambientFilter) {
       // The region owns ambience even when the player chooses a different soundtrack.
       const target = this.region === "gatehouse" ? 620 : this.region === "caravan" ? 350 : 280;
@@ -210,7 +230,7 @@ export class GameAudio {
       if (this.region !== "gatehouse" && this.machinery) { this.stopAmbience(); this.startAmbience(); }
     } else this.startAmbience();
 
-    if (!active || this.musicVolume === 0) {
+    if (!active || (this.cinematic && !this.cinematicScore) || this.musicVolume === 0) {
       this.stopScheduler();
       this.stopMusicVoices();
       this.currentRun?.gain.gain.setTargetAtTime(0, context.currentTime, 0.08);
@@ -282,7 +302,7 @@ export class GameAudio {
   private scheduleMusic() {
     const context = this.context;
     const run = this.currentRun;
-    if (!context || !run || context.state !== "running" || this.hidden || this.muted || this.cinematic || this.musicVolume === 0) return;
+    if (!context || !run || context.state !== "running" || this.hidden || this.muted || (this.cinematic && !this.cinematicScore) || this.musicVolume === 0) return;
     const arrangement = arrangements[run.id];
     const eighth = 30 / arrangement.bpm;
     // Scheduling at most one eighth ahead prevents background catch-up bursts.
@@ -361,7 +381,13 @@ export class GameAudio {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
-    if (typeof document !== "undefined") document.removeEventListener("visibilitychange", this.visibility);
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", this.visibility);
+      window.removeEventListener("pagehide", this.background);
+      window.removeEventListener("pageshow", this.visibility);
+      window.removeEventListener("pointerup", this.gesture, true);
+      window.removeEventListener("keydown", this.gesture, true);
+    }
     this.stopScheduler();
     if (this.fadeTimer) clearTimeout(this.fadeTimer);
     this.fadeTimer = undefined;

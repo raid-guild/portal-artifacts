@@ -1,12 +1,12 @@
 import type { Region } from "./save";
 
-export type ChapterFinale = { source: `/${string}`; poster: `/${string}`; caption: string; label: string; backdrop?: `/${string}` };
+export type ChapterFinale = { source: `/${string}`; poster: `/${string}`; caption: string; label: string; backdrop?: `/${string}`; silent?: true };
 
-function chapterFilm(stem: string, backdrop: `/${string}`, caption: string, label: string): ChapterFinale {
-  return { source: `/cinematics/${stem}.mp4`, poster: `/cinematics/${stem}-poster.webp`, backdrop, caption, label };
+function chapterFilm(stem: string, backdrop: `/${string}`, caption: string, label: string, silent?: true): ChapterFinale {
+  return { source: `/cinematics/${stem}.mp4`, poster: `/cinematics/${stem}-poster.webp`, backdrop, caption, label, silent };
 }
 
-// Arrival scenes are played by travel checkpoints and are separate from closing replays.
+// Retained arrival media for asset inventory. Campaign travel opens the destination map.
 export const CHAPTER_ARRIVALS = {
   skyPoint: chapterFilm("sky-point-arrival", "/sky-point-castle.webp",
     "Raida follows the wind to Sky Point Castle. A warning never made it past the relay.",
@@ -26,16 +26,16 @@ export const CHAPTER_ARRIVALS = {
 export const CHAPTER_FINALES: Partial<Record<Region, ChapterFinale>> = {
   skyPoint: chapterFilm("sky-point-mountain-signal", "/sky-point-castle.webp",
     "Raida recovers the missing warning. The Waterfall station received none of the castle’s release orders.",
-    "Queen Raida recovers the mountain signal"),
+    "Queen Raida recovers the mountain signal", true),
   observatory: chapterFilm("observatory-waterfall-descent", "/mountain-observatory.webp",
     "The Restorer wakes the machinery. Water descends, then pools behind the silent Waterfall works.",
-    "The reopened channel descends toward the Waterfall station"),
+    "The reopened channel descends toward the Waterfall station", true),
   waterfall: chapterFilm("waterfall-gates-route", "/waterfall.webp",
     "The cascade runs again. An old road behind the water leads to the Gates of Moloch.",
-    "The restored cascade reveals the road to Moloch"),
+    "The restored cascade reveals the road to Moloch", true),
   gatesOfMoloch: chapterFilm("gates-lava-pool-passage", "/gates-of-moloch.webp",
     "The gate orders align. Beyond the opening, the road descends toward the Lava Pool.",
-    "The Gates of Moloch open toward the Lava Pool"),
+    "The Gates of Moloch open toward the Lava Pool", true),
   balloon: { source: "/cinematics/balloon-cloud-ascent.mp4", poster: "/cinematics/balloon-cloud-ascent-poster.webp", caption: "The landing relays agree. The airship rises toward Queen Raida's cloud domain.", label: "The airship ascends from the twin towers into the clouds" },
   raida: { source: "/cinematics/raida-skyway-opens.mp4", poster: "/cinematics/raida-skyway-opens-poster.webp", caption: "The shared signal steadies, and the skyway opens toward Sky Point Castle.", label: "Queen Raida's skyway opens toward Sky Point Castle" },
   collection: { source: "/cinematics/collection-airship-takeoff.mp4", poster: "/cinematics/collection-airship-takeoff-poster.webp", caption: "The reservoirs are full. The airship lifts toward the twin towers.", label: "The airship takes off from the Collection Station" },
