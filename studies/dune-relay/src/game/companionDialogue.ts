@@ -1,5 +1,6 @@
 import type { CompanionId, Region } from "./save";
 import { LEVELS, type LevelId } from "./levels";
+import { MOUNT_MOLOCH_RESTORED_LINE, MOUNT_MOLOCH_WARDEN_LINES } from "./mountMolochStory";
 
 export type CompanionLine = { id: string; kind: "tip" | "observation" | "handbook"; text: string; source?: string };
 
@@ -54,7 +55,7 @@ const common: Record<CompanionId, CompanionLine[]> = {
   ],
 };
 
-const companionForRegion: Record<Region, CompanionId> = { oasis: "keeper", caravan: "wayfinder", gatehouse: "gatewright", farmland: "fieldkeeper", town: "towncrier", castle: "towncrier", river: "towncrier", collection: "artificer", balloon: "artificer", raida: "artificer", skyPoint: "artificer", observatory: "artificer", waterfall: "artificer", gatesOfMoloch: "artificer" };
+const companionForRegion: Record<Exclude<Region, "mountMoloch">, CompanionId> = { oasis: "keeper", caravan: "wayfinder", gatehouse: "gatewright", farmland: "fieldkeeper", town: "towncrier", castle: "towncrier", river: "towncrier", collection: "artificer", balloon: "artificer", raida: "artificer", skyPoint: "artificer", observatory: "artificer", waterfall: "artificer", gatesOfMoloch: "artificer" };
 const balloonLines: CompanionLine[] = [
   { id: "balloon-signals", kind: "observation", text: "Two tower relays are giving different answers. The marked symbols change every three moves; clear one to settle its signal." },
   { id: "balloon-judgment", kind: "handbook", text: "Queen Raida helps preserve Guild knowledge. People still choose what to do with it.", source: handbook.prism },
@@ -91,13 +92,18 @@ const localGuideLines: Partial<Record<Region, CompanionLine[]>> = {
   river: skiffLines, balloon: balloonLines, raida: raidaLines, skyPoint: skyPointLines,
   observatory: observatoryLines, waterfall: waterfallLines, gatesOfMoloch: wardenLines,
 };
-const symbolName = { water: "water", gear: "gears", leaf: "reeds", pennant: "pennants", key: "keys" } as const;
+const symbolName = { water: "water", gear: "gears", leaf: "reeds", pennant: "pennants", key: "keys", mark: "Marks of Moloch" } as const;
 
 export function eligibleCompanionLines(region: Region, pendingLevel: LevelId | null): CompanionLine[] {
-  const companion = companionForRegion[region];
-  const lines = localGuideLines[region] ?? common[companion];
   const candidate = pendingLevel ? LEVELS[pendingLevel] : null;
   const level = candidate && (candidate.chapter ?? "oasis") === region ? candidate : null;
+  if (region === "mountMoloch") {
+    return level
+      ? [{ id: `moloch-warden-briefing-${level.id}`, kind: "tip", text: level.briefing }, ...MOUNT_MOLOCH_WARDEN_LINES]
+      : [MOUNT_MOLOCH_RESTORED_LINE];
+  }
+  const companion = companionForRegion[region];
+  const lines = localGuideLines[region] ?? common[companion];
   if (!level) return [...lines];
   const tips: CompanionLine[] = [];
   const voice = region === "river" ? "skiff" : region === "raida" ? "raida" : region === "balloon" ? "artificer-balloon" : companion;

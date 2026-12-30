@@ -379,13 +379,15 @@ async function main() {
       assert.equal(account.snapshot().campaign.gatesOfMolochEnding,'film');
       assert((await diagnostics(page,'film-media-error')).some(entry => entry.film === 'gatesOfMoloch'));
       await button(page,/Skip scene/).tap();
-      await button(page,/View the Lava Pool route/).click();
-      await page.locator('.atlas-future').getByText(/Lava Pool lies beyond/i).waitFor();
+      await button(page,/Follow the passage to Mount Moloch/).click();
+      await button(page,/Open the kingdom map/).click();
+      await page.getByRole('region',{name:'Route status'}).filter({hasText:/Cross the Lava Pool approach/i}).waitFor();
+      await atlas(page).getByRole('button',{name:/Mount Moloch/i}).waitFor();
       assert.equal(await atlas(page).getByRole('button',{name:/Lava Pool/i}).count(),0);
       await until(() => account.snapshot().campaign.gatesOfMolochEnding === 'done','Lava route acknowledgement missing');
       assert.equal(account.snapshot().campaign.coins,initialCoins);
     }, {route: context => context.route('**/gates-lava-pool-passage.mp4',route => route.abort())});
-    console.log('Failed media stays on the film until explicit Skip. The last destination remains a nonplayable teaser.');
+    console.log('Failed media stays on the film until explicit Skip. Lava Pool is a waypoint and Mount Moloch is the next destination.');
   } finally {
     await browser.close();
   }

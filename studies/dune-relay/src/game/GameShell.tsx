@@ -1,5 +1,6 @@
 "use client";
 
+import { MolochCredits } from "./MolochCredits";
 import { assetUrl } from "./assetUrl";
 import { PLAYTEST_CHAPTER_INTROS, PLAYTEST_CHAPTERS, playtestLevelSave, readPlaytestLaunch } from "./playtestChapters";
 
@@ -30,7 +31,8 @@ import { InstallDialog } from "./InstallDialog";
 import { ModalCloseButton } from "./ModalCloseButton";
 import { CHAPTER_FINALES } from "./chapterFinales";
 import { KingdomMapViewport } from "./KingdomMapViewport";
-import { pendingKingdomPreview } from "./kingdomPreview";
+import { MOLOCH_APPROACH, mountMolochRouteOpen, pendingKingdomPreview } from "./kingdomPreview";
+import { MOUNT_MOLOCH_STORY } from "./mountMolochStory";
 
 const PLAYTEST_STARTING_INVENTORY: Inventory = { tileBomb: 2, freeSwap: 2, jet: 1, flywheel: 1, prism: 1 };
 const GameCanvas = dynamic(() => import("./GameCanvas"), { ssr: false });
@@ -80,18 +82,37 @@ const NEW_DESTINATIONS = {
     handoff: "The restored cascade uncovered a road to Moloch. Ask the Warden which orders are holding the gates closed.",
     finaleAction: "See the gates open", finaleTitle: "The gates are open",
     finale: "The old orders finally agree. The road beyond the gates leads to the Lava Pool.",
-    onward: "View the Lava Pool route",
+    onward: "Follow the passage to Mount Moloch",
+  },
+  mountMoloch: {
+    from: "gatesOfMoloch", first: "frozenDescent", previous: "openTheLavaRoute", end: "molochsHeart",
+    ready: "mountMolochReady", previousEnding: "gatesOfMolochEnding", ending: "mountMolochEnding", name: "Mount Moloch",
+    host: WARDEN_HOST, handoffHost: WARDEN_HOST,
+    ...MOUNT_MOLOCH_STORY,
   },
 } as const;
 type NewDestination = keyof typeof NEW_DESTINATIONS;
 const NEW_DESTINATION_ORDER = Object.keys(NEW_DESTINATIONS) as NewDestination[];
+const ORIGINAL_KINGDOM_ALT = "Illustrated kingdom with the oasis, camel caravan, river bridge, farmland, and distant regions";
+
+function KingdomArtwork({ restored }: { restored: boolean }) {
+  const [restoredUnavailable, setRestoredUnavailable] = useState(false);
+  const showRestored = restored && !restoredUnavailable;
+
+  return <img
+    src={assetUrl(showRestored ? "/kingdom-restored.webp" : "/kingdom.webp")}
+    alt={showRestored ? "Restored kingdom with blue waterfalls flowing from Mount Moloch into green valleys" : ORIGINAL_KINGDOM_ALT}
+    onError={showRestored ? () => setRestoredUnavailable(true) : undefined}
+  />;
+}
+
 function isNewDestination(region: unknown): region is NewDestination {
   return typeof region === "string" && Object.hasOwn(NEW_DESTINATIONS, region);
 }
 function closingDestination(save: Save, stage: "film" | "thanks"): NewDestination | undefined {
   return NEW_DESTINATION_ORDER.slice().reverse().find(region => save[NEW_DESTINATIONS[region].ending] === stage);
 }
-const newReplayAccess = (allowed: boolean) => ({ skyPoint: allowed, observatory: allowed, waterfall: allowed, gatesOfMoloch: allowed });
+const newReplayAccess = (allowed: boolean) => ({ skyPoint: allowed, observatory: allowed, waterfall: allowed, gatesOfMoloch: allowed, mountMoloch: allowed });
 function arrivalDestination(save: Save): NewDestination | null {
   const transition = save.transition;
   return transition?.stage === "arrival" && isNewDestination(transition.to) ? transition.to : null;
@@ -104,7 +125,7 @@ function directReplayRegion(region: Region) {
 }
 const usesSelectableCompanion = (id: LevelId) => LEVELS[id].chapter !== "town" && passRegion(LEVELS[id].chapter ?? "oasis");
 const needsDunePass = (id: LevelId) => passRegion(LEVELS[id].chapter ?? "oasis");
-type Overlay = "start" | "keeper" | "briefing" | "shop" | "replayPicker" | "replayBriefing" | "finale" | "lost" | "film" | "handoff" | "atlas" | "kingdom" | "farmland" | "dunePass" | "party" | "quartermaster" | "castleOpen" | "skiff" | "riverOpen" | "artificer" | "collectionOpen" | "balloonGuide" | "balloonOpen" | "raidaGuide" | "raidaOpen" | "relayGuide" | "relayThanks" | "wayfinder" | "gatewright" | "fieldkeeper" | "towncrier" | "townOpen" | "companionChat" | "harvestOpen" | "routeLit" | "crossingOpen" | "demoThanks" | "cloudChoice" | "toolGift" | "toolBuy" | "gifts" | "rewardGift" | null;
+type Overlay = "start" | "keeper" | "briefing" | "shop" | "replayPicker" | "replayBriefing" | "finale" | "lost" | "film" | "handoff" | "atlas" | "kingdom" | "farmland" | "dunePass" | "party" | "quartermaster" | "castleOpen" | "skiff" | "riverOpen" | "artificer" | "collectionOpen" | "balloonGuide" | "balloonOpen" | "raidaGuide" | "raidaOpen" | "relayGuide" | "relayThanks" | "molochCredits" | "wayfinder" | "gatewright" | "fieldkeeper" | "towncrier" | "townOpen" | "companionChat" | "harvestOpen" | "routeLit" | "crossingOpen" | "demoThanks" | "cloudChoice" | "toolGift" | "toolBuy" | "gifts" | "rewardGift" | null;
 type PendingAttempt = { token: number; cloudAttemptId: string; sceneAttempt: number; level: LevelId; selected: BoosterKind[]; cost: number; puzzle: Puzzle; placements: BoosterPlacement[]; companionSnapshot: CompanionSnapshot | null; status: "prepared" | "committed" | "failed"; contentVersion: string };
 type FullscreenAttempt = { token: number; started: number; timer: ReturnType<typeof setTimeout> };
 type FinaleReplay = { token: number; generation: number; accountId: string | null; region: Region; returnTo?: "settings" | "map" };
@@ -149,8 +170,8 @@ export default function GameShell() {
   const [overlay, setOverlay] = useState<Overlay>("start");
   const [keeperMet, setKeeperMet] = useState(false);
   const [companionLine, setCompanionLine] = useState<CompanionLine | null>(null);
-  const companionVisits = useRef<Record<Region, number>>({ oasis: 0, caravan: 0, gatehouse: 0, farmland: 0, town: 0, castle: 0, river: 0, collection: 0, balloon: 0, raida: 0, skyPoint: 0, observatory: 0, waterfall: 0, gatesOfMoloch: 0 });
-  const lastCompanionLine = useRef<Record<Region, string | undefined>>({ oasis: undefined, caravan: undefined, gatehouse: undefined, farmland: undefined, town: undefined, castle: undefined, river: undefined, collection: undefined, balloon: undefined, raida: undefined, skyPoint: undefined, observatory: undefined, waterfall: undefined, gatesOfMoloch: undefined });
+  const companionVisits = useRef<Record<Region, number>>({ oasis: 0, caravan: 0, gatehouse: 0, farmland: 0, town: 0, castle: 0, river: 0, collection: 0, balloon: 0, raida: 0, skyPoint: 0, observatory: 0, waterfall: 0, gatesOfMoloch: 0, mountMoloch: 0 });
+  const lastCompanionLine = useRef<Record<Region, string | undefined>>({ oasis: undefined, caravan: undefined, gatehouse: undefined, farmland: undefined, town: undefined, castle: undefined, river: undefined, collection: undefined, balloon: undefined, raida: undefined, skyPoint: undefined, observatory: undefined, waterfall: undefined, gatesOfMoloch: undefined, mountMoloch: undefined });
   const [activeLevel, setActiveLevel] = useState<LevelId>("pumpHouse");
   const [shopLevel, setShopLevel] = useState<LevelId>("pumpHouse");
   const [shopReturn, setShopReturn] = useState<Overlay>(null);
@@ -219,6 +240,7 @@ export default function GameShell() {
   const tutorialReturnFocus = useRef<string | null>(null);
   const tutorialBoardFocus = useRef(false);
   const [filmBlocked, setFilmBlocked] = useState(false);
+  const [filmMissing, setFilmMissing] = useState(false);
   const [filmReady, setFilmReady] = useState<string | null>(null);
   const filmPlay = useRef<((retry?: boolean) => void) | null>(null);
   const skyTravel = useRef<{ generation: number } | null>(null);
@@ -240,7 +262,7 @@ export default function GameShell() {
   const sceneReady = useRef<{ generation: number; attempt: number; settle: (status: "ready" | "failed" | "timeout") => void } | null>(null);
   const transitionGeneration = useRef(0);
   const reward = useRef(0);
-  const mapPositions = useRef<Record<Region, { x: number; y: number } | null>>({ oasis: null, caravan: null, gatehouse: null, farmland: null, town: null, castle: null, river: null, collection: null, balloon: null, raida: null, skyPoint: null, observatory: null, waterfall: null, gatesOfMoloch: null });
+  const mapPositions = useRef<Record<Region, { x: number; y: number } | null>>({ oasis: null, caravan: null, gatehouse: null, farmland: null, town: null, castle: null, river: null, collection: null, balloon: null, raida: null, skyPoint: null, observatory: null, waterfall: null, gatesOfMoloch: null, mountMoloch: null });
   const saveRef = useRef<Save>({ ...EMPTY_SAVE, completed: [], companions: [] });
   const cloudRef = useRef<{ accountId: string; profile: cloudApi.CloudProfile; pending: cloudApi.CloudOperation[]; syncing: boolean } | null>(null);
   const cloudGeneration = useRef(0);
@@ -271,6 +293,7 @@ export default function GameShell() {
   const displayRegion=visitedRegion??save.region;
   const filmKind: Region = finaleReplay?.region ?? closingDestination(save, "film") ?? (save.raidaEnding === "film" ? "raida" : save.balloonEnding === "film" ? "balloon" : save.collectionEnding === "celebration" ? "collection" : save.riverEnding === "film" ? "river" : save.castleEnding === "film" ? "castle" : save.townEnding === "film" ? "town" : save.farmlandEnding === "film" ? "farmland" : save.demoEnding === "film" ? "gatehouse" : save.transition?.from === "caravan" ? "caravan" : "oasis");
   const filmContent = CHAPTER_FINALES[filmKind];
+  const showFilmStill = !filmContent?.source || (filmKind === "mountMoloch" && filmBlocked);
   const filmIdentity = finaleReplay ? `replay-${finaleReplay.token}` : `closing-${filmKind}-${cloudGeneration.current}`;
   const liveFilmIdentity = useRef<string | null>(null);
   liveFilmIdentity.current = overlay === "film" ? filmIdentity : null;
@@ -385,9 +408,14 @@ export default function GameShell() {
   const unlockedTracks = getUnlockedSoundtracks(save);
   const selectedTrack = playtest ? playtestTrack : trackPreference;
   const effectiveTrack = selectedTrack === "auto" || unlockedTracks.includes(selectedTrack) ? selectedTrack : "auto";
+  const mountMusicPhase = mode === "puzzle" && puzzle?.mountStage?.kind === "heart" ? puzzle.mountStage.phase : "mountain";
+  const thanksRegion = finaleReplay?.region === "mountMoloch" ? "mountMoloch" : closingDestination(save, "thanks");
+  const molochCelebration = overlay === "molochCredits" || (overlay === "relayThanks" && thanksRegion === "mountMoloch");
   useEffect(() => {
-    if (ready) sound.current?.setScene(overlay === "film" && filmContent?.silent ? filmKind : displayRegion, effectiveTrack, overlay === "film", filmContent?.silent === true);
-  }, [ready, displayRegion, effectiveTrack, overlay, filmKind, filmContent]);
+    if (!ready) return;
+    const region = molochCelebration ? "mountMoloch" : overlay === "film" && filmContent?.silent ? filmKind : displayRegion;
+    sound.current?.setScene(region, effectiveTrack, overlay === "film" || molochCelebration, molochCelebration || filmContent?.silent === true, mountMusicPhase);
+  }, [ready, displayRegion, effectiveTrack, overlay, filmKind, filmContent, mountMusicPhase, molochCelebration]);
 
   useEffect(() => {
     if (settings || tutorialLibrary || tutorialSession || overlay !== null || wipe !== "hidden" || mode !== "puzzle" || document.hidden || sceneIssue) recordPause(); else recordResume();
@@ -403,6 +431,7 @@ export default function GameShell() {
   useEffect(() => {
     setFilmReady(null);
     setFilmBlocked(false);
+    setFilmMissing(false);
     if (overlay !== "film") return;
     let cancelled = false;
     void waitForGameIdle().then(() => {
@@ -414,7 +443,7 @@ export default function GameShell() {
   }, [overlay, filmIdentity]);
 
   useEffect(() => {
-    if (overlay !== "film" || filmReady !== filmIdentity || !film.current || !filmContent) return;
+    if (overlay !== "film" || filmReady !== filmIdentity || !film.current || !filmContent?.source) return;
     const video = film.current;
     const source = assetUrl(filmContent.source);
     video.defaultMuted = filmContent.silent === true || muted;
@@ -1232,6 +1261,7 @@ export default function GameShell() {
       : value.oasisTransition === "keeper" ? "handoff"
       : value.oasisTransition === "atlas" ? "atlas"
       : isNewDestination(value.region) && value[NEW_DESTINATIONS[value.region].ready] && !value.completed.includes(NEW_DESTINATIONS[value.region].first) ? "relayGuide"
+      : value.region === "gatesOfMoloch" && mountMolochRouteOpen(value) && !value.mountMolochReady ? "kingdom"
       : null;
   }
   function requestGameFullscreen(source: "intro" | "manual" = "manual") {
@@ -1384,8 +1414,12 @@ export default function GameShell() {
       setTutorialSession(null);
       if (valid) {
         if (start) {
-          if (chapterPlaytest.current) chapterTutorials.current.add(current.tutorial.id);
-          else markSeen(currentTutorialScope(), current.tutorial.id);
+          const acknowledged: Tutorial["id"][] = current.tutorial.id === "markOfMoloch"
+            ? ["markOfMoloch", "markCurse"] : [current.tutorial.id];
+          for (const id of acknowledged) {
+            if (chapterPlaytest.current) chapterTutorials.current.add(id);
+            else markSeen(currentTutorialScope(), id);
+          }
         }
         if (start && !launching.current) { tutorialBoardFocus.current=true; launching.current=true; void launchLevelOnce(current.selected).finally(()=>{launching.current=false;}); }
       }
@@ -1405,10 +1439,16 @@ export default function GameShell() {
       setShopError("Retry the same purchase first so its coin charge can be confirmed."); return;
     }
     if (cost > saveRef.current.coins && !unresolved) { setShopError("Not enough coins for this loadout."); return; }
-    const intro=TUTORIAL_BY_LEVEL[shopLevel];
-    if (intro && !saveRef.current.completed.includes(shopLevel) && !seenTutorials().has(intro.id)) {
+    const seen = seenTutorials();
+    const intro = TUTORIAL_BY_LEVEL[shopLevel];
+    const firstLesson = intro && !saveRef.current.completed.includes(shopLevel) && !seen.has(intro.id) ? intro : undefined;
+    const curseLesson = !unresolved && LEVELS[shopLevel].molochMark?.freezeOnPower && !seen.has("markCurse")
+      && (seen.has("markOfMoloch") || saveRef.current.completed.includes("frozenDescent"))
+      ? TUTORIALS.find(tutorial => tutorial.id === "markCurse") : undefined;
+    const lesson = firstLesson ?? curseLesson;
+    if (lesson) {
       const scope=currentTutorialScope();
-      setTutorialSession({tutorial:intro,mode:"intro",scopeKey:tutorialScopeKey(scope),cloudGeneration:cloudGeneration.current,level:shopLevel,selected:[...selected]});
+      setTutorialSession({tutorial:lesson,mode:"intro",scopeKey:tutorialScopeKey(scope),cloudGeneration:cloudGeneration.current,level:shopLevel,selected:[...selected]});
       return;
     }
     launching.current=true;
@@ -1827,13 +1867,14 @@ export default function GameShell() {
     persist(normalizeSave({ ...saveRef.current, demoEnding: "film" }));
     setOverlay("film");
   }
-  function completeFilm(reason: "ended" | "skip", video = film.current) {
+  function completeFilm(reason: "ended" | "skip" | "continue", video = film.current) {
     if (wipe !== "hidden" || transitioning.current || liveFilmIdentity.current !== filmIdentity) return;
     if (reason === "ended" && (video !== film.current || (filmContent?.silent && !video?.ended))) return;
-    if (reason === "skip") void sound.current?.unlock();
+    if (reason !== "ended") void sound.current?.unlock();
     liveFilmIdentity.current = null;
-    logDiagnostic(reason === "ended" ? "film-ended" : "film-skipped", { film: filmKind, source: filmContent?.source ?? "", mediaTime: video?.currentTime ?? 0 });
-    if (finaleReplay) finishFinaleReplay(finaleReplay.token);
+    logDiagnostic(reason === "ended" ? "film-ended" : reason === "skip" ? "film-skipped" : "finale-still-continued", { film: filmKind, source: filmContent?.source ?? "", mediaTime: video?.currentTime ?? 0 });
+    if (finaleReplay?.region === "mountMoloch") { film.current?.pause(); setOverlay("relayThanks"); }
+    else if (finaleReplay) finishFinaleReplay(finaleReplay.token);
     else finishFilm();
   }
   function finishFilm() {
@@ -2036,7 +2077,15 @@ export default function GameShell() {
       setMode("map");setOverlay("film");setAttempt(value=>value+1);
     },false);
   }
-  function finishFinaleReplay(token: number) {
+  function finishMolochCredits() {
+    if (overlay !== "molochCredits" || wipe !== "hidden") return;
+    if (finaleReplay?.region === "mountMoloch") { finishFinaleReplay(finaleReplay.token, true); return; }
+    if (saveRef.current.mountMolochEnding !== "thanks") return;
+    persist(normalizeSave({ ...saveRef.current, mountMolochEnding: "done" }));
+    setOverlay("kingdom");
+  }
+
+  function finishFinaleReplay(token: number, showKingdom = false) {
     const session=finaleReplayRef.current;
     if (!session || session.token!==token || finaleReplayFinishing.current || transitioning.current) return;
     if (session.generation!==cloudGeneration.current || session.accountId!==(cloudRef.current?.accountId??null)) {clearFinaleReplay();return;}
@@ -2046,7 +2095,7 @@ export default function GameShell() {
       if (finaleReplayRef.current?.token!==token) return;
       if (cloudGeneration.current!==session.generation || session.accountId!==(cloudRef.current?.accountId??null)) { clearFinaleReplay(); return; }
       clearFinaleReplay();
-      setMode("map"); setOverlay(session.returnTo==="settings"||session.returnTo==="map"?null:"replayPicker");
+      setMode("map"); setOverlay(showKingdom && session.returnTo === "map" ? "kingdom" : session.returnTo==="settings"||session.returnTo==="map"?null:"replayPicker");
       if (session.returnTo==="settings") setSettings(true);
       setAttempt(value=>value+1);
     });
@@ -2301,7 +2350,7 @@ export default function GameShell() {
     const fresh=normalizeSave(profile.campaign);
     if(!cloudApi.writeAccountCache(accountId,{profile,localSave:fresh,pending:[]})){setResetError('Portal reset completed, but this device could not save the fresh campaign. Free storage and retry confirmation.');setResetBusy(false);return;}
     resetPending.current=null;cloudApi.clearResetJournal(accountId);cloudApi.clearGuestImportId(accountId);setResetDeferred(false);
-    saveRef.current=fresh;setSave(fresh);setInventory(normalizeInventory(profile.inventory));setPuzzle(null);setShopSelected([]);setToolMode(null);setToolLesson(null);setTutorialSession(null);setReplayActive(false);setVisitedRegion(null);mapPositions.current={oasis:null,caravan:null,gatehouse:null,farmland:null,town:null,castle:null,river:null,collection:null,balloon:null,raida:null,skyPoint:null,observatory:null,waterfall:null,gatesOfMoloch:null};setKeeperMet(false);setMode('map');setOverlay('start');setAttempt(value=>value+1);setResetConfirm(false);setResetBusy(false);setSettings(false);setCloudStatus('account');
+    saveRef.current=fresh;setSave(fresh);setInventory(normalizeInventory(profile.inventory));setPuzzle(null);setShopSelected([]);setToolMode(null);setToolLesson(null);setTutorialSession(null);setReplayActive(false);setVisitedRegion(null);mapPositions.current={oasis:null,caravan:null,gatehouse:null,farmland:null,town:null,castle:null,river:null,collection:null,balloon:null,raida:null,skyPoint:null,observatory:null,waterfall:null,gatesOfMoloch:null,mountMoloch:null};setKeeperMet(false);setMode('map');setOverlay('start');setAttempt(value=>value+1);setResetConfirm(false);setResetBusy(false);setSettings(false);setCloudStatus('account');
     window.location.reload();
   }
   function exportBeforeReset(){
@@ -2376,7 +2425,7 @@ export default function GameShell() {
       saveRef.current = fresh; setSave(fresh);
       if (playtest) persistTestWallet(0);
       else writeSave(fresh);
-      setMode("map"); mapPositions.current = { oasis: null, caravan: null, gatehouse: null, farmland: null, town: null, castle: null, river: null, collection: null, balloon: null, raida: null, skyPoint: null, observatory: null, waterfall: null, gatesOfMoloch: null }; setKeeperMet(false);
+      setMode("map"); mapPositions.current = { oasis: null, caravan: null, gatehouse: null, farmland: null, town: null, castle: null, river: null, collection: null, balloon: null, raida: null, skyPoint: null, observatory: null, waterfall: null, gatesOfMoloch: null, mountMoloch: null }; setKeeperMet(false);
       setPuzzle(null); setSettings(false); setOverlay("start"); setAttempt(value => value + 1);
     });
   }
@@ -2408,12 +2457,14 @@ export default function GameShell() {
   const relayRegion = isNewDestination(displayRegion) ? displayRegion : null;
   const relayHost = relayRegion ? NEW_DESTINATIONS[relayRegion].host : RAIDA_HOST;
   const handoff = isNewDestination(save.transition?.to) ? NEW_DESTINATIONS[save.transition.to] : null;
-  const thanksRegion = closingDestination(save, "thanks");
   const speaker = relayRegion ? relayHost : isRaida ? {name:"Queen Raida",portrait:assetUrl("/sprites/raida-avatar.webp")} : isBalloon || isCollection ? COMPANIONS.artificer : isRiver ? {name:"Skiff",portrait:assetUrl("/sprites/skiff-avatar.png")} : isCastle ? {name:"The Quartermaster",portrait:assetUrl("/sprites/quartermaster-avatar.png")} : COMPANIONS[speakerId];
   const companionIntroduced = relayRegion ? save.completed.includes(NEW_DESTINATIONS[relayRegion].first) : isRaida ? save.completed.includes("sharedSignal") : isBalloon ? save.completed.includes("signalDrift") : isCollection ? save.collectionReady : isRiver ? save.completed.includes("riverBend") : isCastle ? save.castleReady : isTown ? save.townReady : isFarmland ? save.farmlandReady : isGatehouse ? save.gatehouseReady : isCaravan ? save.oasisTransition === "ready" : keeperMet;
   const goalsLeft = Object.entries(puzzle?.goals ?? {}).filter(([, count]) => count > 0).map(([kind, count]) => `${count} ${kind === "leaf" ? "reeds" : kind === "pennant" ? "pennants" : kind === "key" ? "keys" : kind === "crust" ? "salt blocks" : kind}`).join(" and ");
   const demoComplete=save.completed.includes("openTheCrossing");
   const kingdomPreview=pendingKingdomPreview(save);
+  const molochRoute = mountMolochRouteOpen(save);
+  const restoredKingdom = save.mountMolochEnding === "done" && save.completed.includes("molochsHeart");
+  const molochAtlasFocus = molochRoute && displayRegion === "gatesOfMoloch" && !save.mountMolochReady;
   const farmlandUnlocked=playtest ? farmlandPreview || chapterPlaytest.current && demoComplete : Boolean(farmland && farmland.accountId===cloudRef.current?.accountId && farmland.farmland.unlocked);
   const passUnlocked=Boolean(playtest || currentCampaignPass()?.state==="active");
   const replayGroups=mode==="map" ? replayDestinations(save,displayRegion,{farmland:farmlandUnlocked,town:passUnlocked,castle:passUnlocked,river:passUnlocked,collection:passUnlocked,balloon:passUnlocked,raida:passUnlocked,...newReplayAccess(passUnlocked)}) : [];
@@ -2733,7 +2784,7 @@ export default function GameShell() {
         <div className="briefing-actions"><button className="quiet" onClick={closeBriefing}>Back to story</button><button className="primary" onClick={startBriefing}>Start level <span>→</span></button></div>
       </div></div>}
       {overlay === "replayPicker" && <div className="scrim"><div className="dialog-card replay-dialog" role="dialog" aria-modal="true" aria-label="Choose a level to replay"><div className="modal-sticky-header"><span className="speaker">CHAPTER REPLAY · NO REWARDS</span><ModalCloseButton label="Close level picker" onClick={closeReplayDialog}/></div><h2>Choose a level</h2><div className="replay-level-list">{replayChoices.map(id=><button key={id} className="setting" onClick={()=>{cancelReplayAuthorization();setReplaySelection(id);setReplayError(null);if(isChapterFinalLevel(id)&&CHAPTER_FINALES[LEVELS[id].chapter??"oasis"])setOverlay("replayBriefing");else void launchChapterReplay(id);}}>{chapterLevelLabel(id)} · {LEVELS[id].title}</button>)}</div>{replayError&&<p className="shop-error" role="alert">{replayError}</p>}<button className="quiet" onClick={closeReplayDialog}>Back to chapter</button></div></div>}
-      {overlay === "replayBriefing" && <div className="scrim"><div className="dialog-card replay-dialog" role="dialog" aria-modal="true" aria-label="Replay chapter finale"><div className="modal-sticky-header"><span className="speaker">{playtest?"PLAYTEST":"REPLAY · NO REWARDS"}</span><ModalCloseButton label="Close finale choices" onClick={closeReplayBriefing}/></div><h2>{chapterLevelLabel(replaySelection)} · {LEVELS[replaySelection].title}</h2><p>Choose the level or its chapter finale.</p>{replayError&&<p className="shop-error" role="alert">{replayError}</p>}<div className="briefing-actions"><button className="quiet" onClick={closeReplayBriefing}>Back</button><button className="primary" onClick={()=>{if(playtest && (chapterFinaleOrigin.current || !relayRegion)){const fromChapterPicker=chapterFinaleOrigin.current!==null;chapterFinaleOrigin.current=null;replayLevel(replaySelection,fromChapterPicker);}else void launchChapterReplay(replaySelection);}}>Play level <span>→</span></button>{CHAPTER_FINALES[LEVELS[replaySelection].chapter??"oasis"]&&isChapterFinalLevel(replaySelection)&&<button className="setting" onClick={()=>playtest&&(chapterFinaleOrigin.current||!relayRegion)?launchPlaytestFinaleReplay():void launchFinaleReplay()} disabled={replayChecking}>{replayChecking?"Checking access…":LEVELS[replaySelection].chapter==="collection"?"Watch restoration":"Watch cutscene"} <span aria-hidden="true">▶</span></button>}</div></div></div>}
+      {overlay === "replayBriefing" && <div className="scrim"><div className="dialog-card replay-dialog" role="dialog" aria-modal="true" aria-label="Replay chapter finale"><div className="modal-sticky-header"><span className="speaker">{playtest?"PLAYTEST":"REPLAY · NO REWARDS"}</span><ModalCloseButton label="Close finale choices" onClick={closeReplayBriefing}/></div><h2>{chapterLevelLabel(replaySelection)} · {LEVELS[replaySelection].title}</h2><p>Choose the level or its chapter finale.</p>{replayError&&<p className="shop-error" role="alert">{replayError}</p>}<div className="briefing-actions"><button className="quiet" onClick={closeReplayBriefing}>Back</button><button className="primary" onClick={()=>{if(playtest && (chapterFinaleOrigin.current || !relayRegion)){const fromChapterPicker=chapterFinaleOrigin.current!==null;chapterFinaleOrigin.current=null;replayLevel(replaySelection,fromChapterPicker);}else void launchChapterReplay(replaySelection);}}>Play level <span>→</span></button>{CHAPTER_FINALES[LEVELS[replaySelection].chapter??"oasis"]&&isChapterFinalLevel(replaySelection)&&<button className="setting" onClick={()=>playtest&&(chapterFinaleOrigin.current||!relayRegion)?launchPlaytestFinaleReplay():void launchFinaleReplay()} disabled={replayChecking}>{replayChecking?"Checking access…":LEVELS[replaySelection].chapter==="collection"?"Watch restoration":CHAPTER_FINALES[LEVELS[replaySelection].chapter??"oasis"]?.source?"Watch cutscene":"View ending"} <span aria-hidden="true">▶</span></button>}</div></div></div>}
       {overlay === "shop" && <div className="scrim"><div className="dialog-card booster-shop">
         <div className="modal-sticky-header"><span className="speaker">{LEVELS[shopLevel].title.toUpperCase()} · OPTIONAL STARTING BOOSTERS</span><ModalCloseButton label="Back from starting boosters" onClick={cancelShop}/></div>
         <p>Choose starting boosters. Owned copies are used first; any others cost coins when the level starts.</p>
@@ -2773,14 +2824,15 @@ export default function GameShell() {
         </div></div>;
       })()}
       {overlay==='toolBuy' && toolBuying && <div className="scrim"><div className="dialog-card tool-buy" role="dialog" aria-modal="true" aria-label={`Buy ${TOOLS.find(item=>item.kind===toolBuying)?.title}`}><div className="modal-sticky-header"><span className="speaker">IN-GAME TOOL</span><ModalCloseButton label="Cancel tool purchase" disabled={toolBusy || Boolean(purchaseJournal.current)} onClick={()=>{setToolBuying(null);setToolError(null);setOverlay(null);}}/></div><h2>{TOOLS.find(item=>item.kind===toolBuying)?.title}</h2><img src={assetUrl(TOOLS.find(item=>item.kind===toolBuying)!.image as `/${string}`)} alt=""/><p>{TOOLS.find(item=>item.kind===toolBuying)?.instruction}</p><p>{TOOL_PRICE} coins · {save.coins.toLocaleString('en-US')} available</p>{toolError&&<p role="alert">{toolError}</p>}<div className="briefing-actions"><button className="quiet" disabled={toolBusy || Boolean(purchaseJournal.current)} onClick={()=>{setToolBuying(null);setToolError(null);setOverlay(null);}}>Cancel</button><button className="primary" disabled={toolBusy || save.coins<TOOL_PRICE} onClick={()=>void buyTool(toolBuying)}>{purchaseJournal.current?'Retry purchase':`Buy · ${TOOL_PRICE} coins`}</button></div></div></div>}
-      {overlay === "film" && <div className={`film-screen${filmContent?.backdrop ? " film-with-backdrop" : ""}`}>
+      {overlay === "film" && <div data-finale={filmKind} className={`film-screen${filmContent?.backdrop ? " film-with-backdrop" : ""}`}>
         {filmContent?.backdrop && <img className="film-backdrop" style={{ pointerEvents: "none" }} src={assetUrl(filmContent.backdrop)} alt="" onError={event => { event.currentTarget.hidden = true; }} />}
-        {filmContent && <video key={filmIdentity} ref={film} style={{ pointerEvents: "none" }} poster={assetUrl(filmContent.poster)} playsInline preload="metadata" onEnded={event => completeFilm("ended", event.currentTarget)} onLoadedMetadata={event => logDiagnostic("film-metadata", { film: filmKind, width: event.currentTarget.videoWidth, height: event.currentTarget.videoHeight })} onError={event => { if (!event.currentTarget.error || liveFilmIdentity.current !== filmIdentity) return; logDiagnostic("film-media-error", { film: filmKind, source: filmContent.source, code: event.currentTarget.error.code }); setFilmBlocked(true); }} aria-label={filmContent.label} />}
+        {filmContent && showFilmStill && <img className="film-backdrop" style={{ pointerEvents: "none" }} src={assetUrl(filmContent.poster)} alt={filmContent.label} onError={event => { event.currentTarget.hidden = true; }} />}
+        {filmContent?.source && <video key={filmIdentity} ref={film} style={{ pointerEvents: "none", visibility: showFilmStill ? "hidden" : undefined }} poster={assetUrl(filmContent.poster)} playsInline preload="metadata" onEnded={event => completeFilm("ended", event.currentTarget)} onLoadedMetadata={event => logDiagnostic("film-metadata", { film: filmKind, width: event.currentTarget.videoWidth, height: event.currentTarget.videoHeight })} onError={event => { if (!event.currentTarget.error || liveFilmIdentity.current !== filmIdentity) return; logDiagnostic("film-media-error", { film: filmKind, source: filmContent.source ?? "", code: event.currentTarget.error.code }); setFilmBlocked(true); if (filmKind === "mountMoloch") setFilmMissing(true); }} aria-label={filmContent.label} />}
         {filmContent && <div className="film-caption">{filmContent.caption}</div>}
-        {filmBlocked && <div style={{ position: "absolute", inset: 0, zIndex: 1, display: "grid", placeItems: "center", pointerEvents: "none" }}>
+        {filmBlocked && !filmMissing && <div style={{ position: "absolute", inset: 0, zIndex: 1, display: "grid", placeItems: "center", pointerEvents: "none" }}>
           <button className="primary" style={{ pointerEvents: "auto" }} disabled={wipe !== "hidden"} onClick={() => { void sound.current?.unlock(); filmPlay.current?.(true); }}>Play scene <span>▶</span></button>
         </div>}
-        <button className="film-skip" style={{ zIndex: 1 }} disabled={wipe !== "hidden"} onClick={() => completeFilm("skip")}>Skip scene →</button>
+        <button className="film-skip" style={{ zIndex: 1 }} disabled={wipe !== "hidden"} onClick={() => completeFilm(showFilmStill ? "continue" : "skip")}>{showFilmStill ? "Continue" : "Skip scene"} →</button>
       </div>}
       {overlay === "handoff" && <div className="scrim"><div className="dialog-card">
         <div className="speaker-row"><img className="speaker-avatar" src={handoff ? handoff.handoffHost.portrait : save.transition?.from === "balloon" || save.transition?.from === "collection" ? COMPANIONS.artificer.portrait : save.transition?.from === "river" ? assetUrl("/sprites/skiff-avatar.png") : save.transition?.from === "castle" ? assetUrl("/sprites/quartermaster-avatar.png") : save.transition?.from === "town" ? assetUrl("/sprites/towncrier-avatar.png") : save.transition?.from === "farmland" ? assetUrl("/sprites/fieldkeeper-avatar.png") : save.transition?.from === "gatehouse" ? assetUrl("/sprites/gatewright-avatar.png") : save.transition?.from === "caravan" ? assetUrl("/sprites/wayfinder-avatar.png") : assetUrl("/sprites/keeper-avatar.png")} alt="" /><span className="speaker">{handoff ? handoff.handoffHost.name.toUpperCase() : save.transition?.from === "balloon" || save.transition?.from === "collection" ? "THE ARTIFICER" : save.transition?.from === "river" ? "SKIFF" : save.transition?.from === "castle" ? "THE QUARTERMASTER" : save.transition?.from === "town" ? "THE TOWN CRIER" : save.transition?.from === "farmland" ? "THE FIELDKEEPER" : save.transition?.from === "gatehouse" ? "THE GATEWRIGHT" : save.transition?.from === "caravan" ? "THE WAYFINDER" : "THE KEEPER"}</span></div>
@@ -2792,8 +2844,8 @@ export default function GameShell() {
           <div className="atlas-heading">THE KINGDOM <span>{overlay === "atlas" ? "A NEW ROUTE OPENS" : "THE JOURNEY"}</span></div>
           <button className="quiet atlas-close" onClick={() => setOverlay(null)}>{overlay === "atlas" ? "Stay here" : "Return to the path"}</button>
         </header>
-        <KingdomMapViewport focusRegion={save.transition?.to ?? displayRegion} landscapeLocked={isFullscreen || installApp.isAppWindow}>
-          <img src={assetUrl("/kingdom.webp")} alt="Illustrated kingdom with the oasis, camel caravan, river bridge, farmland, and distant regions" />
+        <KingdomMapViewport focusRegion={save.transition?.to ?? (molochAtlasFocus ? "mountMoloch" : displayRegion)} landscapeLocked={isFullscreen || installApp.isAppWindow}>
+          <KingdomArtwork key={String(restoredKingdom)} restored={restoredKingdom} />
           <svg className="atlas-path" viewBox="0 0 1774 887" aria-hidden="true">
             <path className="atlas-path-shadow" d="M420 575 Q550 582 650 625 Q920 710 1195 768" />
             <path className="atlas-path-light" d="M420 575 Q550 582 650 625 Q920 710 1195 768" />
@@ -2805,7 +2857,7 @@ export default function GameShell() {
             {save.skyPointEnding === "done" && <><path className="atlas-path-shadow" d="M695 112 Q985 84 1200 235"/><path className="atlas-path-light" data-route="sky-point-observatory" d="M695 112 Q985 84 1200 235"/></>}
             {save.observatoryEnding === "done" && <><path className="atlas-path-shadow" d="M1200 235 Q1230 258 1255 330"/><path className="atlas-path-light" data-route="observatory-waterfall" d="M1200 235 Q1230 258 1255 330"/></>}
             {save.waterfallEnding === "done" && <><path className="atlas-path-shadow" d="M1255 330 Q1430 265 1600 314"/><path className="atlas-path-light" data-route="waterfall-gates" d="M1255 330 Q1430 265 1600 314"/></>}
-            {kingdomPreview?.id === "lavaPool" && <path className="atlas-preview-line" data-route="gates-lava-pool" d="M1600 314 C1650 315 1720 286 1695 235"/>}
+            {molochRoute && <><path className="atlas-path-shadow" d={MOLOCH_APPROACH.path}/><path className="atlas-path-light" data-route="gates-mount-moloch" d={MOLOCH_APPROACH.path}/></>}
             {kingdomPreview?.id === "skyPoint" && save.raidaEnding !== "done" && <path className="atlas-preview-line" data-route="raida-sky-point" d="M365 105 Q560 55 695 112"/>}
           </svg>
           <span className="atlas-anchor oasis-anchor" /><span className="atlas-anchor caravan-anchor" /><span className="atlas-anchor bridge-anchor" />{demoComplete && <><span className="atlas-anchor farmland-anchor" /><span className="atlas-anchor town-anchor" /><span className="atlas-anchor castle-anchor" /></>}
@@ -2816,6 +2868,7 @@ export default function GameShell() {
           {save.skyPointEnding === "done" && <span className="atlas-anchor observatory-anchor" aria-hidden="true" />}
           {save.observatoryEnding === "done" && <span className="atlas-anchor waterfall-anchor" aria-hidden="true" />}
           {save.waterfallEnding === "done" && <span className="atlas-anchor gates-anchor" aria-hidden="true" />}
+          {molochRoute && <><span className="atlas-anchor" style={{left:`${MOLOCH_APPROACH.lavaPool.x/1774*100}%`,top:`${MOLOCH_APPROACH.lavaPool.y/887*100}%`}} aria-hidden="true" /><span className="atlas-anchor" style={{left:`${MOLOCH_APPROACH.summit.x/1774*100}%`,top:`${MOLOCH_APPROACH.summit.y/887*100}%`}} aria-hidden="true" /></>}
           {kingdomPreview && <span className="atlas-preview-anchor" style={{left:`${kingdomPreview.anchor.x/1774*100}%`,top:`${kingdomPreview.anchor.y/887*100}%`}} aria-hidden="true" />}
           <div className="atlas-route">
             {kingdomPreview && <div className="atlas-preview-label" data-preview={kingdomPreview.id} aria-label={`${kingdomPreview.title} · ${kingdomPreview.subtitle}`}><strong>{kingdomPreview.title}</strong><small>{kingdomPreview.subtitle}</small></div>}
@@ -2832,11 +2885,15 @@ export default function GameShell() {
             {save.skyPointEnding === "done" && <button className="atlas-observatory" data-atlas-region="observatory" onClick={() => void beginSky("observatory")}>MOUNTAIN OBSERVATORY {save.completed.includes("openTheFallsRoute") ? "✓" : "✦"}<small>{save.observatoryReady ? "Visit" : "Follow the warning"}</small></button>}
             {save.observatoryEnding === "done" && <button className="atlas-waterfall" data-atlas-region="waterfall" onClick={() => void beginSky("waterfall")}>WATERFALL STATION {save.completed.includes("restoreTheCascade") ? "✓" : "✦"}<small>{save.waterfallReady ? "Visit" : "Follow the descent"}</small></button>}
             {save.waterfallEnding === "done" && <button className="atlas-gates" data-atlas-region="gatesOfMoloch" onClick={() => void beginSky("gatesOfMoloch")}>GATES OF MOLOCH {save.completed.includes("openTheLavaRoute") ? "✓" : "✦"}<small>{save.gatesOfMolochReady ? "Visit" : "Meet the Warden"}</small></button>}
+            {molochRoute && <>
+              <span className="atlas-waypoint" style={{left:`${MOLOCH_APPROACH.lavaPool.x/1774*100}%`,top:`${MOLOCH_APPROACH.lavaPool.y/887*100}%`}}>Lava Pool</span>
+              <button className="atlas-mount-moloch" data-atlas-region="mountMoloch" style={{left:`calc(${MOLOCH_APPROACH.summit.x/1774*100}% - 8px)`,top:`${MOLOCH_APPROACH.summit.y/887*100}%`}} onClick={() => void beginSky("mountMoloch")}>MOUNT MOLOCH {save.completed.includes("molochsHeart") ? "✓" : "✦"}<small>{save.mountMolochReady ? "Visit summit" : "Climb with the Warden"}</small></button>
+            </>}
             {save.completed.includes("openTheCloudRoute") && <button className="atlas-raida" data-atlas-region="raida" onClick={() => void beginSky("raida")}>QUEEN RAIDA {save.completed.includes("openTheSkyway") ? "✓" : "✦"}<small>{save.raidaReady ? "Visit" : "Meet Raida"}</small></button>}
           </div>
         </KingdomMapViewport>
         <footer className="atlas-footer">
-          <div className="atlas-future" role="region" aria-label="Route status" tabIndex={0}>{save.gatesOfMolochEnding === "done" ? "The Gates of Moloch are open. The Lava Pool lies beyond." : save.waterfallEnding === "done" ? "The restored cascade reveals the road to the Gates of Moloch." : save.observatoryEnding === "done" ? "The reopened channel leads to Waterfall Station." : save.skyPointEnding === "done" ? "Follow the warning to Mountain Observatory." : save.raidaEnding === "done" ? "Follow the skyway to Sky Point Castle." : kingdomPreview?.id==="skyPoint" ? "Sky Point Castle is next." : save.completed.includes("openTheCloudRoute") ? "The twin towers agree. Meet Queen Raida in the cloud domain." : save.completed.includes("openTheSkyRoute") ? "The airship reached the twin towers. Help the Artificer settle the conflicting landing signals." : save.completed.includes("openTheCollectionRoute") ? "Skiff reached the second oasis. The Artificer needs the water collection nets restored." : save.completed.includes("openTheUpstreamRoute") ? "The route runs upstream. Board Skiff’s boat to trace the missing water." : save.completed.includes("openTheMarket") ? "The market ledger points across the water to Castle Island." : save.completed.includes("openTheHarvestRoad") ? "The harvest road is open. The town on the hill is next." : save.completed.includes("openTheCrossing") ? "The bridge is open. The Fieldkeeper is waiting beyond the river." : save.completed.includes("lightTheRoute") ? "The caravan has reached the river bridge." : "Follow the lighted road through the desert."}</div>
+          <div className="atlas-future" role="region" aria-label="Route status" tabIndex={0}>{save.mountMolochEnding === "done" ? "The summit channels are open. Water has returned to the kingdom." : molochRoute ? "Cross the Lava Pool approach and climb to Mount Moloch." : save.waterfallEnding === "done" ? "The restored cascade reveals the road to the Gates of Moloch." : save.observatoryEnding === "done" ? "The reopened channel leads to Waterfall Station." : save.skyPointEnding === "done" ? "Follow the warning to Mountain Observatory." : save.raidaEnding === "done" ? "Follow the skyway to Sky Point Castle." : kingdomPreview?.id==="skyPoint" ? "Sky Point Castle is next." : save.completed.includes("openTheCloudRoute") ? "The twin towers agree. Meet Queen Raida in the cloud domain." : save.completed.includes("openTheSkyRoute") ? "The airship reached the twin towers. Help the Artificer settle the conflicting landing signals." : save.completed.includes("openTheCollectionRoute") ? "Skiff reached the second oasis. The Artificer needs the water collection nets restored." : save.completed.includes("openTheUpstreamRoute") ? "The route runs upstream. Board Skiff’s boat to trace the missing water." : save.completed.includes("openTheMarket") ? "The market ledger points across the water to Castle Island." : save.completed.includes("openTheHarvestRoad") ? "The harvest road is open. The town on the hill is next." : save.completed.includes("openTheCrossing") ? "The bridge is open. The Fieldkeeper is waiting beyond the river." : save.completed.includes("lightTheRoute") ? "The caravan has reached the river bridge." : "Follow the lighted road through the desert."}</div>
           {overlay === "atlas" && <button className="primary atlas-action" onClick={travelToCaravan}>{isNewDestination(save.transition?.to) ? `Travel to ${NEW_DESTINATIONS[save.transition.to].name}` : save.transition?.to === "raida" ? "Enter the cloud domain" : save.transition?.to === "balloon" ? "Visit the twin towers" : save.transition?.to === "collection" ? "Visit the Collection Station" : save.transition?.to === "river" ? "Board the river boat" : save.transition?.to === "castle" ? "Cross to Castle Island" : save.transition?.to === "town" ? "Travel to Town on the Hill" : save.transition?.to === "farmland" ? "Cross into Farmland" : save.transition?.to === "gatehouse" ? "Travel to the river bridge" : "Travel to the caravan"} <span>→</span></button>}
         </footer>
       </div>}
@@ -2908,14 +2965,19 @@ export default function GameShell() {
           <div className="speaker-row"><img className="speaker-avatar" src={destination.host.portrait} alt=""/><span className="speaker">{destination.host.name.toUpperCase()}</span></div>
           <h2>{destination.finaleTitle}</h2>
           <p>{destination.finale}</p>
+          {thanksRegion === "mountMoloch" && MOUNT_MOLOCH_STORY.closingVoices.map(voice => <p key={voice.name}><strong>{voice.name}</strong><br/>{voice.text}</p>)}
+          {thanksRegion === "mountMoloch" ? <button className="primary" disabled={wipe !== "hidden"} onClick={() => setOverlay("molochCredits")}>Continue to credits →</button> : <>
           <button className="primary" disabled={skyTravelBusy || wipe !== "hidden"} onClick={() => {
             if (skyTravel.current?.generation === cloudGeneration.current) return;
             if (next) void beginNewSky(next, true);
             else { void sound.current?.unlock(); if (acknowledge()) setOverlay("kingdom"); }
           }}>{skyTravelBusy ? "Checking travel access…" : `${destination.onward} →`}</button>
           <button className="quiet" disabled={skyTravelBusy} onClick={() => { if (skyTravel.current?.generation !== cloudGeneration.current && acknowledge()) setOverlay(null); }}>Stay here</button>
+          </>}
         </div></div>;
       })()}
+      {overlay === "molochCredits" && <MolochCredits
+        reducedMotion={reducedMotion} paused={wipe !== "hidden"} onFinish={finishMolochCredits} />}
       {overlay === "raidaGuide" && <div className="scrim"><div className="dialog-card"><div className="speaker-row"><img className="speaker-avatar" src={assetUrl("/sprites/raida-avatar.webp")} alt=""/><span className="speaker">QUEEN RAIDA · CLOUD DOMAIN</span></div><h2>One shared signal</h2><p>I took shape to help the kingdom coordinate its many routes. Here, every reed joins one rhythm: three moves as reeds, three as water, then back again. New reeds join the same phase. The signal can guide us; the decisions remain yours.</p><button className="primary" onClick={openRaida}>Enter the cloud domain <span>→</span></button></div></div>}
       {overlay === "raidaOpen" && <div className="scrim demo-ending"><div className="dialog-card demo-thanks"><div className="speaker-row"><img className="speaker-avatar" src={assetUrl("/sprites/raida-avatar.webp")} alt=""/><span className="speaker">QUEEN RAIDA · SHARED ROUTE</span></div><h2>THE CLOUD ROUTE HOLDS</h2><p>The relays agree, and the party has learned to work with a changing signal. Sky Point Castle lies beyond this domain. Its warning never reached the mountain.</p><button className="primary" disabled={skyTravelBusy || wipe !== "hidden"} onClick={()=>void beginNewSky("skyPoint", true)}>{skyTravelBusy ? "Checking travel access…" : "See the next route"} <span>→</span></button><button className="quiet" disabled={skyTravelBusy} onClick={()=>{if (skyTravel.current?.generation === cloudGeneration.current) return; persist(normalizeSave({...saveRef.current,raidaEnding:"done"}));setOverlay(null);}}>Stay with Raida</button></div></div>}
       {overlay === "riverOpen" && <div className="scrim demo-ending"><div className="demo-confetti" data-paused={wipe !== "hidden"} aria-hidden="true">{Array.from({length:32},(_,index)=><span key={index} style={{"--x":`${(index*31+7)%100}%`,"--drift":`${(index*13%21)-10}cqw`,"--spin":`${360+index*29}deg`,"--delay":`${index%8*75}ms`,"--duration":`${2400+index%5*180}ms`,backgroundColor:["#ffd77d","#78dfca","#e8ad59","#df8b73"][index%4]} as CSSProperties}/>)}</div><div className="dialog-card demo-thanks"><div className="speaker-row"><img className="speaker-avatar" src={assetUrl("/sprites/skiff-avatar.png")} alt=""/><span className="speaker">SKIFF · THE UPSTREAM ROUTE</span></div><h2>THE RIVER ROUTE IS OPEN</h2><p>Skiff brings the repair boat to the second oasis. The Artificer needs help restarting dry collection nets so the balloon reservoirs can fill.</p><button className="primary" onClick={()=>{persist(normalizeSave({...saveRef.current,riverEnding:"done",transition:{from:"river",to:"collection",stage:"handoff"}}));persist(advanceChapterTransition(saveRef.current,"handoff","atlas"));setOverlay("atlas");}}>View the Collection Station route <span>→</span></button><button className="quiet" onClick={()=>{persist(normalizeSave({...saveRef.current,riverEnding:"done"}));setOverlay(null);}}>Return to the boat</button></div></div>}

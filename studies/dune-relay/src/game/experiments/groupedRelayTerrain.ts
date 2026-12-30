@@ -98,7 +98,7 @@ function strokeCable(art: Phaser.GameObjects.Graphics, cable: CableLayout, width
 
 export function createGroupedRelayTerrain(
   scene: Phaser.Scene, board: Phaser.GameObjects.Container, initial: RelayState, center: Center,
-  setPhase: (phase: string) => void, cables: CableLayout[],
+  setPhase: (phase: string) => void, cables: CableLayout[], enabledInitially = true,
 ) {
   const { x, y } = center(initial.gate);
   const art = scene.add.graphics();
@@ -110,13 +110,16 @@ export function createGroupedRelayTerrain(
   const positions = ports.map((_, index) => ({ travel: Number(initial.lit?.[index] ?? initial.open) }));
   const shutter = { travel: Number(initial.open) };
   let snapshot = initial;
+  let enabled = enabledInitially;
+  let retired = initial.open && !initial.reversible;
 
   function paint(changing: ReadonlySet<number> = new Set()) {
     art.clear();
     hardware.clear();
+    if (retired) return;
     cables.forEach((cable, index) => {
       const lit = snapshot.lit?.[index] ?? snapshot.open;
-      const color = lit || changing.has(index) ? energized : dormant;
+      const color = enabled && (lit || changing.has(index)) ? energized : dormant;
       strokeCable(art, cable, lit ? 5 : 4, shadow, .95);
       strokeCable(art, cable, lit ? 2.5 : 1.7, color, lit ? 1 : .82);
       const source = inputPositions[index];
@@ -155,7 +158,7 @@ export function createGroupedRelayTerrain(
       hardware.lineBetween(start + span, y - 20, x + 17, y - 20);
     }
     ports.forEach((port, index) => {
-      const color = snapshot.lit?.[index] ? energized : dormant;
+      const color = enabled && snapshot.lit?.[index] ? energized : dormant;
       hardware.fillStyle(shadow).fillCircle(port.x, port.y, 4);
       hardware.lineStyle(1.5, color).strokeCircle(port.x, port.y, 3);
     });
@@ -189,12 +192,48 @@ export function createGroupedRelayTerrain(
     }
   }
 
-  const restingPhase = () => snapshot.pendingClose ? "pending" : snapshot.open ? "open" : "closed";
+  const restingPhase = () => retired ? "retired" : !enabled ? "dormant" : snapshot.pendingClose ? "pending" : snapshot.open ? "open" : "closed";
+  const applyEnabled = () => {
+    art.setAlpha(enabled ? 1 : .44);
+    hardware.setAlpha(enabled ? 1 : .48);
+  };
   paint();
+  if (!enabled) applyEnabled();
   setPhase(restingPhase());
   return {
+    setEnabled(next: boolean) {
+      if (retired || enabled === next) return;
+      enabled = next;
+      applyEnabled();
+      paint();
+      setPhase(restingPhase());
+    },
     async update(next: RelayState, changed: number[], reducedMotion: boolean, tween: Tween, isAlive: () => boolean) {
-      if ((snapshot.open && !snapshot.reversible) || !isAlive()) return;
+      if (retired || !isAlive()) return;
+      if (next.open && !next.reversible) {
+        if (!reducedMotion) {
+          setPhase("dissolving");
+          const fade = { progress: 0 };
+          const glow = scene.add.graphics().setDepth(9);
+          await tween(fade, { progress: 1, duration: 300, ease: "Linear", onUpdate: () => {
+            const alpha = 1 - fade.progress;
+            art.setAlpha(alpha);
+            hardware.setAlpha(alpha);
+            glow.clear();
+            for (const [dx, dy, size] of [[-21, -11, 2.2], [14, -18, 1.6], [-8, 16, 1.4], [20, 12, 2]]) {
+              glow.fillStyle(0xffad62, alpha)
+                .fillCircle(x + dx * (1 + fade.progress / 2), y + dy - fade.progress * 13, size * alpha);
+            }
+          } });
+          if (!isAlive()) return;
+          glow.destroy();
+        }
+        snapshot = next;
+        retired = true;
+        paint();
+        setPhase(restingPhase());
+        return;
+      }
       const moved = snapshot.open !== next.open;
       const changing = new Set(changed);
       const value = (index: number) => Number(next.lit?.[index] ?? next.open);

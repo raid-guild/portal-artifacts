@@ -19,6 +19,7 @@ export const PLAYTEST_CHAPTER_INTROS = {
   observatory: "relayGuide",
   waterfall: "relayGuide",
   gatesOfMoloch: "relayGuide",
+  mountMoloch: "relayGuide",
 } as const satisfies Record<Region, string>;
 
 const levelsByChapter = new Map<Region, LevelId[]>();
@@ -59,6 +60,7 @@ export function playtestLevelSave(id: LevelId, companion: string | null, coins =
     observatoryReady: number >= 12,
     waterfallReady: number >= 13,
     gatesOfMolochReady: number >= 14,
+    mountMolochReady: number >= 15,
     demoEnding: number >= 4 ? "done" : "locked",
     farmlandEnding: number >= 5 ? "done" : "locked",
     townEnding: number >= 6 ? "done" : "locked",
@@ -70,6 +72,7 @@ export function playtestLevelSave(id: LevelId, companion: string | null, coins =
     skyPointEnding: number >= 12 ? "done" : "locked",
     observatoryEnding: number >= 13 ? "done" : "locked",
     waterfallEnding: number >= 14 ? "done" : "locked",
+    gatesOfMolochEnding: number >= 15 ? "done" : "locked",
   });
   return save.activeCompanion ? save : setActiveCompanion(save, "keeper");
 }

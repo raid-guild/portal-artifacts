@@ -248,16 +248,22 @@ function verifyFinaleFlow(level, commands) {
 
 async function verify() {
   const rules = await import('../../../services/leaderboards/src/dune-rules.js');
-  assert.equal(contentVersion, 'chapter-14-4');
+  assert.equal(contentVersion, 'chapter-15-3');
   assert.equal(rules.content.contentVersion, contentVersion);
-  assert.equal(LEVEL_ORDER.length, 140);
-  assert.equal(new Set(LEVEL_ORDER).size, 140);
-  assert.deepEqual(LEVEL_ORDER.slice(120), chapterIds);
+  assert.equal(LEVEL_ORDER.length, 150);
+  assert.equal(new Set(LEVEL_ORDER).size, 150);
+  assert.deepEqual(
+    rules.content.levels,
+    LEVEL_ORDER.map(id => ({id, moves: LEVELS[id].moves, chapter: LEVELS[id].chapter ?? 'oasis'})),
+    'published catalog matches all 150 authored levels in order',
+  );
+  assert.deepEqual(LEVEL_ORDER.slice(120, 140), chapterIds);
   assert.deepEqual(Object.keys(historical['chapter-12-1']), oldIds);
   assert.deepEqual(Object.keys(waterfall), WATERFALL_LEVEL_ORDER);
   assert.deepEqual(Object.keys(gates), GATES_OF_MOLOCH_LEVEL_ORDER);
   assert.equal(nextLevel(oldIds), 'stillLip');
   assert.equal(nextLevel(LEVEL_ORDER.slice(0, 130)), 'twinBolts');
+  assert.equal(nextLevel(LEVEL_ORDER.slice(0, 140)), 'frozenDescent');
   assert.equal(nextLevel(LEVEL_ORDER), null);
   const routes = new Map(), masks = new Set();
   const crossings = [0,0,0,0,1,0,0,0,0,0];

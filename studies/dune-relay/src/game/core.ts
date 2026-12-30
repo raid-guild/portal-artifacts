@@ -1,4 +1,7 @@
-export type SymbolKind = "water" | "gear" | "leaf" | "pennant" | "key";
+import { createMarkState, loseMarkPoint, markRoll, type MarkLosses, type MolochMarkState } from "./molochMark";
+export type { MarkGoal, MarkLosses, MolochMarkProfile, MolochMarkState } from "./molochMark";
+
+export type SymbolKind = "water" | "gear" | "leaf" | "pennant" | "key" | "mark";
 export type Direction = "row" | "column";
 type LegacyPower = "flywheel" | "prism";
 export type Power = LegacyPower | "scarab";
@@ -33,9 +36,17 @@ export type CurrentMotion = { routeId: string; tileId: number; from: Cell; to: C
 export type Goals = { water: number; leaf: number; pennant?: number; key?: number; crust?: number; seedpod?: number; crate?: number; condensation?: number; glitch?: number };
 export type GoalKind = keyof Goals;
 import type { LevelDefinition, PlayableLevelDefinition } from "./levels";
+import { advanceMountStage, mountChamberMask, mountCondensationEnabled, mountRelayEnabled, mountStageComplete, mountStageFromDefinition,
+  type MountStageDefinition, type MountStageState } from "./mountStages";
+export type { MountStageDefinition, MountStageState } from "./mountStages";
 export type Puzzle = {
+  molochMark?: MolochMarkState;
+  curseIce?: BoardMask;
+  strictThaw?: true;
   board: Board;
+  // Effective authored cells, excluding a sealed Heart chamber. Gates are resolved separately.
   mask: BoardMask;
+  mountStage?: MountStageState;
   crust: CrustGrid;
   moves: number;
   goals: Goals;
@@ -71,10 +82,20 @@ export type Turn = {
   steps: TurnStep[];
   stats: TurnStats;
 };
-export type TurnStats = { symbolsCleared: Partial<Record<SymbolKind, number>>; powersCreated: PowerCounts; powersActivated: PowerCounts; combinations: Record<string, number>; companionGrants: number; saltHits: number; saltBlocksBroken: number; seedpodHits: number; seedpodsOpened: number; cratesDelivered: number; reshuffles: number; tilesCleared: number };
+export type TurnStats = {
+  marksSpawned?: number;
+  marksMatched?: number;
+  marksPowerCleared?: number;
+  markLosses?: MarkLosses;
+  markPointsLost?: number; symbolsCleared: Partial<Record<SymbolKind, number>>; powersCreated: PowerCounts; powersActivated: PowerCounts; combinations: Record<string, number>; companionGrants: number; saltHits: number; saltBlocksBroken: number; seedpodHits: number; seedpodsOpened: number; cratesDelivered: number; reshuffles: number; tilesCleared: number };
 function emptyTurnStats(): TurnStats { return { symbolsCleared: {}, powersCreated: { jet: 0, flywheel: 0, prism: 0 }, powersActivated: { jet: 0, flywheel: 0, prism: 0 }, combinations: {}, companionGrants: 0, saltHits: 0, saltBlocksBroken: 0, seedpodHits: 0, seedpodsOpened: 0, cratesDelivered: 0, reshuffles: 0, tilesCleared: 0 }; }
 export type TurnStep = {
-  kind: "swap" | "bomb" | "convert" | "clear" | "fall" | "deliver" | "refill" | "keeper" | "shuffle" | "current" | "glitch" | "symbolCycle";
+  markLosses?: MarkLosses;
+  markPointsLost?: number;
+  kind: "swap" | "bomb" | "convert" | "clear" | "fall" | "deliver" | "refill" | "keeper" | "shuffle" | "current" | "glitch" | "symbolCycle" | "stageChange";
+  mountStage?: MountStageState;
+  mountStageChange?: { from: MountStageState; to: MountStageState };
+  mask?: BoardMask;
   board: Board;
   crust: CrustGrid;
   wet?: BoardMask;
@@ -92,6 +113,8 @@ export type TurnStep = {
   collections?: { cell: Cell; kind: GoalKind }[];
   deliveries?: { cell: Cell; id: number }[];
   crustHits?: Cell[];
+  curseIce?: BoardMask;
+  curseIceCreated?: Cell[];
   podHits?: Cell[];
   podEvents?: { after: number; hits: { cell: Cell; hp: number; id: number }[] }[];
   crustEvents?: { after: number; hits: { cell: Cell; hp: number }[] }[];
@@ -130,12 +153,12 @@ function heldGateCells(relays?: RelayState[]): ReadonlySet<string> | undefined {
 
 // Only physical changes affect occupancy. A false signal keeps an occupied gate
 // passable until that occupant clears or falls, and a true signal cancels the hold.
-function syncReversibleRelays(board: Board, relays?: RelayState[]): { opened: number[]; closed: number[] } {
+function syncReversibleRelays(board: Board, relays?: RelayState[], curseIce?: BoardMask): { opened: number[]; closed: number[] } {
   const opened: number[] = [], closed: number[] = [];
   relays?.forEach((relay, index) => {
     if (!relay.reversible) return;
     const wasOpen = relay.open;
-    relay.pendingClose = !relay.requestedOpen && wasOpen && !!at(board, relay.gate);
+    relay.pendingClose = !relay.requestedOpen && wasOpen && (!!at(board, relay.gate) || !!curseIce?.[relay.gate.row][relay.gate.col]);
     relay.open = !!relay.requestedOpen || relay.pendingClose;
     if (relay.open && !wasOpen) opened.push(index);
     if (!relay.open && wasOpen) closed.push(index);
@@ -158,7 +181,7 @@ function at(board: Board, cell: Cell): Tile | null { return board[cell.row][cell
 export function isPod(tile: Tile | null | undefined): boolean { return tile?.kind === "seedpod"; }
 export function isCrate(tile: Tile | null | undefined): boolean { return tile?.kind === "crate"; }
 export function isSpecial(tile: Tile | null | undefined): boolean { return Boolean(tile?.jet || tile?.power); }
-function isSymbol(tile: Tile | null | undefined): tile is Tile & { kind: SymbolKind } { return Boolean(tile && ["water", "gear", "leaf", "pennant", "key"].includes(tile.kind) && !isSpecial(tile)); }
+function isSymbol(tile: Tile | null | undefined): tile is Tile & { kind: SymbolKind } { return Boolean(tile && ["water", "gear", "leaf", "pennant", "key", "mark"].includes(tile.kind) && !isSpecial(tile)); }
 function copy(board: Board): Board { return board.map(row => row.map(tile => tile && { ...tile })); }
 function copyCrust(crust: CrustGrid): CrustGrid { return crust.map(row => [...row]); }
 function copyMask(mask: BoardMask): BoardMask { return mask.map(row => [...row]); }
@@ -205,7 +228,7 @@ function matches(board: Board, squareMatches = false): MatchGroup[] {
 }
 
 /** All match cells changed by the authored opening, including overlapping squares. */
-export function authoredOpeningFootprint(puzzle: Puzzle): Cell[] {
+export function authoredOpeningFootprint(puzzle: Pick<Puzzle, "board" | "opening" | "squareMatches">): Cell[] {
   if (!puzzle.opening) return [];
   const [from, to] = puzzle.opening;
   const board = copy(puzzle.board);
@@ -418,12 +441,83 @@ function validatedCurrents(routes: readonly CurrentRoute[] | undefined, mask: Bo
   });
 }
 
-export function createPuzzle(seedOrLevel: number | PlayableLevelDefinition = Date.now() >>> 0): Puzzle {
+function hasMarkSwap(board: Board, squareMatches: boolean): boolean {
+  for (let row = 0; row < BOARD_SIZE; row++) for (let col = 0; col < BOARD_SIZE; col++) {
+    const mark = board[row][col];
+    if (mark?.kind !== "mark" || isSpecial(mark)) continue;
+    for (const target of orthogonal({ row, col })) {
+      const neighbor = at(board, target);
+      if (!isSymbol(neighbor) || neighbor.kind === "mark") continue;
+      board[row][col] = neighbor;
+      board[target.row][target.col] = mark;
+      const matched = makesMatch(board, target, squareMatches);
+      board[row][col] = mark;
+      board[target.row][target.col] = neighbor;
+      if (matched) return true;
+    }
+  }
+  return false;
+}
+
+function placeMarks(mark: MolochMarkState, board: Board, crust: CrustGrid, mask: BoardMask, stage: MountStageState | undefined,
+  squareMatches: boolean, firstNewId: number, reserved?: ReadonlySet<string>): number {
+  const { profile } = mark;
+  const starting = firstNewId === 0;
+  mark.accessible = mask.reduce((total, row, r) => total + row.filter((open, c) => {
+    const tile = board[r][c];
+    return open && !crust[r][c] && !isPod(tile) && !isCrate(tile);
+  }).length, 0);
+  if (mark.accessible < (profile.startAfterAccessible ?? 0)) return 0;
+  if (profile.stopWhenRestored && stage?.kind === "heart" && stage.phase === "restore") return 0;
+  const ordinaryMarks = () => board.flatMap((row, r) => row.flatMap((tile, c) =>
+    tile?.kind === "mark" && !isSpecial(tile) ? [{ row: r, col: c }] : []));
+  let concurrent = ordinaryMarks().length;
+  let spawned = 0;
+  const candidates: Cell[] = [];
+  for (let row = 0; row < BOARD_SIZE; row++) for (let col = 0; col < BOARD_SIZE; col++) {
+    const cell = { row, col };
+    const tile = at(board, cell);
+    if (!playable(mask, cell) || !isSymbol(tile) || tile.kind === "mark" || tile.id < firstNewId
+      || tile.glitchCountdown || crust[row][col] || reserved?.has(key(cell))
+      || (profile.exteriorOnly && stage?.kind === "heart" && stage.chamber.some(pos => sameCell(pos, cell)))) continue;
+    candidates.push(cell);
+  }
+  if (starting) for (let index = candidates.length - 1; index > 0; index--) {
+    const other = Math.floor(markRoll(mark) * (index + 1));
+    [candidates[index], candidates[other]] = [candidates[other], candidates[index]];
+  }
+  for (const cell of candidates) {
+    if (concurrent >= profile.maxConcurrent || mark.spawned >= profile.maxSpawned || (starting && spawned >= profile.starting)) break;
+    if (at(board, cell)?.kind === "mark" || (!starting && markRoll(mark) >= 1 / profile.refillDenominator)) continue;
+    const tryPosition = (position: Cell, seekMatch: boolean) => {
+      const original = at(board, position)!;
+      if (original.kind === "mark") return false;
+      board[position.row][position.col] = { id: original.id, kind: "mark" };
+      const usable = !makesMatch(board, position, squareMatches) && (seekMatch
+        ? hasMarkSwap(board, squareMatches)
+        : hasLegalMove(board, squareMatches));
+      if (!usable) board[position.row][position.col] = original;
+      return usable;
+    };
+    const [first] = concurrent === 1 ? ordinaryMarks() : [];
+    const placed = concurrent === 2 && candidates.some(position => tryPosition(position, true))
+      || first && candidates.some(position => Math.abs(position.row - first.row) + Math.abs(position.col - first.col) === 1
+        && tryPosition(position, false))
+      || tryPosition(cell, false);
+    if (!placed) continue;
+    spawned++;
+    concurrent++;
+    mark.spawned++;
+  }
+  return spawned;
+}
+
+export function createPuzzle(seedOrLevel: number | (PlayableLevelDefinition & { stage?: MountStageDefinition }) = Date.now() >>> 0): Puzzle {
   const level = typeof seedOrLevel === "number" ? undefined : seedOrLevel;
   const seed = level?.seed ?? seedOrLevel as number;
   if (level?.boardLayout && level.boardShape) throw new Error("Choose a board layout or shape, not both");
   if (level?.boardLayout && (level.boardLayout.length !== BOARD_SIZE || level.boardLayout.some(row=>row.length!==BOARD_SIZE || /[^#.]/.test(row)))) throw new Error("Board layout must be nine rows of # and .");
-  const mask = level?.boardLayout ? level.boardLayout.map(row=>[...row].map(cell=>cell==="#")) : boardMask(level?.boardShape);
+  let mask = level?.boardLayout ? level.boardLayout.map(row=>[...row].map(cell=>cell==="#")) : boardMask(level?.boardShape);
   const current = validatedCurrent(level?.current, mask);
   if (current && level?.currents) throw new Error("Choose legacy current or named currents");
   const currents = validatedCurrents(level?.currents ?? (current ? [{id:"main",cells:current,closure:"loop"}] : undefined), mask);
@@ -448,7 +542,7 @@ export function createPuzzle(seedOrLevel: number | PlayableLevelDefinition = Dat
   if (level?.goals.crust !== undefined && level.goals.crust !== (level.crust?.length ?? 0)) throw new Error(`Salt goal differs from placed blocks in ${level.id}`);
   if (level?.symbolCycle && (level.glitches || level.symbolCycle.source === level.symbolCycle.alternate || !Number.isInteger(level.symbolCycle.period) || level.symbolCycle.period < 1)) throw new Error("Invalid symbol cycle");
   const symbolCycle: SymbolCycle | undefined = level?.symbolCycle && { ...level.symbolCycle, remaining: level.symbolCycle.period, alternateActive: false };
-  const symbols = level?.symbols ?? kinds;
+  const symbols = (level?.symbols ?? kinds).filter(kind => kind !== "mark");
   const squareMatches = level?.squareMatches;
   const authoredRelays = (level?.relays ?? []).map(link => copyRelay({ switch: link.switch, gate: link.gate, open: false }));
   for (const group of level?.relayGroups ?? []) {
@@ -478,6 +572,9 @@ export function createPuzzle(seedOrLevel: number | PlayableLevelDefinition = Dat
       if (occupied.some(cell => sameCell(cell, link.gate))) throw new Error("Relay gate overlaps an authored occupant");
     }
   }
+  const mountStage = mountStageFromDefinition(level?.stage, mask, crust, relays);
+  mask = mountChamberMask(mask, mountStage);
+  if (condensation?.wet.some(cell => !playable(mask, cell))) throw new Error("A sealed Heart collector cannot start wet");
   const occupancy = occupancyMask(mask, relays);
   let fresh = newBoard(seed || 1, 1, occupancy, symbols, crust, undefined, symbolCycle, squareMatches);
   const placePods = (fresh: { board: Board; seed: number; nextId: number }) => {
@@ -540,7 +637,12 @@ export function createPuzzle(seedOrLevel: number | PlayableLevelDefinition = Dat
       tile.glitchCountdown = 3;
     }
   } else if (level?.goals.glitch) throw new Error("Glitch goal requires marked tiles");
-  return { ...fresh, mask, crust, ...(relays ? { relays } : {}), ...(squareMatches ? { squareMatches, ...(!level?.legacyScarabPair ? { pairedScarabs: true as const } : {}) } : {}), ...(current ? { current } : {}), ...(currents ? { currents } : {}), ...(condensation ? { condensation: { collectors, wet } } : {}), ...(symbolCycle ? { symbolCycle } : {}), symbols: [...symbols], chargeSymbol: level?.chargeSymbol ?? "leaf", grantedPower: level?.grantedPower ?? "jets", grantCount: level?.grantCount ?? 2, moves: level?.moves ?? START_MOVES,
+  const molochMark = level?.molochMark && createMarkState(level.molochMark, seed, level.goals);
+  if (molochMark) {
+    const reserved = new Set(authoredOpeningFootprint({ board: fresh.board, opening, squareMatches }).map(key));
+    placeMarks(molochMark, fresh.board, crust, mask, mountStage, !!squareMatches, 0, reserved);
+  }
+  return { ...fresh, mask, crust, ...(molochMark ? { molochMark } : {}), ...(level?.strictThaw ? { strictThaw: true as const } : {}), ...(mountStage ? { mountStage } : {}), ...(relays ? { relays } : {}), ...(squareMatches ? { squareMatches, ...(!level?.legacyScarabPair ? { pairedScarabs: true as const } : {}) } : {}), ...(current ? { current } : {}), ...(currents ? { currents } : {}), ...(condensation ? { condensation: { collectors, wet } } : {}), ...(symbolCycle ? { symbolCycle } : {}), symbols: [...symbols], chargeSymbol: level?.chargeSymbol ?? "leaf", grantedPower: level?.grantedPower ?? "jets", grantCount: level?.grantCount ?? 2, moves: level?.moves ?? START_MOVES,
     goals: level ? { ...level.goals } : { ...TARGETS },
     keeperCharge: 0, keeperTarget: level?.keeperTarget ?? KEEPER_TARGET, keeperFired: false, grantedJetDirection: level?.grantedJetDirection, status: "playing",
     unlocked: level?.lesson === "jet" ? [] : level?.lesson === "flywheel" ? ["flywheel"] : ["flywheel", "prism"], opening };
@@ -559,7 +661,7 @@ export function resolveFinaleRefill(previous: Puzzle, clearedBoard: Board): { bo
   let seed = previous.seed;
   let nextId = previous.nextId;
   const record = (kind: TurnStep["kind"], cells: Cell[] = [], jets: TurnStep["jets"] = []) => {
-    const { closed } = syncReversibleRelays(board, relays);
+    const { closed } = syncReversibleRelays(board, relays, previous.curseIce);
     if (closed.length) occupancy = occupancyMask(previous.mask, relays);
     steps.push({ kind, ...(closed.length ? { relaysClosed: closed } : {}), board: copy(board), crust: copyCrust(previous.crust), ...(relays ? { relays: relays.map(copyRelay) } : {}), cells: cells.map(cell => ({ ...cell })), ...(previous.symbolCycle ? { symbolCycle: { ...previous.symbolCycle } } : {}),
       jets: jets.map(jet => ({ cell: { ...jet.cell }, direction: jet.direction })),
@@ -597,7 +699,7 @@ export function resolveFinaleRefill(previous: Puzzle, clearedBoard: Board): { bo
     record("fall");
   };
 
-  const { closed } = syncReversibleRelays(board, relays);
+  const { closed } = syncReversibleRelays(board, relays, previous.curseIce);
   if (closed.length) occupancy = occupancyMask(previous.mask, relays);
   settle(board, occupancy, previous.crust, heldGateCells(relays));
   record("fall");
@@ -682,9 +784,9 @@ function scarabTargets(state: Puzzle, origin: Cell, unavailable: (cell: Cell) =>
     if (goals.crate) for (let above = row - 1; above >= 0 && mask[above][col]; above--) {
       if (isCrate(board[above][col])) { cargoSupport = true; break; }
     }
-    const directGoal = Boolean((isSymbol(tile) && ((goals[tile.kind as GoalKind] ?? 0) > 0 || (tile.glitchCountdown && goals.glitch)))
-      || (isPod(tile) && goals.seedpod) || (crust[row][col] && goals.crust));
-    const weight = (directGoal ? 2 : 0) + (cargoSupport ? 3 : 0);
+    const directGoal = Boolean((isSymbol(tile) && tile.kind !== "mark" && ((goals[tile.kind as GoalKind] ?? 0) > 0 || (tile.glitchCountdown && goals.glitch)))
+      || (isPod(tile) && goals.seedpod) || (crust[row][col] && !state.curseIce?.[row][col] && goals.crust));
+    const weight = tile?.kind === "mark" ? 0 : (directGoal ? 2 : 0) + (cargoSupport ? 3 : 0);
     const distance = Math.abs(row - origin.row) + Math.abs(col - origin.col);
     (distance > 1 ? remote : nearby).push({ cell, weight });
   }
@@ -731,8 +833,9 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
   if (action.kind === "freeSwap" && isSymbol(at(previous.board, from)) && isSymbol(at(previous.board, to)) && !isSpecial(at(previous.board, from)) && !isSpecial(at(previous.board, to)) && at(previous.board, from)?.kind === at(previous.board, to)?.kind) return invalid;
   // Water belongs to the net, but a power picked up from that net carries
   // water for this activation even after the swap lands it on dry ground.
+  const condensationEnabled = mountCondensationEnabled(previous.mountStage);
   const carriedWetPowers = new Set<number>();
-  if (!bomb && !direct && previous.condensation) for (const cell of [from, to]) {
+  if (condensationEnabled && !bomb && !direct && previous.condensation) for (const cell of [from, to]) {
     const tile = at(previous.board, cell);
     if (tile && isSpecial(tile) && previous.condensation.wet[cell.row][cell.col]) carriedWetPowers.add(tile.id);
   }
@@ -751,7 +854,8 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
   // can pass over an idle Prism without consuming it.
   const selectedPrisms = new Set(activated.map(cell => at(board, cell)).filter(tile => tile?.power === "prism").map(tile => tile!.id));
   if (!bomb && action.kind !== "freeSwap" && !initial.length && !activated.length) return invalid;
-  const state: Puzzle = { ...previous, board, crust: copyCrust(previous.crust), ...(previous.relays ? { relays: previous.relays.map(copyRelay) } : {}), ...(previous.condensation ? { condensation: { collectors: copyMask(previous.condensation.collectors), wet: copyMask(previous.condensation.wet) } } : {}), ...(previous.symbolCycle ? { symbolCycle: { ...previous.symbolCycle } } : {}), moves: previous.moves - (action.kind === "swap" ? 1 : 0), goals: { ...previous.goals } };
+  const state: Puzzle = { ...previous, ...(previous.molochMark ? { molochMark: { ...previous.molochMark } } : {}), board, crust: copyCrust(previous.crust), ...(previous.curseIce ? { curseIce: copyMask(previous.curseIce) } : {}), ...(previous.relays ? { relays: previous.relays.map(copyRelay) } : {}), ...(previous.condensation ? { condensation: { collectors: copyMask(previous.condensation.collectors), wet: copyMask(previous.condensation.wet) } } : {}), ...(previous.symbolCycle ? { symbolCycle: { ...previous.symbolCycle } } : {}), moves: previous.moves - (action.kind === "swap" ? 1 : 0), goals: { ...previous.goals } };
+  const exitMask = mountChamberMask(state.mask, state.mountStage, true);
   const cleared = new Map<string, Cell>();
   const jetsCreated: Cell[] = [];
   const powersCreated: Turn["powersCreated"] = [];
@@ -761,6 +865,10 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
   // A Prism combo transforms normal tiles before detonating them. Retain their
   // original symbol for goal and Keeper credit while the tiles are special.
   const convertedOriginals = new Map<number, SymbolKind>();
+  const matchedMarks = new Set<number>();
+  const clearedMarks = new Set<number>();
+  const lostProgress: MarkLosses = {};
+  if (state.molochMark) Object.assign(stats, { marksSpawned: 0, marksMatched: 0, marksPowerCleared: 0, markPointsLost: 0, markLosses: lostProgress });
   const stabilizeGlitch = (tile: Tile | null, cell: Cell, collections: NonNullable<TurnStep["collections"]>) => {
     if (!tile?.glitchCountdown) return;
     delete tile.glitchCountdown;
@@ -768,12 +876,12 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
     if ((state.goals.glitch ?? 0) > 0) { state.goals.glitch!--; collections.push({ cell, kind: "glitch" }); }
   };
   const record = (kind: TurnStep["kind"], cells: Cell[] = [], jets: TurnStep["jets"] = [], effects: NonNullable<TurnStep["effects"]> = [], sequence: NonNullable<TurnStep["sequence"]> = [], crustHits: Cell[] = [], crustEvents: NonNullable<TurnStep["crustEvents"]> = [], podHits: Cell[] = [], podEvents: NonNullable<TurnStep["podEvents"]> = [], collections: NonNullable<TurnStep["collections"]> = [], spread: Cell[] = []) => {
-    steps.push({ kind, board: copy(board), crust: copyCrust(state.crust), ...(state.relays ? { relays: state.relays.map(copyRelay) } : {}), cells: cells.map(cell => ({ ...cell })), ...(state.symbolCycle ? { symbolCycle: { ...state.symbolCycle } } : {}), crustHits: crustHits.map(cell => ({ ...cell })), crustEvents, podHits: podHits.map(cell => ({ ...cell })), podEvents, jets: jets.map(jet => ({ cell: { ...jet.cell }, direction: jet.direction })), effects, sequence,
+    steps.push({ kind, board: copy(board), crust: copyCrust(state.crust), ...(state.curseIce ? { curseIce: copyMask(state.curseIce) } : {}), ...(state.mountStage ? { mountStage: state.mountStage, mask: copyMask(state.mask) } : {}), ...(state.relays ? { relays: state.relays.map(copyRelay) } : {}), cells: cells.map(cell => ({ ...cell })), ...(state.symbolCycle ? { symbolCycle: { ...state.symbolCycle } } : {}), crustHits: crustHits.map(cell => ({ ...cell })), crustEvents, podHits: podHits.map(cell => ({ ...cell })), podEvents, jets: jets.map(jet => ({ cell: { ...jet.cell }, direction: jet.direction })), effects, sequence,
       collections: collections.map(credit => ({ cell: { ...credit.cell }, kind: credit.kind })), ...(state.condensation ? { wet: copyMask(state.condensation.wet), spread: spread.map(cell => ({ ...cell })) } : {}), goals: { ...state.goals }, keeperCharge: state.keeperCharge });
   };
   const settleAndRecord = (kind: "fall" | "deliver", cells: Cell[] = [], credits: NonNullable<TurnStep["collections"]> = []) => {
     if (kind === "fall") settle(board, occupancy, state.crust, heldGateCells(state.relays));
-    const { closed } = syncReversibleRelays(board, state.relays);
+    const { closed } = syncReversibleRelays(board, state.relays, state.curseIce);
     if (closed.length) occupancy = occupancyMask(state.mask, state.relays);
     record(kind, cells, [], [], [], [], [], [], [], credits);
     if (closed.length) steps[steps.length - 1].relaysClosed = closed;
@@ -789,13 +897,13 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
   while ((groups.length || forced.length) && iterations++ < 50) {
     // All spread decisions in this clear wave use the terrain as it stood
     // before any match or power in the wave fired.
-    const wetBefore = state.condensation ? copyMask(state.condensation.wet) : undefined;
+    const wetBefore = condensationEnabled && state.condensation ? copyMask(state.condensation.wet) : undefined;
     const crustBefore = state.condensation ? copyCrust(state.crust) : undefined;
     const relaysHit = new Set<number>();
     const groupHits = new Map<number, Set<number>>();
     const hitRelay = (cell: Cell) => {
       state.relays?.forEach((relay, index) => {
-        if (relay.open && !relay.reversible) return;
+        if (!mountRelayEnabled(state.mountStage, index) || (relay.open && !relay.reversible)) return;
         if (!relay.inputs) {
           if (sameCell(cell, relay.switch)) relaysHit.add(index);
           return;
@@ -810,7 +918,14 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
     const wasWet = (cell: Cell) => Boolean(wetBefore?.[cell.row]?.[cell.col]);
     const removal = new Map<string, Cell>();
     const collections: NonNullable<TurnStep["collections"]> = [];
-    for (const group of groups) for (const cell of group.cells) removal.set(key(cell), cell);
+    for (const group of groups) for (const cell of group.cells) {
+      removal.set(key(cell), cell);
+      const tile = at(board, cell);
+      if (state.molochMark && tile?.kind === "mark" && !matchedMarks.has(tile.id)) {
+        matchedMarks.add(tile.id);
+        stats.marksMatched!++;
+      }
+    }
     for (const cell of forced) removal.set(key(cell), cell);
     if (groups.length) for (const component of matchComponents(groups)) {
       const cells = [...new Map(component.flatMap(group => group.cells).map(cell => [key(cell), cell])).values()];
@@ -853,6 +968,7 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
     const events: DamageEvent[] = [];
     // Only the powers explicitly created by this Prism combo inherit its water.
     const wetPrismCopies = new Set<number>();
+    const poweredMarks = new Set<number>();
     const newEvent = (kind: DamageEvent["kind"]): DamageEvent => { const event = { kind, clears: new Map<string, Cell>(), adjacency: new Map<string, Cell>(), direct: new Map<string, Cell>(), wetTargets: new Map<string, Cell>(), eligibleWetTargets: new Map<string, Cell>(), wetOrigin: false, after: -1 }; events.push(event); return event; };
     const claimed = new Set<string>();
     const claim = (cell: Cell, event: DamageEvent) => {
@@ -893,6 +1009,7 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
         if (occupant?.power === "prism" && !selectedPrisms.has(occupant.id)) continue;
         if (!removal.has(hitKey)) removal.set(hitKey, hit);
         claim(hit, event);
+        if (occupant?.kind === "mark") poweredMarks.add(occupant.id);
         queue.push(hit);
       }
     };
@@ -1031,6 +1148,7 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
       const event = newEvent(tile.power === "prism" ? "prism" : "power");
       event.wetOrigin = wasWet(cell) || carriedWetPowers.has(tile.id) || wetPrismCopies.has(tile.id);
       event.clears.set(key(cell), cell);
+      if (convertedOriginals.get(tile.id) === "mark") poweredMarks.add(tile.id);
       if (event.wetOrigin) event.wetTargets.set(key(cell), cell);
       if (tile.jet) { fireJet(cell, tile.jet); wetJetRay(cell, tile.jet, event); addHits(jetCells(cell, tile.jet, previous.mask), event); }
       if (tile.power === "flywheel") { const hits = area(cell, 1, state.mask); fireEffect({ cell, power: "flywheel", targets: hits, converted: convertedOriginals.has(tile.id) }); addHits(hits, event); }
@@ -1075,12 +1193,17 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
       const saltByImpact = new Map<number, NonNullable<TurnStep["crustEvents"]>[number]["hits"]>();
       for (const cell of candidates.values()) if (state.crust[cell.row][cell.col] > 0) {
         state.crust[cell.row][cell.col]--;
-        stats.saltHits++;
+        const cursed = state.curseIce?.[cell.row][cell.col];
+        if (!cursed) stats.saltHits++;
         crustHits.set(key(cell), cell);
         collectObstacleHit(saltByImpact, event, { cell: { ...cell }, hp: state.crust[cell.row][cell.col] });
         if (state.crust[cell.row][cell.col] === 0) {
+          if (cursed) {
+            state.curseIce![cell.row][cell.col] = false;
+            continue;
+          }
           stats.saltBlocksBroken++;
-          if (event.wetOrigin || event.eligibleWetTargets.has(key(cell))) freedByWetEvent.set(event, [...(freedByWetEvent.get(event) ?? []), cell]);
+          if (event.wetOrigin || event.eligibleWetTargets.has(key(cell))) freedByWetEvent.set(event, [...(state.strictThaw ? [] : freedByWetEvent.get(event) ?? []), cell]);
           if ((state.goals.crust ?? 0) > 0) { state.goals.crust!--; collections.push({ cell, kind: "crust" }); }
         }
       }
@@ -1109,16 +1232,19 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
     // the net underneath in the same clear wave, even if another power also hits.
     // Origins and beam pickup use the pre-wave snapshot, so newly wet cells cannot
     // propagate again until a later cascade wave.
-    if (state.condensation) for (const event of events) {
+    if (condensationEnabled && state.condensation) for (const event of events) {
       const targets = event.kind === "match" ? event.adjacency : event.wetTargets.size ? event.wetTargets : event.clears;
       const eligible = event.wetOrigin ? targets.values() : event.eligibleWetTargets.values();
-      for (const cell of [...eligible, ...(freedByWetEvent.get(event) ?? [])]) if (state.condensation.collectors[cell.row][cell.col] && !state.condensation.wet[cell.row][cell.col] && state.crust[cell.row][cell.col] === 0 && (event.kind === "match" || crustBefore?.[cell.row]?.[cell.col] === 0)) {
+      for (const cell of [...eligible, ...(freedByWetEvent.get(event) ?? [])]) if (state.condensation.collectors[cell.row][cell.col] && !state.condensation.wet[cell.row][cell.col] && state.crust[cell.row][cell.col] === 0 && ((!state.strictThaw && event.kind === "match") || crustBefore?.[cell.row]?.[cell.col] === 0)) {
         state.condensation.wet[cell.row][cell.col] = true;
         spread.push(cell);
         if ((state.goals.condensation ?? 0) > 0) { state.goals.condensation!--; collections.push({ cell, kind: "condensation" }); }
       }
     }
     const removed: Cell[] = [];
+    const markLossBefore = stats.markPointsLost ?? 0;
+    let penaltyCandidates = 0;
+    const curseIceCreated: Cell[] = [];
     for (const cell of removal.values()) {
       if (protectedCells.has(key(cell))) continue;
       const tile = at(board, cell);
@@ -1129,6 +1255,13 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
       stabilizeGlitch(tile, cell, collections);
       const collected = convertedOriginals.get(tile.id) ?? (isSymbol(tile) ? tile.kind : undefined);
       stats.tilesCleared++;
+      if (state.molochMark && collected === "mark" && poweredMarks.has(tile.id)
+        && !matchedMarks.has(tile.id) && !clearedMarks.has(tile.id)) {
+        clearedMarks.add(tile.id);
+        stats.marksPowerCleared!++;
+        penaltyCandidates++;
+        if (state.molochMark.profile.freezeOnPower) curseIceCreated.push({ ...cell });
+      }
       if (collected) stats.symbolsCleared[collected] = (stats.symbolsCleared[collected] ?? 0) + 1;
       if (collected && collected in state.goals) {
         const goal = collected as GoalKind;
@@ -1137,6 +1270,23 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
       if (collected === state.chargeSymbol) state.keeperCharge++;
       convertedOriginals.delete(tile.id);
       board[cell.row][cell.col] = null; cleared.set(key(cell), cell); removed.push(cell);
+    }
+    const markLosses: MarkLosses = {};
+    while (penaltyCandidates-- > 0 && (stats.markPointsLost ?? 0) < 2) {
+      const goal = loseMarkPoint(state.goals, state.molochMark!.targets, previous.goals, lostProgress);
+      if (goal) {
+        stats.markPointsLost!++;
+        markLosses[goal] = (markLosses[goal] ?? 0) + 1;
+      }
+    }
+    // Apply after all impacts and wetting in this wave. A later wave can
+    // break this ice, and an already wet collector stays wet below it.
+    if (curseIceCreated.length) {
+      const curseIce = state.curseIce ??= state.mask.map(row => row.map(() => false));
+      for (const { row, col } of curseIceCreated) {
+        curseIce[row][col] = true;
+        state.crust[row][col] = 1;
+      }
     }
     const relaysOpened: number[] = [];
     const relayChanges: RelayChange[] = [];
@@ -1158,10 +1308,13 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
       else if (signal) { relay.open = true; relaysOpened.push(index); }
       if (changedInputs.length) relayChanges.push({ index, changedInputs });
     });
-    const { opened, closed } = syncReversibleRelays(board, state.relays);
+    const { opened, closed } = syncReversibleRelays(board, state.relays, state.curseIce);
     relaysOpened.push(...opened);
     if (relaysOpened.length || closed.length) occupancy = occupancyMask(state.mask, state.relays);
     record("clear", [...removed, ...openedPods], jets, effects, sequence, [...crustHits.values()], crustEvents, [...podHits.values()], podEvents, collections, spread);
+    if (curseIceCreated.length) steps[steps.length - 1].curseIceCreated = curseIceCreated;
+    const markLoss = (stats.markPointsLost ?? 0) - markLossBefore;
+    if (markLoss) Object.assign(steps[steps.length - 1], { markPointsLost: markLoss, markLosses });
     if (relaysOpened.length) steps[steps.length - 1].relaysOpened = relaysOpened;
     if (closed.length) steps[steps.length - 1].relaysClosed = closed;
     if (relayChanges.length) steps[steps.length - 1].relayChanges = relayChanges;
@@ -1178,7 +1331,7 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
       const credits: NonNullable<TurnStep["collections"]> = [];
       for (let row = 0; row < BOARD_SIZE; row++) for (let col = 0; col < BOARD_SIZE; col++) {
         const cell = { row, col }, cargo = board[row][col];
-        if (!isCrate(cargo) || playable(state.mask, { row: row + 1, col })) continue;
+        if (!isCrate(cargo) || playable(exitMask, { row: row + 1, col })) continue;
         deliveries.push({ cell, id: cargo!.id }); board[row][col] = null;
         stats.cratesDelivered++;
         if ((state.goals.crate ?? 0) > 0) { state.goals.crate!--; credits.push({ cell, kind: "crate" }); }
@@ -1189,8 +1342,15 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
       settleAndRecord("fall");
     }
   }
+  const refillBoard = () => {
+    const result = fill(board, occupancy, state.seed, state.nextId, false, state.symbols, state.crust, state.symbolCycle, state.squareMatches, heldGateCells(state.relays));
+    if (state.molochMark && !result.shuffled) {
+      stats.marksSpawned! += placeMarks(state.molochMark, board, state.crust, occupancy, state.mountStage, !!state.squareMatches, state.nextId);
+    }
+    return result;
+  };
   resolveGroups(initial, bomb ? [from] : activated);
-  let refill = fill(board, occupancy, state.seed, state.nextId, false, state.symbols, state.crust, state.symbolCycle, state.squareMatches, heldGateCells(state.relays));
+  let refill = refillBoard();
   state.seed = refill.seed; state.nextId = refill.nextId;
   record(refill.shuffled ? "shuffle" : "refill");
   let refillShuffled = refill.shuffled;
@@ -1209,7 +1369,7 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
     const currentGroups = matches(board, state.squareMatches);
     if (currentGroups.length) {
       resolveGroups(currentGroups, []);
-      refill = fill(board, occupancy, state.seed, state.nextId, false, state.symbols, state.crust, state.symbolCycle, state.squareMatches, heldGateCells(state.relays));
+      refill = refillBoard();
       state.seed = refill.seed; state.nextId = refill.nextId;
       record(refill.shuffled ? "shuffle" : "refill");
       refillShuffled ||= refill.shuffled;
@@ -1220,7 +1380,7 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
       const deliveryGroups = matches(board, state.squareMatches);
       if (deliveryGroups.length) resolveGroups(deliveryGroups, []);
       if (deliveryGroups.length || (state.squareMatches && steps.length > beforeDelivery)) {
-        refill = fill(board, occupancy, state.seed, state.nextId, false, state.symbols, state.crust, state.symbolCycle, state.squareMatches, heldGateCells(state.relays));
+        refill = refillBoard();
         state.seed = refill.seed; state.nextId = refill.nextId;
         record(refill.shuffled ? "shuffle" : "refill");
         refillShuffled ||= refill.shuffled;
@@ -1244,7 +1404,7 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
     const glitchGroups = matches(board, state.squareMatches);
     if (glitchGroups.length) {
       resolveGroups(glitchGroups, []);
-      refill = fill(board, occupancy, state.seed, state.nextId, false, state.symbols, state.crust, state.symbolCycle, state.squareMatches, heldGateCells(state.relays));
+      refill = refillBoard();
       state.seed = refill.seed; state.nextId = refill.nextId;
       record(refill.shuffled ? "shuffle" : "refill");
       refillShuffled ||= refill.shuffled;
@@ -1270,7 +1430,7 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
       const cycleGroups = matches(board, state.squareMatches);
       if (cycleGroups.length) {
         resolveGroups(cycleGroups, []);
-        refill = fill(board, occupancy, state.seed, state.nextId, false, state.symbols, state.crust, state.symbolCycle, state.squareMatches, heldGateCells(state.relays));
+        refill = refillBoard();
         state.seed = refill.seed; state.nextId = refill.nextId;
         record(refill.shuffled ? "shuffle" : "refill");
         refillShuffled ||= refill.shuffled;
@@ -1279,7 +1439,7 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
   }
   if (state.keeperCharge >= state.keeperTarget) {
     const positions: Cell[] = [];
-    for (let row = 0; row < BOARD_SIZE; row++) for (let col = 0; col < BOARD_SIZE; col++) if (isSymbol(board[row][col]) && !board[row][col]?.glitchCountdown) positions.push({ row, col });
+    for (let row = 0; row < BOARD_SIZE; row++) for (let col = 0; col < BOARD_SIZE; col++) if (isSymbol(board[row][col]) && board[row][col]?.kind !== "mark" && !board[row][col]?.glitchCountdown) positions.push({ row, col });
     if (positions.length >= state.grantCount) {
       for (let index = 0; index < state.grantCount; index++) {
         const [next, roll] = random(state.seed); state.seed = next;
@@ -1293,13 +1453,50 @@ export function resolveAction(previous: Puzzle, action: PuzzleAction): Turn {
       state.keeperFired = true; state.keeperCharge = 0; stats.companionGrants++; record("keeper", keeperJets);
     }
   }
-  state.status = Object.values(state.goals).every(value => value === 0) ? "won" : state.moves === 0 ? "lost" : "playing";
+  const authoredCrust = state.mountStage?.kind === "heart" && state.curseIce
+    ? state.crust.map((row, r) => row.map((hp, c) => state.curseIce![r][c] ? 0 : hp))
+    : state.crust;
+  const nextStage = advanceMountStage(state.mountStage, authoredCrust, state.relays);
+  if (nextStage) {
+    const from = state.mountStage!;
+    state.mountStage = nextStage;
+    const revealed = nextStage.kind === "heart" && nextStage.phase === "restore" ? nextStage.chamber : [];
+    if (revealed.length) {
+      state.mask = copyMask(state.mask);
+      for (const cell of revealed) state.mask[cell.row][cell.col] = true;
+      occupancy = occupancyMask(state.mask, state.relays);
+      // Continue the existing RNG stream and leave every pre-existing tile in place.
+      // A newly seeded tile must not create a free collection wave.
+      for (const cell of revealed) {
+        const [seed, roll] = random(state.seed);
+        state.seed = seed;
+        const offset = Math.floor(roll * state.symbols.length);
+        const id = state.nextId++;
+        for (let i = 0; i < state.symbols.length; i++) {
+          const kind = state.symbols[(offset + i) % state.symbols.length];
+          board[cell.row][cell.col] = cycleTile(id, kind, state.symbolCycle);
+          if (!makesMatch(board, cell, !!state.squareMatches)) break;
+          if (i === state.symbols.length - 1) {
+            board[cell.row][cell.col] = { id, kind, jet: "row" };
+          }
+        }
+      }
+    }
+    if (state.moves > 0 && !hasLegalMove(board, state.squareMatches)) {
+      const rescue = board.flat().find(tile => isSymbol(tile) && !tile.glitchCountdown);
+      if (rescue) { rescue.jet = "row"; delete rescue.cycleBaseKind; }
+    }
+    record("stageChange", revealed);
+    steps[steps.length - 1].mountStageChange = { from, to: nextStage };
+  }
+  state.status = mountStageComplete(state.mountStage) && Object.values(state.goals).every(value => value === 0)
+    ? "won" : state.moves === 0 ? "lost" : "playing";
   let shuffled = refillShuffled;
   if (state.status === "playing" && !hasLegalMove(board, state.squareMatches)) {
     const fresh = newBoard(state.seed, state.nextId, occupancy, state.symbols, state.crust, board, state.symbolCycle, state.squareMatches, heldGateCells(state.relays));
     state.board = fresh.board; state.seed = fresh.seed; state.nextId = fresh.nextId; shuffled = true;
     stats.reshuffles++;
-    steps.push({ kind: "shuffle", board: copy(state.board), crust: copyCrust(state.crust), ...(state.relays ? { relays: state.relays.map(copyRelay) } : {}), ...(state.symbolCycle ? { symbolCycle: { ...state.symbolCycle } } : {}), cells: [], jets: [], goals: { ...state.goals }, keeperCharge: state.keeperCharge });
+    steps.push({ kind: "shuffle", board: copy(state.board), crust: copyCrust(state.crust), ...(state.mountStage ? { mountStage: state.mountStage, mask: copyMask(state.mask) } : {}), ...(state.relays ? { relays: state.relays.map(copyRelay) } : {}), ...(state.symbolCycle ? { symbolCycle: { ...state.symbolCycle } } : {}), cells: [], jets: [], goals: { ...state.goals }, keeperCharge: state.keeperCharge });
   }
   if (refillShuffled) stats.reshuffles++;
   return { state, valid: true, cleared: [...cleared.values()], jetsCreated, powersCreated, keeperJets, shuffled, steps, stats };

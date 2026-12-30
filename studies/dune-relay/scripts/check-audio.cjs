@@ -12,7 +12,7 @@ Module._extensions['.ts'] = (module, filename) => module._compile(ts.transpileMo
 const { LEVEL_ORDER, LEVELS } = require('../src/game/levels.ts');
 const { EMPTY_SAVE } = require('../src/game/save.ts');
 const { getUnlockedSoundtracks, normalizeAudioPreferences, SOUNDTRACKS } = require('../src/game/soundtracks.ts');
-const { arrangements, MUSIC_STEPS_PER_CYCLE, notesForMusicStep, percussionForMusicStep, scheduleMusicPercussion } = require('../src/game/music.ts');
+const { musicTempo, arrangements, MUSIC_STEPS_PER_CYCLE, notesForMusicStep, percussionForMusicStep, scheduleMusicPercussion } = require('../src/game/music.ts');
 assert.equal(MUSIC_STEPS_PER_CYCLE, 128, 'sixteen eight-step bars form one score cycle');
 const expected = {
   oasis: { bpm: 83, first: [60, 67, 72, 36, 72] },
@@ -102,7 +102,7 @@ const fullOriginalHashes = {
   collection: 'f36532e0832b560f53f7410567108aa7e6694b9329c6fd6d32879d953250d1da',
   farmland: '84dfc0456df9d72a68787083acb43243c453ae60f87c1eee1e3e54953713792f',
 };
-const newTracks = ['balloon', 'raida', 'skyPoint', 'observatory', 'waterfall', 'gatesOfMoloch'];
+const newTracks = ['balloon', 'raida', 'skyPoint', 'observatory', 'waterfall', 'gatesOfMoloch', 'mountMoloch'];
 const allTracks = [...Object.keys(expected), ...newTracks];
 const exporter = path.join(__dirname, 'export-music.cjs');
 const exportList = (...args) => JSON.parse(execFileSync(process.execPath, [exporter, '--list', ...args], { encoding: 'utf8' }));
@@ -157,6 +157,33 @@ assert.equal(rhythms.size, allTracks.length, 'each chapter has a distinct percus
 assert.deepEqual(Array.from({ length: 8 }, (_, step) => step).filter(beat =>
   percussionForMusicStep('gatesOfMoloch', beat + 120).some(hit => hit.kind === 'kick')), [0, 3, 6], 'Gates retains the 3–3–2 cadence at the loop seam');
 
+const mountainKicks = offset => Array.from({ length: 8 }, (_, beat) => beat)
+  .filter(beat => percussionForMusicStep('mountMoloch', offset + beat).some(hit => hit.kind === 'kick'));
+assert.deepEqual(mountainKicks(0), [0, 3, 5], 'Mount Moloch starts with a staggered industrial pulse');
+assert.deepEqual(mountainKicks(64), [0, 4], 'the release makes room for a warmer phrase');
+assert(notesForMusicStep('mountMoloch', 0).some(note => note.midi === 67 && note.wave === 'sine'));
+assert(notesForMusicStep('mountMoloch', 64).some(note => note.midi === 68 && note.wave === 'sine'));
+const mountain = musicTempo('mountMoloch', 'mountain');
+assert.equal(mountain, 88);
+assert.equal(musicTempo('mountMoloch'), 78, 'the cinematic Mount score retains its tempo');
+assert.equal(musicTempo('gatesOfMoloch', 'restore'), arrangements.gatesOfMoloch.bpm);
+for (const phase of ['mountain', 'shell', 'circuits', 'restore']) {
+  for (let step = 0; step < MUSIC_STEPS_PER_CYCLE; step += 2) {
+    const hits = percussionForMusicStep('mountMoloch', step, phase);
+    assert.deepEqual(hits.map(({kind, duration, delay}) => [kind, duration, delay ?? 0]),
+      [['lub', 0.15, 0], ['dub', 0.105, 0.17]]);
+    assert(hits[0].gain > hits[1].gain);
+  }
+}
+const mountHits = phase => percussionForMusicStep('mountMoloch', 64, phase);
+assert(mountHits('circuits')[0].gain > mountHits('mountain')[0].gain);
+assert(mountHits('restore')[0].gain < mountHits('mountain')[0].gain);
+const mountNotes = (step, phase) => notesForMusicStep('mountMoloch', step, phase);
+assert(mountNotes(0, 'shell').some(note => note.midi === 28));
+assert(!mountNotes(0, 'restore').some(note => note.midi === 28));
+assert(mountNotes(58, 'shell').some(note => note.midi === 53));
+assert(!mountNotes(58, 'restore').some(note => note.midi === 53));
+assert.deepEqual(mountHits('mountain'), percussionForMusicStep('mountMoloch', 64 + MUSIC_STEPS_PER_CYCLE, 'mountain'));
 const transitionOrigins = ['collection', ...newTracks];
 for (const [i, id] of newTracks.entries()) {
   const from = transitionOrigins[i];
@@ -188,7 +215,7 @@ class Param {
   cancelScheduledValues() {}
 }
 class Node {
-  connect(other) { return other; }
+  connect(other) { this.connectedTo = other; return other; }
   disconnect() {}
   start() {}
   stop() { this.stopped = true; }
@@ -201,6 +228,7 @@ class AudioContextFake {
   createOscillator() { const node = new Node(); node.frequency = new Param(); return node; }
   createBiquadFilter() { const node = new Node(); node.frequency = new Param(); node.Q = new Param(); return node; }
   createDelay() { const node = new Node(); node.delayTime = new Param(); return node; }
+  createWaveShaper() { return new Node(); }
   createBufferSource() { return new Node(); }
   createBuffer(_channels, length) { buffers++; return { getChannelData: () => new Float32Array(length) }; }
   resume() { this.state = 'running'; return Promise.resolve(); }
@@ -276,6 +304,27 @@ assert(buzzLength < 0.3 && relayBuzz.cooldown > buzzLength, 'relay sparks share 
     audio.setScene(id, 'auto', false);
     assert.equal(audio.currentRun.id, id, 'Follow chapter selects the exact regional score');
   }
+  const boss = audio.currentRun;
+  assert.equal(boss.targetGain, 3);
+  assert.equal(boss.gain.connectedTo, audio.bossMusic);
+  const limiter = audio.bossLimiter;
+  assert.equal(audio.bossMusic.connectedTo, limiter);
+  assert.equal(limiter.oversample, '2x');
+  assert.equal(limiter.curve.length, 4097);
+  assert.equal(limiter.curve[2048], 0);
+  assert.equal(limiter.curve[2048 + 512], 0.25);
+  assert(limiter.curve.at(-1) <= 0.5);
+  for (const [volume, expected] of [[0, 0], [0.25, 0.384], [0.5, 0.576], [0.75, 0.768], [1, 0.96]]) {
+    audio.setLevels(false, 0.7, 0.22, volume);
+    assert(Math.abs(audio.bossMusic.gain.value - expected) < 1e-12);
+    assert.equal(audio.music.gain.value, volume * 0.48);
+    assert.equal(audio.currentRun, boss, 'slider preserves the current music run');
+  }
+  audio.setLevels(false, 0.7, 0.22, 0.25);
+  audio.setScene('mountMoloch', 'mountMoloch', false);
+  assert.equal(audio.currentRun, boss, 'pinning Mount retains the live boss run');
+  audio.setScene('mountMoloch', 'mountMoloch', true, true);
+  assert.equal(audio.currentRun.gain.connectedTo, audio.music, 'cinematics use the original mix path');
   audio.setScene('oasis', 'raida', false);
   const manualRun = audio.currentRun;
   audio.setScene('waterfall', 'raida', false);

@@ -237,8 +237,9 @@ button { font: inherit; cursor: pointer; }
 .atlas-gates, .gates-anchor { --x: 90.19166%; --y: 35.40023%; }
 .atlas-route .atlas-gates { max-width: 200px; }
 .atlas-route .atlas-stamp, .atlas-route .atlas-farmland, .atlas-route .atlas-dune-pass, .atlas-route .atlas-collection, .atlas-route .atlas-balloon { top: calc(var(--y) - 8px); transform: translate(-50%, -100%); }
-.atlas-route .atlas-castle, .atlas-route .atlas-observatory, .atlas-preview-label[data-preview="observatory"], .atlas-preview-label[data-preview="lavaPool"] { left: calc(var(--x) - 8px); top: var(--y); transform: translate(-100%, -50%); }
-.atlas-preview-label[data-preview="lavaPool"] { --x: 95.54679%; --y: 26.49380%; border-color: #efb77f; }
+.atlas-route .atlas-castle, .atlas-route .atlas-observatory, .atlas-preview-label[data-preview="observatory"], .atlas-route .atlas-mount-moloch { left: calc(var(--x) - 8px); top: var(--y); transform: translate(-100%, -50%); }
+.atlas-route .atlas-mount-moloch { max-width: 170px; border-color: #efb77f; }
+.atlas-waypoint { position: absolute; transform: translate(calc(-100% - 8px), -50%); color: #ffe7b5; background: #173c46; border-radius: 4px; padding: 3px 7px; white-space: nowrap; font-size: clamp(11px, 1.1cqw, 14px); }
 .atlas-active { border-color: #efb77f; }
 @media (pointer: coarse) {
   .atlas-close.quiet, .atlas-action.primary { min-height: 44px; }
@@ -630,3 +631,33 @@ button { font: inherit; cursor: pointer; }
 .playtest-chapter-controls select, .playtest-chapter-controls .setting { min-height: 44px; }
 .playtest-chapter-controls .setting { align-items: center; gap: 6px; margin: 0; }
 .playtest-chapter-controls :is(a, button, select):focus-visible { outline: 3px solid #8de8d8; outline-offset: 2px; }
+
+.moloch-credits {
+  position: absolute; inset: 0; z-index: 6; isolation: isolate;
+  display: grid; grid-template-rows: auto minmax(0, 1fr); justify-items: center; align-items: start;
+  gap: 8px; padding: clamp(10px, 3cqh, 24px); overflow: auto;
+  text-align: center; color: #fff4dc; background: #102838;
+}
+.moloch-credits > :is(img,canvas) { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.moloch-credits > img { object-fit: cover; object-position: center 25%; z-index: -3; }
+.moloch-credits > canvas { z-index: -2; }
+.moloch-credits::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(180deg, #08172c94 0%, #08172c50 25%, transparent 47%, transparent 79%, #091820b8 100%);
+}
+.moloch-credits-copy { width: min(100%, 650px); padding-inline: 8px; text-shadow: 0 2px 9px #061319; }
+.moloch-credits-copy [data-visible="false"] { visibility: hidden; }
+.moloch-credits-copy h2 { margin: 0 0 .16em; font: 700 clamp(30px, 9cqh, 66px)/1 Georgia, serif; }
+.moloch-credits-copy p { margin: .16em 0; font-size: clamp(14px, 3.5cqh, 22px); line-height: 1.2; }
+.moloch-credits-copy .moloch-credits-teaser {
+  margin-top: .48em; color: #ffdfa0; font-weight: 700; letter-spacing: .11em;
+}
+.moloch-credits-action { align-self: end; min-height: 44px; max-width: 100%; margin: 0; }
+.moloch-credits-action:focus-visible { outline: 3px solid #91dbff; outline-offset: 3px; }
+@media (orientation: portrait) {
+  .moloch-credits > img { object-position: 49% center; }
+  .moloch-credits-copy h2 { font-size: clamp(30px, 11cqw, 58px); }
+  .moloch-credits-copy p { font-size: clamp(14px, 4.3cqw, 21px); }
+}
+
+.film-screen[data-finale="mountMoloch"] .film-skip { min-height: 44px; min-width: 44px; }

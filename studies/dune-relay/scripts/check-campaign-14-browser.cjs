@@ -13,8 +13,9 @@ async function checkAtlas(page) {
   await button(page, 'Kingdom Map').click();
   const destination = atlas(page).getByRole('button', {name: /Gates of Moloch/i});
   await destination.waitFor();
-  await page.locator('.atlas-future').getByText(/Lava Pool lies beyond/i).waitFor();
-  await page.locator('.atlas-path [data-route="gates-lava-pool"]').waitFor({state: 'attached'});
+  await page.locator('.atlas-future').getByText(/Cross the Lava Pool approach and climb to Mount Moloch/i).waitFor();
+  await page.locator('.atlas-path [data-route="gates-mount-moloch"]').waitFor({state: 'attached'});
+  await atlas(page).getByRole('button', {name:/Mount Moloch/i}).waitFor();
   for (const name of [/Waterfall Station/i, /Gates of Moloch/i]) {
     const stop = atlas(page).getByRole('button', {name});
     assert(await stop.isVisible());
@@ -154,7 +155,7 @@ async function chapterSelect(browser, previewUrl) {
       const picker = page.getByRole('dialog', {name: 'Chapter Select'});
       await picker.waitFor();
       const chooseChapter = picker.getByRole('combobox', {name: /^Chapter/});
-      assert.equal(await chooseChapter.locator('option').count(), 14);
+      assert.equal(await chooseChapter.locator('option').count(), 15);
       await chooseChapter.selectOption(String(chapter + 1));
       assert.equal(await picker.getByRole('combobox', {name: /^Replay level/}).locator('option').count(), 10);
       await Promise.all([page.waitForNavigation({waitUntil: 'domcontentloaded'}),

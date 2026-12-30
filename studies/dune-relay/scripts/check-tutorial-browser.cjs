@@ -103,6 +103,25 @@ async function main(){
   }
   assert.deepEqual(await page.evaluate(()=>({wallet:localStorage.getItem('dune-relay-playtest-wallet-v1'),archive:localStorage.getItem('dune-relay-playtest-v1')})),snapshot,
     'Logic lesson replay leaves wallet and attempt unchanged');
+  for (const id of ['markOfMoloch','markDeduction']) {
+    await page.locator(`[data-tutorial-item="${id}"]`).click();
+    const lesson = page.locator(`.tutorial-card[data-tutorial="${id}"]`);
+    await lesson.locator('img[src$="/sprites/mark-of-moloch.png"]').first().waitFor();
+    await page.waitForFunction(id => {
+      const sprite = document.querySelector(`[data-tutorial="${id}"] img[src$="/sprites/mark-of-moloch.png"]`);
+      return sprite?.complete && sprite.naturalWidth > 0;
+    }, id);
+    assert.equal(await lesson.locator('.tutorial-board').getAttribute('data-reduced'),'true');
+    await lesson.getByRole('button',{name:'Pause',exact:true}).click();
+    for (let step=0;step<3;step++) await lesson.getByRole('button',{name:'Next'}).click();
+    if (id === 'markDeduction') {
+      const loss = lesson.locator('[data-mark-loss="2"]');
+      await loss.waitFor({state:'visible'});
+      assert.equal(await loss.innerText(),'−2 collected water points');
+    } else assert.match(await lesson.getByRole('status').innerText(), /no points to lose/);
+    await page.keyboard.press('Escape');
+    await page.locator(`[data-tutorial-item="${id}"]`).waitFor();
+  }
   assert.deepEqual(errors,[]);await context.close();
 
   const narrow=await browser.newContext({viewport:{width:667,height:375},reducedMotion:'reduce'});

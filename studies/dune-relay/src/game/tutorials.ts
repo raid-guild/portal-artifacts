@@ -22,10 +22,39 @@ export const TUTORIALS = [
   { ...SCARAB_PREVIEW_TUTORIAL, level: "wingedSignal" },
   { ...CIRCUIT_LESSON, level: "silentHoist" },
   ...LOGIC_TUTORIALS,
+  {
+    id: "markOfMoloch", level: "frozenDescent", title: "Mark of Moloch", speaker: "warden",
+    summary: "Match Marks like any other symbol. A power hit turns a Mark into cursed ice and can cost collected points.",
+    stages: [
+      "These horned skulls are the Mark of Moloch. Swap one into line to match it.",
+      "Even four Marks in a row are safe. The match makes a Jet.",
+      "Check a power’s path before firing. A power hit leaves cursed ice, even in a chain explosion.",
+      "There’s no ordinary symbol quota on this board, so there are no points to lose. Match beside cursed ice or hit it once to break it.",
+    ],
+  },
+  {
+    id: "markDeduction", level: "eyeOfMountain", title: "Keep Your Points", speaker: "warden",
+    summary: "An activated power that hits a Mark can take back collected symbol points. Each hit Mark leaves cursed ice. A single action can cost at most two points.",
+    stages: [
+      "This example already has collected water points. Two Marks sit in the Jet’s path.",
+      "Check the highlighted targets before firing. The Jet will hit both Marks.",
+      "Both Marks become cursed ice. Two previously collected water points are lost.",
+      "Those two points now count toward water still needed. Match more water to earn them back.",
+    ],
+  },
+  {
+    id: "markCurse", level: "frozenDescent", title: "Cursed Ice", speaker: "warden",
+    summary: "Power-cleared Marks now leave one-hit ice. Ordinary matches still clear Marks safely.",
+    stages: [
+      "Two Marks sit in the Jet’s path. Match the Marks directly to remove them safely.",
+      "Fire the Jet. Every Mark it hits turns into cursed ice, even when there are no points to lose.",
+      "Break each block with a neighboring match or another power. Cursed ice does not count toward the ice goal.",
+    ],
+  },
 ] as const satisfies readonly { id: string; level: LevelId; title: string; speaker: CompanionId | "skiff" | "raida" | "restorer" | "warden"; summary: string; stages: readonly string[] }[];
 export type TutorialId = (typeof TUTORIALS)[number]["id"];
 export type Tutorial = (typeof TUTORIALS)[number];
-export const TUTORIAL_BY_LEVEL = Object.fromEntries(TUTORIALS.map(t => [t.level,t])) as Partial<Record<LevelId,Tutorial>>;
+export const TUTORIAL_BY_LEVEL = Object.fromEntries(TUTORIALS.filter(t => t.id !== "markCurse").map(t => [t.level,t])) as Partial<Record<LevelId,Tutorial>>;
 export function tutorialAvailable(t: Tutorial, completed: readonly LevelId[], accessible: LevelId | null, farmlandUnlocked: boolean, sandbox = false, seen: ReadonlySet<TutorialId> = new Set()): boolean {
   if (sandbox) return true;
   if (t.level === "seedStore" && !farmlandUnlocked) return false;

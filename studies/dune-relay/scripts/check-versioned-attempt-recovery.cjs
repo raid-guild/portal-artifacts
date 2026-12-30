@@ -117,7 +117,47 @@ async function scenario({ restoredVersion, lostResponse, shopLevel = 'silentHois
   }
 }
 
+function checkMountMolochSaveMigration() {
+  const { SAVE_KEY, readSave, beginSkyJourney, advanceSkyEnding, advanceChapterTransition, completeLevel } = require('../src/game/save.ts');
+  for (const ending of ['film', 'thanks', 'done']) {
+    const legacy = {
+      version: 5, completed: LEVEL_ORDER.slice(0, 140), coins: 2100, region: 'gatesOfMoloch',
+      gatesOfMolochReady: true, gatesOfMolochEnding: ending, activeCompanion: 'artificer',
+      oasisTransition: 'ready', demoEnding: 'done', farmlandEnding: 'done',
+    };
+    let save = readSave({
+      getItem: key => key === SAVE_KEY ? JSON.stringify(legacy) : null,
+      setItem: () => assert.fail('reading a v5 save must not write it'),
+    });
+    assert.equal(save.gatesOfMolochEnding, ending);
+    assert.equal(save.mountMolochReady, false);
+    assert.equal(save.mountMolochEnding, 'locked');
+    assert.equal(save.coins, 2100);
+    assert.equal(save.activeCompanion, 'artificer');
+    if (ending === 'film') {
+      assert.equal(beginSkyJourney(save, 'mountMoloch'), save);
+      save = advanceSkyEnding(save, 'gatesOfMolochEnding', 'film', 'thanks');
+    }
+    if (save.gatesOfMolochEnding === 'thanks') {
+      save = advanceSkyEnding(save, 'gatesOfMolochEnding', 'thanks', 'done');
+    }
+    save = beginSkyJourney(save, 'mountMoloch');
+    assert.equal(advanceChapterTransition(save, 'handoff', 'arrival'), save);
+    save = advanceChapterTransition(save, 'handoff', 'atlas');
+    save = advanceChapterTransition(save, 'atlas', 'arrival');
+    assert.equal(save.region, 'mountMoloch');
+    assert.equal(save.mountMolochReady, false);
+    save = advanceChapterTransition(save, 'arrival', 'ready');
+    assert.equal(save.mountMolochReady, true);
+    assert.equal(save.transition, null);
+    for (const id of LEVEL_ORDER.slice(140)) save = completeLevel(save, id, 25);
+    assert.equal(save.mountMolochEnding, 'film');
+    assert.equal(completeLevel(save, 'molochsHeart', 25), save);
+  }
+}
+
 (async () => {
+  checkMountMolochSaveMigration();
   await scenario({ restoredVersion: cloud.chapter12Version, lostResponse: false });
   await scenario({ restoredVersion: null, lostResponse: true });
   await scenario({ restoredVersion: cloud.chapter14Version, lostResponse: true, shopLevel: 'twinBeacons', chapter: 11 });
@@ -129,13 +169,23 @@ async function scenario({ restoredVersion, lostResponse, shopLevel = 'silentHois
   assert.deepEqual(cloud.preparedAttemptLevel('restoreTheCascade', cloud.chapter14PairedVersion), oldFinale);
   assert.deepEqual(cloud.preparedAttemptLevel('restoreTheCascade', cloud.chapter14Version), { ...oldFinale, legacyScarabPair:true });
   assert.equal(cloud.preparedAttemptLevel('restoreTheCascade', cloud.contentVersion), LEVELS.restoreTheCascade);
-  assert.equal(cloud.contentVersion, 'chapter-14-4');
+  assert.equal(cloud.contentVersion, 'chapter-15-3');
+  assert.equal(cloud.preparedAttemptLevel('oldOrders', cloud.chapter14ReversibleVersion), LEVELS.oldOrders);
+  assert.equal(cloud.preparedAttemptLevel('doubleWatch', cloud.chapter14ReversibleVersion), LEVELS.doubleWatch);
+  assert.equal(cloud.preparedAttemptLevel('restoreTheCascade', cloud.chapter14ReversibleVersion), LEVELS.restoreTheCascade);
+  assert.equal(cloud.recoverableToolJournalVersion(cloud.chapter14ReversibleVersion, 'frozenDescent'), false);
+  await scenario({ restoredVersion: cloud.chapter14ReversibleVersion, lostResponse: true, shopLevel: 'oldOrders', chapter: 14 });
   assert.equal(legacyChapter14Boards.restoreTheCascade.seed, 13191);
   assert.equal(legacyChapter14Boards.restoreTheCascade.currents.length, 5);
   const legacyMoves = require('../../../services/leaderboards/src/dune-legacy-moves.json');
+  const preMountLevels = LEVEL_ORDER.slice(0, 140);
+  assert.deepEqual(Object.keys(legacyMoves[cloud.chapter14ReversibleVersion]), preMountLevels);
+  for (const id of preMountLevels) {
+    assert.equal(cloud.preparedAttemptLevel(id, cloud.chapter14ReversibleVersion).moves, legacyMoves[cloud.chapter14ReversibleVersion][id], id);
+  }
   for (const version of [cloud.chapter14Version, cloud.chapter14PairedVersion, cloud.chapter14WaterfallVersion]) {
-    assert.deepEqual(Object.keys(legacyMoves[version]), LEVEL_ORDER);
-    for (const id of LEVEL_ORDER) {
+    assert.deepEqual(Object.keys(legacyMoves[version]), preMountLevels);
+    for (const id of preMountLevels) {
       assert(cloud.recoverableToolJournalVersion(version, id), id);
       assert.equal(cloud.preparedAttemptLevel(id, version).moves, legacyMoves[version][id], id);
     }
@@ -160,5 +210,5 @@ async function scenario({ restoredVersion, lostResponse, shopLevel = 'silentHois
   }
   await scenario({ restoredVersion: cloud.chapter14PairedVersion, lostResponse: true, shopLevel: 'twinBeacons', chapter: 11 });
   await scenario({ restoredVersion: null, lostResponse: false, shopLevel: 'restoreTheCascade', chapter: 13 });
-  console.log('GameShell caller recovery passed for Chapter 12 and all three legacy Chapter 14 cohorts, including frozen boards, paired Scarabs, move caps, retained IDs, and single activation.');
+  console.log('Save v5 migration and GameShell retry passed for Chapter 12 and all four legacy Chapter 14 cohorts.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
