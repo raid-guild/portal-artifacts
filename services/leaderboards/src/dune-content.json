@@ -1,6 +1,6 @@
 {
   "rulesVersion": "signal-phase-1",
-  "contentVersion": "chapter-14-4",
+  "contentVersion": "chapter-15-3",
   "levels": [
     {
       "id": "pumpHouse",
@@ -701,6 +701,56 @@
       "id": "openTheLavaRoute",
       "moves": 27,
       "chapter": "gatesOfMoloch"
+    },
+    {
+      "id": "frozenDescent",
+      "moves": 36,
+      "chapter": "mountMoloch"
+    },
+    {
+      "id": "eyeOfMountain",
+      "moves": 28,
+      "chapter": "mountMoloch"
+    },
+    {
+      "id": "buriedGarden",
+      "moves": 32,
+      "chapter": "mountMoloch"
+    },
+    {
+      "id": "lavaRising",
+      "moves": 30,
+      "chapter": "mountMoloch"
+    },
+    {
+      "id": "twinCrucibles",
+      "moves": 32,
+      "chapter": "mountMoloch"
+    },
+    {
+      "id": "brokenStair",
+      "moves": 34,
+      "chapter": "mountMoloch"
+    },
+    {
+      "id": "lastEmber",
+      "moves": 38,
+      "chapter": "mountMoloch"
+    },
+    {
+      "id": "greatSwitchboard",
+      "moves": 34,
+      "chapter": "mountMoloch"
+    },
+    {
+      "id": "lockdown",
+      "moves": 36,
+      "chapter": "mountMoloch"
+    },
+    {
+      "id": "molochsHeart",
+      "moves": 42,
+      "chapter": "mountMoloch"
     }
   ]
 }

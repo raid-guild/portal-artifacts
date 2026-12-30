@@ -8,9 +8,9 @@ const base = { ...emptyCampaign(), oasisTransition:'ready', gatehouseReady:true,
 const step = (profile,changes) => applyCheckpoint(profile,{...profile.campaign,...changes});
 
 test('chapters 9 and 10 have stable 100-level catalog and historical caps',()=>{
-  assert.equal(content.contentVersion,'chapter-14-4');
-  assert.equal(content.levels.length,140);
-  assert.equal(new Set(content.levels.map(level=>level.id)).size,140);
+  assert.equal(content.contentVersion,'chapter-15-3');
+  assert.equal(content.levels.length,150);
+  assert.equal(new Set(content.levels.map(level=>level.id)).size,150);
   assert.deepEqual([COLLECTION_LEVEL_COUNT,BALLOON_LEVEL_COUNT,RAIDA_LEVEL_COUNT],[80,90,100]);
   assert.deepEqual(content.levels.slice(80,90).map(({id,moves,chapter})=>[id,moves,chapter]),[
     ['signalDrift',26,'balloon'],['mooringLines',26,'balloon'],['towerSignals',25,'balloon'],['landingChecks',26,'balloon'],['crossedOrders',27,'balloon'],['saltedRelays',27,'balloon'],['pairedTowers',27,'balloon'],['signalGarden',26,'balloon'],['clearTheAir',28,'balloon'],['openTheCloudRoute',28,'balloon'],

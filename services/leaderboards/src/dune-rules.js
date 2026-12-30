@@ -31,7 +31,7 @@ export function boosterFunding(selected,inventory) {
   for (const kind of validBoosters(selected)) (inventory[kind]>0 ? owned : purchased).push(kind);
   return {owned,purchased,coinCost:purchased.reduce((sum,kind)=>sum+boosterPrices[kind],0)};
 }
-export const emptyCampaign = () => ({ version: 5, completed: [], coins: 0, region: 'oasis', companions: [], oasisTransition: 'locked', transition: null, gatehouseReady: false, farmlandReady: false, townReady: false, castleReady: false, riverReady: false, collectionReady: false, balloonReady: false, raidaReady: false, skyPointReady: false, observatoryReady: false, waterfallReady: false, gatesOfMolochReady: false, activeCompanion: null, demoEnding: 'locked', farmlandEnding: 'locked', townEnding: 'locked', castleEnding: 'locked', riverEnding: 'locked', collectionEnding: 'locked', balloonEnding: 'locked', raidaEnding: 'locked', skyPointEnding: 'locked', observatoryEnding: 'locked', waterfallEnding:'locked', gatesOfMolochEnding:'locked' });
+export const emptyCampaign = () => ({ version: 5, completed: [], coins: 0, region: 'oasis', companions: [], oasisTransition: 'locked', transition: null, gatehouseReady: false, farmlandReady: false, townReady: false, castleReady: false, riverReady: false, collectionReady: false, balloonReady: false, raidaReady: false, skyPointReady: false, observatoryReady: false, waterfallReady: false, gatesOfMolochReady: false, mountMolochReady: false, activeCompanion: null, demoEnding: 'locked', farmlandEnding: 'locked', townEnding: 'locked', castleEnding: 'locked', riverEnding: 'locked', collectionEnding: 'locked', balloonEnding: 'locked', raidaEnding: 'locked', skyPointEnding: 'locked', observatoryEnding: 'locked', waterfallEnding:'locked', gatesOfMolochEnding:'locked', mountMolochEnding:'locked' });
 export const emptyProfile = () => ({ revision: 0, campaignGeneration:0, campaign: emptyCampaign(), imported: false, inventory:emptyInventory(), rewardClaims:{},dailyVisit:null });
 export const rewardFor = moves => 20 + 3 * moves;
 // This boundary stays at the Gatehouse finale when later chapters add levels.
@@ -47,12 +47,14 @@ export const SKY_POINT_LEVEL_COUNT = content.levels.findIndex(level=>level.id===
 export const OBSERVATORY_LEVEL_COUNT = content.levels.findIndex(level=>level.id==='openTheFallsRoute') + 1;
 export const WATERFALL_LEVEL_COUNT = content.levels.findIndex(level=>level.id==='restoreTheCascade') + 1;
 export const GATES_OF_MOLOCH_LEVEL_COUNT = content.levels.findIndex(level=>level.id==='openTheLavaRoute') + 1;
+export const MOUNT_MOLOCH_LEVEL_COUNT = content.levels.findIndex(level=>level.id==='molochsHeart') + 1;
 export const PASS_LEVEL_START = FARMLAND_LEVEL_COUNT;
 const skyJourneys = [
   { from:'raida', to:'skyPoint', ready:'skyPointReady', ending:'raidaEnding', destinationEnding:'skyPointEnding', label:'Sky Point Castle' },
   { from:'skyPoint', to:'observatory', ready:'observatoryReady', ending:'skyPointEnding', destinationEnding:'observatoryEnding', label:'Mountain Observatory' },
   { from:'observatory', to:'waterfall', ready:'waterfallReady', ending:'observatoryEnding', destinationEnding:'waterfallEnding', label:'Waterfall' },
   { from:'waterfall', to:'gatesOfMoloch', ready:'gatesOfMolochReady', ending:'waterfallEnding', destinationEnding:'gatesOfMolochEnding', label:'Gates of Moloch' },
+  { from:'gatesOfMoloch', to:'mountMoloch', ready:'mountMolochReady', ending:'gatesOfMolochEnding', destinationEnding:'mountMolochEnding', label:'Mount Moloch' },
 ];
 const skyTravelOrder = ['handoff','atlas','arrival'];
 const skyEndingOrder = ['locked','film','thanks','done'];
@@ -130,13 +132,15 @@ export function deriveCampaign(completed, coins, requested = {}) {
   const observatoryReady = skyPointDone && (Object.hasOwn(requested,'observatoryReady') ? requested.observatoryReady === true : count > SKY_POINT_LEVEL_COUNT);
   const waterfallReady = observatoryDone && (Object.hasOwn(requested,'waterfallReady') ? requested.waterfallReady === true : count > OBSERVATORY_LEVEL_COUNT);
   const gatesOfMolochReady = waterfallDone && (Object.hasOwn(requested,'gatesOfMolochReady') ? requested.gatesOfMolochReady === true : count > WATERFALL_LEVEL_COUNT);
+  const mountMolochReady = gatesOfMolochDone && (Object.hasOwn(requested,'mountMolochReady') ? requested.mountMolochReady === true : count > GATES_OF_MOLOCH_LEVEL_COUNT);
   const raidaEnding = skyEnding(raidaDone,requested.raidaEnding);
   const skyPointEnding = skyEnding(skyPointDone,requested.skyPointEnding);
   const observatoryEnding = skyEnding(observatoryDone,requested.observatoryEnding);
   const waterfallEnding = skyEnding(waterfallDone,requested.waterfallEnding);
   const gatesOfMolochEnding = skyEnding(gatesOfMolochDone,requested.gatesOfMolochEnding);
-  const journeyReadiness = { skyPointReady, observatoryReady, waterfallReady, gatesOfMolochReady };
-  const journeyEndings = { raidaEnding, skyPointEnding, observatoryEnding, waterfallEnding, gatesOfMolochEnding };
+  const mountMolochEnding = skyEnding(MOUNT_MOLOCH_LEVEL_COUNT > 0 && count >= MOUNT_MOLOCH_LEVEL_COUNT,requested.mountMolochEnding);
+  const journeyReadiness = { skyPointReady, observatoryReady, waterfallReady, gatesOfMolochReady, mountMolochReady };
+  const journeyEndings = { raidaEnding, skyPointEnding, observatoryEnding, waterfallEnding, gatesOfMolochEnding, mountMolochEnding };
   let transition = null;
   if (oasisDone && oasisTransition !== 'ready') {
     transition = { from: 'oasis', to: 'caravan', stage: oasisTransition === 'keeper' ? 'handoff' : oasisTransition === 'atlas' ? 'atlas' : oasisTransition === 'arrival' ? 'arrival' : 'film' };
@@ -230,7 +234,7 @@ export function guestImport(value) {
 }
 function validateSkyCheckpoints(before,requested,after) {
   const requestedTrip = requested.transition;
-  if (requestedTrip && (skyJourneys.some(({from,to})=>requestedTrip.from===from || requestedTrip.to===to) || requestedTrip.from==='gatesOfMoloch') &&
+  if (requestedTrip && (skyJourneys.some(({from,to})=>requestedTrip.from===from || requestedTrip.from===to || requestedTrip.to===to)) &&
       !skyJourneys.some(({from,to})=>requestedTrip.from===from && requestedTrip.to===to)) {
     throw fail(400, 'Invalid sky handoff destination.');
   }

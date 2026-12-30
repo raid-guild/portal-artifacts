@@ -350,6 +350,7 @@ test('Sky campaign API gates, old cohorts, new arrivals, active finish, replay, 
       ['skyPoint','observatory','silentHoist','observatoryReady',10,120],
       ['observatory','waterfall','stillLip','waterfallReady',22,130],
       ['waterfall','gatesOfMoloch','twinBolts','gatesOfMolochReady',12,140],
+      ['gatesOfMoloch','mountMoloch','frozenDescent','mountMolochReady',content.levels.find(level=>level.id==='frozenDescent').moves,150],
     ]) {
       const authoredVersion=to==='observatory'?'chapter-12-1':content.contentVersion;
       const newBody={attemptId:randomUUID(),levelId:opening,boosters:[],companionId:'artificer',contentVersion:authoredVersion};
@@ -368,6 +369,13 @@ test('Sky campaign API gates, old cohorts, new arrivals, active finish, replay, 
       assert.equal((await post('/attempts',{...newBody,companionId:'keeper'})).status,409);
       assert.equal((await post('/attempts',{...newBody,contentVersion:'chapter-10-2'})).status,400);
       if (boundary>120) assert.equal((await post('/attempts',{...newBody,contentVersion:'chapter-12-1'})).status,400);
+      if (to==='mountMoloch') {
+        assert.equal((await post('/attempts',{...newBody,contentVersion:'chapter-14-4'})).status,400);
+        assert.equal((await post('/attempts',{...newBody,contentVersion:undefined})).status,400);
+        pass=false;
+        assert.equal((await post('/attempts',newBody)).status,403);
+        pass=true;
+      }
       const prepared=await ok(await post('/attempts',newBody));
       const retry=await ok(await post('/attempts',newBody));
       assert.equal(prepared.contentVersion,authoredVersion);
@@ -440,8 +448,7 @@ test('Sky campaign API gates, old cohorts, new arrivals, active finish, replay, 
         }
       }
       if (to==='gatesOfMoloch') {
-        const version='chapter-14-3';
-        for (const [levelId,cap] of [['doubleWatch',21],['oldOrders',24]]) {
+        for (const [levelId,cap,version] of [['doubleWatch',21,'chapter-14-3'],['oldOrders',24,'chapter-14-4']]) {
           const levelIndex=content.levels.findIndex(level=>level.id===levelId);
           const completed=content.levels.slice(0,levelIndex).map(level=>level.id);
           skyProfile={...skyProfile,revision:skyProfile.revision+1,
@@ -476,6 +483,37 @@ test('Sky campaign API gates, old cohorts, new arrivals, active finish, replay, 
           assert.deepEqual(stored,{remaining_moves:cap,reward:finished.reward});
           skyProfile=finished.profile;
         }
+      }
+      if (to==='mountMoloch') {
+        const levelId='molochsHeart', version=content.contentVersion;
+        const cap=content.levels.find(level=>level.id===levelId).moves;
+        const completed=content.levels.slice(0,boundary-1).map(level=>level.id);
+        skyProfile={...skyProfile,revision:skyProfile.revision+1,
+          campaign:deriveCampaign(completed,skyProfile.campaign.coins,skyProfile.campaign),
+          inventory:{...skyProfile.inventory,tileBomb:1}};
+        await pool.query('UPDATE artifact_leaderboards.dune_profiles SET profile=$2 WHERE player_id=$1',[accountId,skyProfile]);
+        const body={attemptId:randomUUID(),levelId,boosters:[],companionId:'artificer',contentVersion:version};
+        const route=`/attempts/${body.attemptId}`;
+        assert.equal((await post('/attempts',{...body,contentVersion:'chapter-14-4'})).status,400);
+        const prepared=await ok(await post('/attempts',body));
+        assert.deepEqual(await ok(await post('/attempts',body)),prepared);
+        const active=await ok(await post(route+'/activate',{expectedRevision:prepared.profile.revision}));
+        const tool={requestId:randomUUID(),kind:'tileBomb',expectedRevision:active.profile.revision,
+          toolSequence:1,stateFingerprint:'c'.repeat(64),movesRemaining:cap-1,contentVersion:version};
+        const used=await ok(await post(route+'/tools',tool));
+        assert.equal(used.profile.inventory.tileBomb,0);
+        assert.deepEqual(await ok(await post(route+'/tools',tool)),used);
+        const win={levelId,remainingMoves:1,contentVersion:version};
+        const finished=await ok(await post(route+'/finish',win));
+        assert.equal(finished.profile.campaign.mountMolochEnding,'film');
+        assert.equal(finished.reward,23);
+        assert.equal(finished.profile.campaign.coins,skyProfile.campaign.coins+23);
+        const retried=await ok(await post(route+'/finish',win));
+        assert.equal(retried.alreadyFinished,true);
+        assert.equal(retried.profile.campaign.coins,finished.profile.campaign.coins);
+        const {rows:[completion]}=await pool.query('SELECT count(*)::int AS count FROM artifact_leaderboards.dune_completions WHERE player_id=$1 AND level_id=$2',[accountId,levelId]);
+        assert.equal(completion.count,1);
+        skyProfile=finished.profile;
       }
       const ending=to+'Ending';
       const finale=deriveCampaign(content.levels.slice(0,boundary).map(level=>level.id),skyProfile.campaign.coins,{...skyProfile.campaign,[ending]:'film'});
