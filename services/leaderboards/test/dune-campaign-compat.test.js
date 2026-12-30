@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   accessTierForLevel, applyCheckpoint, content, deriveCampaign, emptyCampaign, guestImport, levels,
   moveCapForVersion, normalizeProfile, OBSERVATORY_LEVEL_COUNT, RAIDA_LEVEL_COUNT,
-  GATES_OF_MOLOCH_LEVEL_COUNT, requireCurrentLevel, SKY_POINT_LEVEL_COUNT, validPrefix, WATERFALL_LEVEL_COUNT,
+  GATES_OF_MOLOCH_LEVEL_COUNT, MOUNT_MOLOCH_LEVEL_COUNT, requireCurrentLevel, SKY_POINT_LEVEL_COUNT, validPrefix, WATERFALL_LEVEL_COUNT,
 } from '../src/dune-rules.js';
 
 const prefix = count => content.levels.slice(0,count).map(level=>level.id);
@@ -34,9 +34,10 @@ test('the ordered manifests and the historical cohorts remain disjoint from new 
     const paired = permanentGateCaps[level.id] ?? level.moves;
     const previous = previousCaps[level.id] ?? paired;
     assert.equal(moveCapForVersion(level,content.contentVersion),level.moves);
-    assert.equal(moveCapForVersion(level,'chapter-14-1'),previous);
-    assert.equal(moveCapForVersion(level,'chapter-14-2'),paired);
-    assert.equal(moveCapForVersion(level,'chapter-14-3'),paired);
+    assert.equal(moveCapForVersion(level,'chapter-14-1'),level.index<140?previous:null);
+    assert.equal(moveCapForVersion(level,'chapter-14-2'),level.index<140?paired:null);
+    assert.equal(moveCapForVersion(level,'chapter-14-3'),level.index<140?paired:null);
+    assert.equal(moveCapForVersion(level,'chapter-14-4'),level.index<140?level.moves:null);
     assert.equal(moveCapForVersion(level,'chapter-14-5'),null);
     assert.equal(moveCapForVersion(level,'chapter-12-1'),level.index<120?previous:null);
     if (level.index >= 100) {
@@ -135,7 +136,7 @@ test('new finales advance once, preserve old fields, and reject forged guest pro
 
 test('Chapters 13 and 14 append only the ordered approved level budgets',()=>{
   assert.deepEqual([OBSERVATORY_LEVEL_COUNT,WATERFALL_LEVEL_COUNT,GATES_OF_MOLOCH_LEVEL_COUNT],[120,130,140]);
-  assert.deepEqual(content.levels.slice(120).map(({id,moves,chapter})=>[id,moves,chapter]),[
+  assert.deepEqual(content.levels.slice(120,140).map(({id,moves,chapter})=>[id,moves,chapter]),[
     ['stillLip',22,'waterfall'],['splitChute',23,'waterfall'],['whiteCrust',21,'waterfall'],
     ['siltBaskets',24,'waterfall'],['crossedSluices',22,'waterfall'],['rainbowPool',20,'waterfall'],
     ['saltCurtain',23,'waterfall'],['counterweightRun',23,'waterfall'],['lowerRace',24,'waterfall'],
@@ -146,6 +147,26 @@ test('Chapters 13 and 14 append only the ordered approved level budgets',()=>{
   ]);
   assert.throws(()=>validPrefix([...prefix(120),'splitChute']),{status:400});
   assert.throws(()=>validPrefix([...prefix(130),'basaltSteps']),{status:400});
+});
+
+test('v5 Gates of Moloch endings survive the expansion and grant no automatic Mount Moloch access',()=>{
+  assert.equal(MOUNT_MOLOCH_LEVEL_COUNT,150);
+  for (const ending of ['film','thanks','done']) {
+    const campaign={...profileAt(140,{region:'gatesOfMoloch',gatesOfMolochReady:true,gatesOfMolochEnding:ending}).campaign};
+    delete campaign.mountMolochReady;
+    delete campaign.mountMolochEnding;
+    const legacy={revision:14,campaignGeneration:3,campaign,inventory:{jet:2}};
+    const restored=normalizeProfile(legacy);
+    assert.deepEqual(restored.campaign,{...campaign,mountMolochReady:false,mountMolochEnding:'locked'});
+    assert.equal(restored.campaignGeneration,3);
+    assert.equal(restored.inventory.jet,2);
+    assert.throws(()=>requireCurrentLevel(restored.campaign,levels.get('frozenDescent')),{status:409});
+    const handoff={transition:trip('gatesOfMoloch','mountMoloch','handoff')};
+    if (ending==='film') assert.throws(()=>step(restored,handoff),{status:400});
+    else assert.equal(step(restored,{...handoff,gatesOfMolochEnding:'done'}).campaign.gatesOfMolochEnding,'done');
+  }
+  const terminal=profileAt(150,{region:'mountMoloch',mountMolochReady:true,mountMolochEnding:'done'});
+  assert.throws(()=>step(terminal,{transition:trip('mountMoloch','gatesOfMoloch','handoff')}),{status:400});
 });
 
 test('legacy Observatory endings resume exactly, and the new journeys and finales require every checkpoint',()=>{
@@ -165,9 +186,9 @@ test('legacy Observatory endings resume exactly, and the new journeys and finale
     if (ending==='done') assert.equal(step(profile,{transition:trip('observatory','waterfall','handoff')}).campaign.observatoryEnding,'done');
   }
 
-  for (const [count,from,to,opening] of [[120,'observatory','waterfall','stillLip'],[130,'waterfall','gatesOfMoloch','twinBolts']]) {
+  for (const [count,from,to,opening] of [[120,'observatory','waterfall','stillLip'],[130,'waterfall','gatesOfMoloch','twinBolts'],[140,'gatesOfMoloch','mountMoloch','frozenDescent']]) {
     const ready=to+'Ready', ending=to+'Ending';
-    let profile=profileAt(count,{region:from,skyPointReady:true,observatoryReady:true,waterfallReady:count===130,[from+'Ending']:'done'});
+    let profile=profileAt(count,{region:from,skyPointReady:true,observatoryReady:true,waterfallReady:count>=130,gatesOfMolochReady:count===140,[from+'Ending']:'done'});
     assert.throws(()=>step(profile,{region:to,[ready]:true}),{status:400});
     assert.throws(()=>step(profile,{transition:trip(from,to,'atlas')}),{status:400});
     profile=step(profile,{transition:trip(from,to,'handoff')});
@@ -192,5 +213,13 @@ test('legacy Observatory endings resume exactly, and the new journeys and finale
     for (const change of [{region:to},{[ready]:true},{[ending]:'done'},{transition:trip(from,to,'arrival')}]) {
       assert.throws(()=>guestImport({...emptyCampaign(),...change}),{status:400});
     }
+  }
+});
+
+test('Chapter 15-1 remains recoverable with all original authored move caps',()=>{
+  const original=[36,28,32,30,32,34,38,34,36,42];
+  for (const level of levels.values()) {
+    const expected=level.index<140?level.moves:original[level.index-140];
+    assert.equal(moveCapForVersion(level,'chapter-15-1'),expected,level.id);
   }
 });

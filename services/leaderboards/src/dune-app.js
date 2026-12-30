@@ -233,7 +233,7 @@ export function createDuneApp({ pool, origin, issuer, launchSecret, secure = tru
     const imported=guestImport(guestSave);
     // Guest imports cannot use these fields. Keep the pre-expansion receipt
     // payload so an already applied import can still be retried after upgrade.
-    const {skyPointReady,observatoryReady,waterfallReady,gatesOfMolochReady,skyPointEnding,observatoryEnding,waterfallEnding,gatesOfMolochEnding,...importReceipt}=imported;
+    const {skyPointReady,observatoryReady,waterfallReady,gatesOfMolochReady,mountMolochReady,skyPointEnding,observatoryEnding,waterfallEnding,gatesOfMolochEnding,mountMolochEnding,...importReceipt}=imported;
     const response=await transaction(req.playerSession.player_id,async(client,profile)=>{
       const generation=requireGeneration(profile,campaignGeneration);
       const saved=await receipt(client,req.playerSession.player_id,requestId,'import',runPayload({guestSave:importReceipt},generation),async()=>{
@@ -418,12 +418,12 @@ export function createDuneApp({ pool, origin, issuer, launchSecret, secure = tru
     const {attemptId,levelId,boosters,companionId,campaignGeneration,contentVersion}=req.body??{};
     if (!validUuid(attemptId)) throw fail(400,'Invalid attempt ID.');
     const level=validLevel(levelId),selected=validBoosters(boosters);
-    const requiresVersion=['skyPoint','observatory','waterfall','gatesOfMoloch'].includes(level.chapter);
+    const requiresVersion=['skyPoint','observatory','waterfall','gatesOfMoloch','mountMoloch'].includes(level.chapter);
     if ((requiresVersion || contentVersion !== undefined) && moveCapForVersion(level,contentVersion)===null) throw fail(400,'Invalid attempt content version.');
     const result=await transaction(req.playerSession.player_id,async(client,profile)=>{
       requireGeneration(profile,campaignGeneration);
       await requireChapterAccess(client,req.playerSession,profile.campaign,level);
-      const usesCompanion = ['castle','river','collection','balloon','raida','skyPoint','observatory','waterfall','gatesOfMoloch'].includes(level.chapter);
+      const usesCompanion = ['castle','river','collection','balloon','raida','skyPoint','observatory','waterfall','gatesOfMoloch','mountMoloch'].includes(level.chapter);
       if (!usesCompanion && companionId != null) throw fail(400,'Active companion only applies from Castle Island onward.');
       if (usesCompanion && !Object.hasOwn(companionAbilities, companionId)) throw fail(400,'Choose an unlocked raid member.');
       const companionSnapshot = usesCompanion ? { id: companionId, ...companionAbilities[companionId] } : null;
