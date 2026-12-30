@@ -10,10 +10,10 @@ import circuitStyles from "./CircuitLesson.module.css";
 import type { Tutorial, TutorialId } from "./tutorials";
 import { scarabLessonFrame, type SCARAB_PREVIEW_TUTORIAL, type ScarabLessonCell } from "./experiments/scarabTutorial";
 
-type Cell = ScarabLessonCell | "H" | "V" | "F" | "R" | "S" | "S2" | "P" | "PC" | "C";
+type Cell = ScarabLessonCell | "H" | "V" | "F" | "R" | "S" | "S2" | "P" | "PC" | "C" | "M";
 type Lesson = Tutorial | typeof SCARAB_PREVIEW_TUTORIAL;
 const art: Record<Exclude<Cell,".">,string> = {
-  W:"tutorial-water.png", L:"tutorial-leaf.png", G:"tutorial-gear.png", H:"tutorial-jet-row.png", V:"tutorial-jet-column.png", F:"flywheel.png", R:"prism.png", S:"salt-crust.png", S2:"salt-crust-2.png", P:"seedpod.png", PC:"seedpod-cracked.png", C:"delivery-crate.png", B:"sky-scarab.png",
+  W:"tutorial-water.png", L:"tutorial-leaf.png", G:"tutorial-gear.png", H:"tutorial-jet-row.png", V:"tutorial-jet-column.png", F:"flywheel.png", R:"prism.png", S:"salt-crust.png", S2:"salt-crust-2.png", P:"seedpod.png", PC:"seedpod-cracked.png", C:"delivery-crate.png", B:"sky-scarab.png", M:"mark-of-moloch.png",
 };
 const base: Cell[][] = [
   ["G","L","W","G","L"], ["L","G","L","W","G"],
@@ -40,6 +40,20 @@ function logicBoard(id: LogicLessonId, step: number): LessonFrame {
 
 function boardFor(id: Exclude<TutorialId, "circuit" | LogicLessonId>, step: number): LessonFrame {
   if (id === "scarab") return scarabLessonFrame(step);
+  if (id === "markOfMoloch" || id === "markDeduction" || id === "markCurse") {
+    const board = base.map(row => [...row]);
+    if (id === "markOfMoloch") {
+      board[2] = step === 0 ? ["M","M","G","M","W"]
+        : step === 1 ? ["M","M","M","M","W"] : [".",".","H",".","W"];
+      board[3][2] = step === 0 ? "M" : "G";
+      if (step >= 2) board[2][4] = "M";
+      return { board, hot: step < 2 ? [10,11,12,13] : [12,14],
+        beam: null, arrow: step === 0 ? [17,12] : undefined };
+    }
+    board[2] = step < 2 ? ["W","M","H","M","L"] : [".","S",".","S","."];
+    return { board, hot: step === 0 ? [12] : [11,12,13],
+      beam: step === 2 ? "row" : null, tap: step === 1 ? 12 : undefined };
+  }
   const b=base.map(row=>[...row]); let hot:number[]=[]; let beam: "row"|"cross"|"square"|"rainbow"|null=null; let arrow: [number,number]|undefined; let fall: [number,number]|undefined;
   const put=(r:number,c:number,v:Cell)=>{b[r][c]=v;};
   if (id==="jet") {
@@ -167,7 +181,8 @@ export function TutorialDialog({tutorial,mode,reducedMotion,onSkip,onContinue,on
   const closeLabel = scarabPreview ? (mode === "intro" ? "Back to board selection" : "Close lesson")
     : (mode === "intro" ? "Back to boosters" : "Close lesson and return to lessons");
   const replayExitLabel = scarabPreview ? "Close lesson" : "Back to lessons";
-  const completeLabel = mode === "replay" ? replayExitLabel : circuit || logic || tutorial.id === "scarab" ? "Continue" : "Let's go";
+  const marksLesson = tutorial.id === "markOfMoloch" || tutorial.id === "markDeduction" || tutorial.id === "markCurse";
+  const completeLabel = mode === "replay" ? replayExitLabel : circuit || logic || marksLesson || tutorial.id === "scarab" ? "Continue" : "Let's go";
   return <div className="scrim tutorial-scrim" onKeyDown={event=>{if(event.key==="Escape"){event.preventDefault();onBack();return;}if(event.key!=="Tab")return; const controls=Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not([disabled])"));if(!controls.length)return;const first=controls[0],last=controls[controls.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}}>
     <section className="tutorial-card" role="dialog" aria-modal="true" aria-label={`${tutorial.title} lesson`} data-tutorial={tutorial.id} data-stage={step} data-finished={finalStep} data-hidden={hidden} data-paused={paused}>
       <header className="tutorial-header"><div className="tutorial-speaker"><img src={tutorialSpeaker.portrait} alt=""/><div><span className="speaker">{tutorialSpeaker.name.toUpperCase()} SHOWS YOU</span><h2>{tutorial.title}</h2></div></div><div className="tutorial-header-actions"><span className="tutorial-demo-label">DEMO · NO MOVES USED</span><ModalCloseButton label={closeLabel} onClick={onBack}/></div></header>
@@ -230,7 +245,9 @@ export function TutorialDialog({tutorial,mode,reducedMotion,onSkip,onContinue,on
         {frame.beam&&<div className="tutorial-beam" aria-hidden="true"/>}
         {step===2&&["jet","flywheel","combo"].includes(tutorial.id)&&<div className="tutorial-activation" aria-hidden="true"/>}
         {moving&&motionArt&&<img key={`${tutorial.id}-${step}-${run}`} className={`tutorial-motion ${frame.fall?"is-fall":""}`} style={motionStyle} src={assetUrl(`/sprites/${motionArt}`)} alt="" aria-hidden="true"/>}
-      </div><div className="tutorial-copy"><span className="tutorial-step">{step+1} / {tutorial.stages.length}</span><p role="status">{tutorial.stages[step]}</p><small>{tutorial.summary}</small></div></div>
+      </div><div className="tutorial-copy"><span className="tutorial-step">{step+1} / {tutorial.stages.length}</span><p role="status">{tutorial.stages[step]}</p>{tutorial.id === "markDeduction" && <p data-mark-loss={step >= 2 ? 2 : 0}>
+        {step >= 2 ? "−2 collected water points" : "Water needed: 3"}
+      </p>}<small>{tutorial.summary}</small></div></div>
       <footer className="tutorial-actions"><button ref={firstButton} className="quiet" onClick={mode==="intro"?onSkip:onBack}>{mode==="intro"?"Skip lesson":replayExitLabel}</button><button className="quiet" onClick={()=>setRun(v=>v+1)}>Watch again</button>{!finalStep&&<button className="quiet" aria-pressed={paused} onClick={()=>{setPaused(value=>!value);setReadRun(value=>value+1);}}>{paused?"Resume":"Pause"}</button>}<button className="primary" onClick={finalStep ? (mode==="intro"?onContinue:onBack) : ()=>setStep(value=>Math.min(value+1,tutorial.stages.length-1))}>{finalStep ? completeLabel : "Next"} <span aria-hidden="true">→</span></button></footer>
     </section>
   </div>;

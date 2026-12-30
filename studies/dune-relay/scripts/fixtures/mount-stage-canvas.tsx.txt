@@ -1,0 +1,65 @@
+"use client";
+
+// Copy into src/app/mount-stage-check/page.tsx in a disposable checkout.
+// Authored Keeper route prefixes prepare real stage transitions, then the
+// player action is executed through the normal Phaser canvas and input path.
+import dynamic from "next/dynamic";
+import { useRef, useState } from "react";
+import { createPuzzle, playTurn, type Cell } from "@/game/core";
+import { LEVELS } from "@/game/levels";
+import { mountRelayEnabled } from "@/game/mountStages";
+import { COMPANION_ABILITIES } from "@/game/companionAbilities";
+import cargoRoutes from "../../../scripts/fixtures/mount-cargo-winning-routes.json";
+import heartRoutes from "../../../scripts/fixtures/mount-heart-winning-routes.json";
+const GameCanvas = dynamic(() => import("@/game/GameCanvas"), { ssr: false });
+const cell = (n: number): Cell => ({ row: Math.floor(n / 10) - 1, col: n % 10 - 1 });
+
+function Fixture() {
+  const [fixture] = useState(() => {
+    const scenario = new URLSearchParams(location.search).get("scenario") ?? "heart-shell";
+    const heart = scenario.startsWith("heart");
+    const lava = scenario === "lava";
+    const level = { ...(lava ? LEVELS.lavaRising : heart ? LEVELS.molochsHeart : LEVELS.lockdown), ...COMPANION_ABILITIES.keeper };
+    let puzzle = createPuzzle(level);
+    const route = heart ? heartRoutes.find(route => route.companion === "keeper" && route.mode === "standard")!.moves : cargoRoutes.lockdown.standard.keeper;
+    let action = "";
+    let expected = puzzle;
+    if (!lava) for (const command of route.split(" ")) {
+      const turn = playTurn(puzzle, cell(Number(command.slice(0,2))), cell(Number(command.slice(2,4))));
+      if (!turn.valid) throw new Error("Fixture route invalid: " + command);
+      const transition = turn.steps.find(step => step.kind === "stageChange")?.mountStageChange?.to;
+      const wanted = transition?.kind === "heart"
+        ? scenario === "heart-shell" ? transition.phase === "circuits" : transition.phase === "restore"
+        : transition?.kind === "lockdown" && transition.activeBank === (scenario === "lockdown-first" ? 1 : 3);
+      if (wanted) { action = command; expected = turn.state; break; }
+      puzzle = turn.state;
+    }
+    if (!lava && !action) throw new Error("Fixture did not find transition " + scenario);
+    return { level, puzzle, scenario, action, expected };
+  });
+  const [failure, setFailure] = useState("");
+  const [resolved, setResolved] = useState(false);
+  const [snapshot, setSnapshot] = useState(fixture.puzzle);
+  const skipReveal = useRef<(() => void) | null>(null);
+  return <main className="viewport">
+    <div className="frame" data-mode="puzzle">
+      <GameCanvas mode="puzzle" region="mountMoloch" activeCompanion={null} boardCompanion={null}
+        mapPosition={null} repaired={false} caravanComplete={false} gatehouseComplete={false} gateOpening={false}
+        nextLevel={null} replayDestinations={[]} replayMode={false} keeperMet={false} companionIntroduced={false}
+        level={fixture.level} puzzle={fixture.puzzle} startingBoosters={[]} audio={null}
+        reducedMotion={matchMedia("(prefers-reduced-motion: reduce)").matches} transitioning={false}
+        interactionBlocked={false} toolMode={null} authorizeTool={async () => true}
+        onReady={() => true} onFailure={setFailure} onEvent={event => {
+          if (event.type === "resolvedTurn") setResolved(true);
+          if (event.type === "turn") setSnapshot(event.puzzle);
+        }} skipReveal={skipReveal}/>
+      <output hidden data-testid="fixture-state" data-failure={failure} data-action={fixture.action}
+        data-resolved={String(resolved)} data-goals={JSON.stringify(snapshot.goals)}
+        data-expected-goals={JSON.stringify(fixture.expected.goals)}
+        data-expected-enabled={fixture.expected.relays?.map((_,index) => Number(mountRelayEnabled(fixture.expected.mountStage,index))).join("") ?? ""}
+        data-expected-open={fixture.expected.relays?.map(relay => Number(relay.open)).join("") ?? ""}
+        data-status={snapshot.status} />
+    </div>
+  </main>;
+}
+export default dynamic(async () => Fixture, { ssr: false });

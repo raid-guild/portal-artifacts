@@ -1,13 +1,14 @@
 import { assetUrl } from "./assetUrl";
 import type { SymbolKind } from "./core";
 import { GATES_OF_MOLOCH_LEVEL_ORDER } from "./gatesOfMolochLevels";
+import { MOUNT_MOLOCH_LEVEL_ORDER } from "./mountMolochBoard";
 import type { LevelId } from "./levels";
 import { OBSERVATORY_LEVEL_ORDER } from "./observatoryLevels";
 import type { CompanionId } from "./save";
 import { SKY_POINT_LEVEL_IDS } from "./skyPointLevels";
 import { WATERFALL_LEVEL_ORDER } from "./waterfallLevels";
 
-export type RegionId = "oasis" | "caravan" | "gatehouse" | "farmland" | "town" | "castle" | "river" | "collection" | "balloon" | "raida" | "skyPoint" | "observatory" | "waterfall" | "gatesOfMoloch";
+export type RegionId = "oasis" | "caravan" | "gatehouse" | "farmland" | "town" | "castle" | "river" | "collection" | "balloon" | "raida" | "skyPoint" | "observatory" | "waterfall" | "gatesOfMoloch" | "mountMoloch";
 export type ChapterId = RegionId;
 
 type ChapterMetadata = {
@@ -33,6 +34,7 @@ export const CHAPTERS = {
   observatory: { title: "Mountain Observatory", endpoint: "openTheFallsRoute", image: assetUrl("/mountain-observatory.webp") },
   waterfall: { title: "Waterfall", endpoint: "restoreTheCascade", image: assetUrl("/waterfall.webp") },
   gatesOfMoloch: { title: "Gates of Moloch", endpoint: "openTheLavaRoute", image: assetUrl("/gates-of-moloch.webp") },
+  mountMoloch: { title: "Mount Moloch", endpoint: "molochsHeart", image: assetUrl("/mount-moloch.webp") },
 } as const satisfies Record<RegionId, ChapterMetadata>;
 
 type MapPoint = { x: number; y: number };
@@ -76,6 +78,14 @@ export const CAMPAIGN_MAP_SCENES = {
     chapterNumber: 14,
     levelIds: GATES_OF_MOLOCH_LEVEL_ORDER,
     backdrop: CHAPTERS.gatesOfMoloch.image,
+    guide: { id: "warden", name: "The Warden", position: { x: 90, y: 418 } },
+    spawn: { x: 60, y: 478 },
+    walkBounds: { left: 48, top: 388, right: 916, bottom: 508 },
+  },
+  mountMoloch: {
+    chapterNumber: 15,
+    levelIds: MOUNT_MOLOCH_LEVEL_ORDER,
+    backdrop: CHAPTERS.mountMoloch.image,
     guide: { id: "warden", name: "The Warden", position: { x: 90, y: 418 } },
     spawn: { x: 60, y: 478 },
     walkBounds: { left: 48, top: 388, right: 916, bottom: 508 },

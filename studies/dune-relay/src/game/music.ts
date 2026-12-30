@@ -3,7 +3,14 @@ import type { SoundtrackId } from "./soundtracks";
 export const MUSIC_STEPS_PER_CYCLE = 128;
 
 export type MusicNote = { midi: number; duration: number; gain: number; wave: OscillatorType; instrument?: "bass"; attack?: number };
-export type MusicPercussion = { kind: "kick" | "rim" | "shaker"; duration: number; gain: number };
+export type MusicPercussion = {
+  kind: "kick" | "rim" | "shaker" | "lub" | "dub";
+  duration: number;
+  gain: number;
+  delay?: number;
+};
+export type MountMusicPhase = "mountain" | "shell" | "circuits" | "restore";
+export const MOUNT_BOSS_BPM = 88;
 export type MusicVoice = { source: AudioScheduledSourceNode; nodes: AudioNode[] };
 
 // Sixteen bars of eight eighth-note steps. The same score drives game playback and exports.
@@ -38,7 +45,7 @@ const grooves: Record<LaterChapter, Groove> = {
 };
 
 type Arrangement = { bpm: number; roots: number[]; melody: (number | null)[]; wave: OscillatorType };
-type NewChapter = "balloon" | "raida" | "skyPoint" | "observatory" | "waterfall" | "gatesOfMoloch";
+type NewChapter = "balloon" | "raida" | "skyPoint" | "observatory" | "waterfall" | "gatesOfMoloch" | "mountMoloch";
 type ChapterScore = Omit<Arrangement, "melody"> & {
   // Each row is one bar. Lead events specify eighth-note onset, MIDI pitch, and length in eighths.
   lead: readonly (readonly (readonly [beat: number, midi: number, length: number])[])[];
@@ -49,6 +56,7 @@ type ChapterScore = Omit<Arrangement, "melody"> & {
   padAttack: number;
   leadAttack: number;
   groove: Groove;
+  releaseGroove?: Groove;
 };
 
 const majorNinth = [0, 7, 16, 26];
@@ -176,6 +184,30 @@ const chapterScores: Record<NewChapter, ChapterScore> = {
     groove: { bass: [0, 3, 6], kick: [0, 3, 6], rim: [3, 6], shaker: [2, 5, 7], bassOffsets: [0, 7, 12],
       bassGain: 0.113, kickGain: 0.173, rimGain: 0.122, shakerGain: 0.024 },
   },
+  // E minor opens into E major as the shutters release. The final open fifth
+  // gives the warm phrase a landing without fighting the return to the minor pulse.
+  mountMoloch: {
+    bpm: 78, wave: "triangle",
+    roots: [40, 40, 43, 38, 40, 41, 43, 47, 40, 45, 49, 47, 40, 45, 42, 40],
+    chords: [closeMinor, [0, 7, 15, 17], majorSeventh, suspended, minorNinth, majorSeventh, majorNinth, [0, 7, 16, 22],
+      majorNinth, openSixth, minorSeventh, suspended, majorSeventh, majorNinth, minorSeventh, [0, 7, 14, 24]],
+    lead: [
+      [[1, 64, 1.7], [4, 67, 1.4], [7, 66, 1]], [[2, 59, 2.3], [6, 64, 1.2]],
+      [[0, 67, 2.1], [3, 62, 1.2], [6, 69, 1.5]], [[2, 69, 1.4], [5, 66, 2.7]],
+      [[1, 64, 1.4], [4, 71, 1.8], [7, 67, 1]], [[2, 65, 1.6], [5, 69, 1.4], [7, 72, 1]],
+      [[0, 67, 2.1], [3, 74, 1.4], [6, 71, 1.6]], [[1, 66, 1.1], [4, 75, 2.3], [7, 78, 1]],
+      [[0, 80, 2.4], [3, 76, 1.5], [6, 83, 1.7]], [[1, 81, 1.5], [4, 76, 1.3], [6, 73, 1.8]],
+      [[0, 76, 3], [4, 73, 1.2], [6, 80, 1.7]], [[2, 78, 1.3], [4, 83, 2.2], [7, 78, 1]],
+      [[0, 76, 1.4], [2, 80, 2.5], [6, 85, 1.5]], [[1, 81, 1.4], [3, 76, 2.2], [6, 73, 1.6]],
+      [[0, 78, 2.4], [3, 76, 1.2], [5, 73, 2.2]], [[0, 71, 2.2], [4, 76, 3.5]],
+    ],
+    padLength: 7.7, leadGain: 0.076, padGain: 0.036, padAttack: 0.28, leadAttack: 0.047,
+    groove: { bass: [0, 3, 5, 7], kick: [0, 3, 5], rim: [2, 5, 7], shaker: [1, 4, 7], bassOffsets: [0, 7, 0, 12],
+      bassGain: 0.118, kickGain: 0.176, rimGain: 0.111, shakerGain: 0.019 },
+    releaseGroove: { bass: [0, 4, 6], kick: [0, 4], rim: [3, 6], shaker: [1, 5, 7], bassOffsets: [0, 12, 7],
+      bassGain: 0.094, kickGain: 0.139, rimGain: 0.076, shakerGain: 0.025 },
+  },
+
 };
 
 function isNewChapter(id: SoundtrackId): id is NewChapter {
@@ -190,10 +222,14 @@ export const arrangements: Record<SoundtrackId, Arrangement> = {
   }])) as Record<NewChapter, Arrangement>,
 };
 
+function chapterGroove(score: ChapterScore, bar: number): Groove {
+  return bar >= 8 && score.releaseGroove ? score.releaseGroove : score.groove;
+}
+
 function chapterNotes(score: ChapterScore, bar: number, beat: number): MusicNote[] {
   const eighth = 30 / score.bpm;
   const root = score.roots[bar];
-  const { groove } = score;
+  const groove = chapterGroove(score, bar);
   const notes: MusicNote[] = [];
   if (beat === 0) {
     for (const offset of score.chords[bar]) {
@@ -213,7 +249,7 @@ function chapterNotes(score: ChapterScore, bar: number, beat: number): MusicNote
 }
 
 function chapterPercussion(id: NewChapter, bar: number, beat: number, pulse: number): MusicPercussion[] {
-  const { groove } = chapterScores[id];
+  const groove = chapterGroove(chapterScores[id], bar);
   const events: MusicPercussion[] = [];
   const cadence = bar % 4 === 3;
   if (groove.kick.includes(beat) && (beat === 0 || !cadence || id === "gatesOfMoloch")) {
@@ -228,12 +264,74 @@ function chapterPercussion(id: NewChapter, bar: number, beat: number, pulse: num
   return events;
 }
 
-export function notesForMusicStep(id: SoundtrackId, index: number): MusicNote[] {
+const mountRoots = [40, 40, 40, 40, 40, 40, 38, 41, 40, 41, 40, 35, 40, 40, 38, 40];
+const mountReplies: ReadonlyArray<readonly [beat: number, midi: number][]> = [
+  [], [[6, 55]], [[3, 52]], [[4, 47]], [[3, 55], [6, 52]], [[4, 59]], [[3, 53]],
+  [[2, 53], [5, 47]], [[1, 55], [4, 59], [6, 52]], [[2, 53], [5, 55]],
+  [[1, 52], [4, 47], [6, 55]], [[2, 53], [5, 47]], [[4, 55]], [], [[2, 47]], [],
+];
+
+function mountBossNotes(bar: number, beat: number, phase: MountMusicPhase): MusicNote[] {
+  const opening = bar < 4;
+  const climax = bar >= 8 && bar < 12;
+  const ending = bar >= 12;
+  const underPressure = phase === "shell" || phase === "circuits";
+  const restoring = phase === "restore";
+  const root = restoring && mountRoots[bar] === 41 ? 40 : mountRoots[bar];
+  const notes: MusicNote[] = [];
+  if (beat === 0 || beat === 4 || climax && beat === 6) {
+    notes.push({ midi: root, wave: "triangle", instrument: "bass", gain: restoring ? 0.058 : 0.115,
+      duration: beat === 0 ? 0.83 : 0.39 });
+    if (underPressure) notes.push({ midi: root - 12, wave: "triangle", instrument: "bass", gain: 0.047, duration: 0.39 });
+  }
+  if (beat === 0) {
+    for (const offset of restoring ? [0, 7, 12] : [0, 7]) {
+      notes.push({ midi: root + 12 + offset, wave: restoring ? "sine" : "triangle",
+        gain: restoring ? 0.037 : climax ? 0.034 : 0.022, attack: 0.22, duration: 2.26 });
+    }
+  }
+  for (const [onset, pitch] of mountReplies[bar]) {
+    if (onset !== beat) continue;
+    const resolvedPitch = restoring && pitch === 53 ? 52 : pitch;
+    notes.push({ midi: resolvedPitch, wave: restoring ? "sine" : "triangle", attack: 0.06,
+      gain: climax ? 0.081 : restoring ? 0.044 : 0.059, duration: 0.38 });
+    if (!restoring && !opening && !ending) notes.push({
+      midi: resolvedPitch + 12, wave: "sine", attack: 0.043, gain: 0.022, duration: 0.22,
+    });
+  }
+  if (!restoring && beat === 7 && (bar === 3 || bar === 7 || bar === 11)) {
+    notes.push({ midi: 71, wave: "sine", attack: 0.005, gain: 0.042, duration: 0.31 });
+    notes.push({ midi: 82, wave: "sine", attack: 0.008, gain: 0.021, duration: 0.17 });
+  }
+  return notes;
+}
+
+function mountBossPulse(bar: number, beat: number, phase: MountMusicPhase): MusicPercussion[] {
+  const density = bar < 4 ? 0.86 : bar < 8 ? 0.98 : bar < 12 ? 1.1 : 0.84;
+  const pressure = phase === "circuits" ? 1.16 : phase === "shell" ? 1.09 : phase === "restore" ? 0.63 : 1;
+  const strength = density * pressure * (beat === 0 ? 1 : 0.86);
+  const events: MusicPercussion[] = [];
+  if (beat % 2 === 0) {
+    events.push({ kind: "lub", duration: 0.15, gain: 0.32 * strength });
+    events.push({ kind: "dub", delay: 0.17, duration: 0.105, gain: 0.172 * strength });
+  }
+  if (phase === "circuits" && (beat === 3 || beat === 7)) {
+    events.push({ kind: "rim", gain: 0.046, duration: 0.077 });
+  }
+  return events;
+}
+
+export function musicTempo(id: SoundtrackId, mountPhase?: MountMusicPhase): number {
+  return id === "mountMoloch" && mountPhase ? MOUNT_BOSS_BPM : arrangements[id].bpm;
+}
+
+export function notesForMusicStep(id: SoundtrackId, index: number, mountPhase?: MountMusicPhase): MusicNote[] {
   const arrangement = arrangements[id];
   const step = ((index % MUSIC_STEPS_PER_CYCLE) + MUSIC_STEPS_PER_CYCLE) % MUSIC_STEPS_PER_CYCLE;
   const eighth = 30 / arrangement.bpm;
   const bar = Math.floor(step / 8);
   const beat = step % 8;
+  if (id === "mountMoloch" && mountPhase) return mountBossNotes(bar, beat, mountPhase);
   if (isNewChapter(id)) return chapterNotes(chapterScores[id], bar, beat);
   const root = arrangement.roots[bar];
   const notes: MusicNote[] = [];
@@ -269,11 +367,12 @@ export function notesForMusicStep(id: SoundtrackId, index: number): MusicNote[] 
   return notes;
 }
 
-export function percussionForMusicStep(id: SoundtrackId, index: number): MusicPercussion[] {
+export function percussionForMusicStep(id: SoundtrackId, index: number, mountPhase?: MountMusicPhase): MusicPercussion[] {
   const step = ((index % MUSIC_STEPS_PER_CYCLE) + MUSIC_STEPS_PER_CYCLE) % MUSIC_STEPS_PER_CYCLE;
   const bar = Math.floor(step / 8);
   const beat = step % 8;
   const pulse = 0.94 + ((bar * 3 + beat) % 5) * 0.025;
+  if (id === "mountMoloch" && mountPhase) return mountBossPulse(bar, beat, mountPhase);
   if (isNewChapter(id)) return chapterPercussion(id, bar, beat, pulse);
   const events: MusicPercussion[] = [];
   if (id === "oasis") {
@@ -341,11 +440,23 @@ function musicNoise(context: BaseAudioContext): AudioBuffer {
 }
 
 export function scheduleMusicPercussion(context: BaseAudioContext, destination: AudioNode, event: MusicPercussion, at: number): MusicVoice {
+  at += event.delay ?? 0;
   const envelope = context.createGain();
   envelope.gain.setValueAtTime(0.0001, at);
   envelope.gain.linearRampToValueAtTime(event.gain, at + (event.kind === "kick" ? 0.006 : 0.003));
   envelope.gain.exponentialRampToValueAtTime(0.0001, at + event.duration);
   envelope.connect(destination);
+  if (event.kind === "lub" || event.kind === "dub") {
+    const oscillator = context.createOscillator();
+    oscillator.type = "triangle";
+    const lub = event.kind === "lub";
+    oscillator.frequency.setValueAtTime(lub ? 117 : 102, at);
+    oscillator.frequency.exponentialRampToValueAtTime(lub ? 48 : 59, at + (lub ? 0.096 : 0.072));
+    oscillator.connect(envelope);
+    oscillator.start(at);
+    oscillator.stop(at + event.duration + 0.01);
+    return { source: oscillator, nodes: [oscillator, envelope] };
+  }
   if (event.kind === "kick") {
     const oscillator = context.createOscillator();
     oscillator.type = "triangle";

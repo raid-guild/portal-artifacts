@@ -17,6 +17,10 @@ const sourceFile = path.resolve(sourceArg >= 0 ? process.argv[sourceArg + 1] : p
 const trackArg = process.argv.indexOf('--track');
 if (trackArg >= 0 && !process.argv[trackArg + 1]) throw new Error('--track requires a track ID or comma-separated IDs');
 const requestedTrack = trackArg >= 0 ? process.argv[trackArg + 1] : undefined;
+const mountArg = process.argv.indexOf('--mount-score');
+const mountScore = mountArg < 0 ? undefined : process.argv[mountArg + 1];
+if (mountArg >= 0 && !['mountain', 'heart'].includes(mountScore)) throw new Error('--mount-score requires mountain or heart');
+if (mountScore && requestedTrack !== 'mountMoloch') throw new Error('--mount-score requires --track mountMoloch');
 const stemArg = process.argv.indexOf('--stem');
 if (stemArg >= 0 && !process.argv[stemArg + 1]) throw new Error('--stem requires full or drums');
 const stem = stemArg >= 0 ? process.argv[stemArg + 1] : 'full';
@@ -39,6 +43,7 @@ const tracks = [
   { id: 'observatory', chapter: 12, title: "The Star Escapement" },
   { id: 'waterfall', chapter: 13, title: "The Falls Carry Us" },
   { id: 'gatesOfMoloch', chapter: 14, title: "The Keeper’s Measure" },
+  { id: 'mountMoloch', chapter: 15, title: "The Mountain Answers" },
 ];
 const requestedIds = requestedTrack?.split(',');
 if (requestedIds?.some(id => !tracks.some(track => track.id === id))) throw new Error(`Unknown track in ${requestedTrack}`);
@@ -49,32 +54,35 @@ function command(name, args, cwd) {
 }
 
 async function render(page, id) {
-  return page.evaluate(async ({ compiled, id, stem }) => {
+  return page.evaluate(async ({ compiled, id, stem, mountScore }) => {
     const exports = {};
     new Function('exports', compiled)(exports);
-    const { arrangements, MUSIC_STEPS_PER_CYCLE, notesForMusicStep, scheduleMusicVoice, percussionForMusicStep, scheduleMusicPercussion } = exports;
+    const { musicTempo, MUSIC_STEPS_PER_CYCLE, notesForMusicStep, scheduleMusicVoice, percussionForMusicStep, scheduleMusicPercussion } = exports;
     const sampleRate = 44100;
-    const eighth = 30 / arrangements[id].bpm;
+    const bpm = musicTempo(id, mountScore ? "mountain" : undefined);
+    const eighth = 30 / bpm;
     const cycleSeconds = MUSIC_STEPS_PER_CYCLE * eighth;
     let lastVoiceEnd = 0;
     const events = [];
     for (let step = 0; step < MUSIC_STEPS_PER_CYCLE; step++) {
       const at = step * eighth;
-      if (stem === 'full') for (const note of notesForMusicStep(id, step)) {
+      const phase = mountScore === 'heart' ? step < 32 ? 'shell' : step < 96 ? 'circuits' : 'restore' : mountScore;
+      if (stem === 'full') for (const note of notesForMusicStep(id, step, phase)) {
         events.push({ at, note });
         lastVoiceEnd = Math.max(lastVoiceEnd, at + note.duration + 0.02);
       }
-      for (const hit of percussionForMusicStep?.(id, step) ?? []) {
+      for (const hit of percussionForMusicStep?.(id, step, phase) ?? []) {
         events.push({ at, hit });
-        lastVoiceEnd = Math.max(lastVoiceEnd, at + hit.duration + 0.02);
+        lastVoiceEnd = Math.max(lastVoiceEnd, at + (hit.delay ?? 0) + hit.duration + 0.02);
       }
     }
     if (!events.length) throw new Error('Selected score has no events for this stem');
-    const duration = Math.max(cycleSeconds, lastVoiceEnd) + 0.25;
+    if (mountScore && lastVoiceEnd >= cycleSeconds) throw new Error('Mount loop must end before its next downbeat');
+    const duration = mountScore ? cycleSeconds : Math.max(cycleSeconds, lastVoiceEnd) + 0.25;
     const context = new OfflineAudioContext(2, Math.ceil(duration * sampleRate), sampleRate);
     const master = context.createGain();
-    master.gain.setValueAtTime(0, 0);
-    master.gain.linearRampToValueAtTime(1, 0.35);
+    master.gain.setValueAtTime(mountScore ? 1 : 0, 0);
+    if (!mountScore) master.gain.linearRampToValueAtTime(1, 0.35);
     master.connect(context.destination);
     for (const event of events) if (event.note) scheduleMusicVoice(context, master, event.note, event.at);
     else scheduleMusicPercussion(context, master, event.hit, event.at);
@@ -102,8 +110,8 @@ async function render(page, id) {
     for (let i = 0; i < bytes.length; i += 32768) chunks.push(String.fromCharCode(...bytes.subarray(i, i + 32768)));
     const noteCount = events.filter(event => Boolean(event.note)).length;
     const percussionEvents = events.length - noteCount;
-    return { wav: btoa(chunks.join('')), bpm: arrangements[id].bpm, duration, cycleSeconds, sourcePeak: peak, exportGain: scale, noteCount, percussionEvents, totalEvents: events.length };
-  }, { compiled: source, id, stem });
+    return { wav: btoa(chunks.join('')), bpm, duration, cycleSeconds, sourcePeak: peak, exportGain: scale, noteCount, percussionEvents, totalEvents: events.length };
+  }, { compiled: source, id, stem, mountScore });
 }
 
 (async () => {
@@ -120,7 +128,7 @@ async function render(page, id) {
     for (const track of selectedTracks) {
       console.log(`Rendering chapter ${track.chapter}: ${track.title}`);
       const result = await render(page, track.id);
-      const fileStem = `${track.chapter}-${track.id}${stem === 'drums' ? '-drums' : ''}`;
+      const fileStem = `${track.chapter}-${track.id}${mountScore ? '-' + mountScore : ''}${stem === 'drums' ? '-drums' : ''}`;
       const wav = path.join(out, `${fileStem}.wav`);
       const mp3 = path.join(out, `${fileStem}.mp3`);
       fs.writeFileSync(wav, Buffer.from(result.wav, 'base64'));

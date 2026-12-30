@@ -1,15 +1,16 @@
 import type { Region } from "./save";
 import type { SoundtrackId, TrackPreference } from "./soundtracks";
-import { arrangements, MUSIC_STEPS_PER_CYCLE, notesForMusicStep, percussionForMusicStep, scheduleMusicVoice, scheduleMusicPercussion, type MusicNote, type MusicPercussion, type MusicVoice } from "./music";
+import { musicTempo, type MountMusicPhase, MUSIC_STEPS_PER_CYCLE, notesForMusicStep, percussionForMusicStep, scheduleMusicVoice, scheduleMusicPercussion, type MusicNote, type MusicPercussion, type MusicVoice } from "./music";
 import { createSfxRoom, scheduleSfxRecipe, soundRecipe, type ScheduledSfxPart, type SfxRoom, type SoundCue } from "./sfx";
 export type { SoundCue } from "./sfx";
 
 export const GAME_SFX_MASTER_TRIM = 0.34;
 export const GAME_SFX_DEFAULT_ROOM_MIX = 0.14;
+const MOUNT_BOSS_GAIN = 3;
 
 type Voice = { source: AudioScheduledSourceNode; nodes: AudioNode[] };
 type SfxGroup = { voices: ScheduledSfxPart[]; active: Set<ScheduledSfxPart>; priority: number };
-type MusicRun = { id: SoundtrackId; gain: GainNode; nextAt: number; step: number };
+type MusicRun = { id: SoundtrackId; mountainBoss: boolean; targetGain: number; gain: GainNode; nextAt: number; step: number };
 
 // One small Web Audio instrument for the whole game. Nothing starts until a gesture unlocks it.
 export class GameAudio {
@@ -18,6 +19,8 @@ export class GameAudio {
   private sfxRoom?: SfxRoom;
   private ambience?: GainNode;
   private music?: GainNode;
+  private bossMusic?: GainNode;
+  private bossLimiter?: WaveShaperNode;
   private ambientSource?: AudioBufferSourceNode;
   private ambientFilter?: BiquadFilterNode;
   private riverGain?: GainNode;
@@ -112,15 +115,28 @@ export class GameAudio {
         const sfx = context.createGain();
         const ambience = context.createGain();
         const music = context.createGain();
+        const bossMusic = context.createGain();
+        const bossLimiter = context.createWaveShaper();
+        const curve = new Float32Array(4097);
+        for (let i = 0; i < curve.length; i++) {
+          const sample = 2 * i / (curve.length - 1) - 1;
+          const magnitude = Math.abs(sample);
+          curve[i] = magnitude <= 0.36 ? sample : Math.sign(sample) * (0.36 + 0.14 * Math.tanh((magnitude - 0.36) / 0.14));
+        }
+        bossLimiter.curve = curve;
+        bossLimiter.oversample = "2x";
         this.sfxRoom = createSfxRoom(context, context.destination);
         this.sfxRoom.setMix(this.roomMix);
         sfx.connect(this.sfxRoom.input);
         ambience.connect(context.destination);
         music.connect(context.destination);
+        bossMusic.connect(bossLimiter).connect(context.destination);
         this.context = context;
         this.sfx = sfx;
         this.ambience = ambience;
         this.music = music;
+        this.bossMusic = bossMusic;
+        this.bossLimiter = bossLimiter;
         this.createNoiseBuffer();
       }
       this.applyVolumes();
@@ -138,8 +154,11 @@ export class GameAudio {
     this.refreshBackground();
   }
 
-  setScene(region: Region, track: TrackPreference, cinematic: boolean, cinematicScore = false) {
+  private mountPhase: MountMusicPhase = "mountain";
+
+  setScene(region: Region, track: TrackPreference, cinematic: boolean, cinematicScore = false, mountPhase: MountMusicPhase = "mountain") {
     if (cinematic && !this.cinematic) this.stopTransientSounds();
+    this.mountPhase = mountPhase;
     this.region = region;
     this.track = track;
     this.cinematic = cinematic;
@@ -154,7 +173,14 @@ export class GameAudio {
     const silent = this.muted || this.cinematic || this.hidden;
     this.ambience?.gain.setTargetAtTime(silent ? 0 : this.ambienceVolume * 0.12, time, 0.12);
     const musicSilent = this.muted || this.hidden || (this.cinematic && !this.cinematicScore);
-    this.music?.gain.setTargetAtTime(musicSilent ? 0 : this.musicVolume * 0.48 * (this.cinematicScore ? 0.35 : 1), time, 0.12);
+    const musicTrim = musicSilent ? 0 : 0.48 * (this.cinematicScore ? 0.35 : 1);
+    this.music?.gain.setTargetAtTime(this.musicVolume * musicTrim, time, 0.12);
+    // Keep the default loudness and give the upper slider range more travel.
+    // Only the boss bus feeds the soft peak ceiling.
+    const bossVolume = this.musicVolume <= 0.25
+      ? this.musicVolume * 3.2
+      : 0.8 + (this.musicVolume - 0.25) * 1.6;
+    this.bossMusic?.gain.setTargetAtTime(bossVolume * musicTrim, time, 0.12);
   }
 
   private createNoiseBuffer() {
@@ -237,17 +263,19 @@ export class GameAudio {
       return;
     }
     const id: SoundtrackId = this.track === "auto" ? this.region : this.track;
-    if (this.currentRun?.id !== id) this.switchMusic(id);
+    const mountainBoss = id === "mountMoloch" && !this.cinematic;
+    if (this.currentRun?.id !== id || this.currentRun.mountainBoss !== mountainBoss) this.switchMusic(id, mountainBoss);
     else {
-      if (!this.scheduler) this.currentRun.gain.gain.setTargetAtTime(1, context.currentTime, 0.15);
+      if (!this.scheduler) this.currentRun.gain.gain.setTargetAtTime(this.currentRun.targetGain, context.currentTime, 0.15);
       if (resuming) this.currentRun.nextAt = context.currentTime + 0.05;
     }
     this.startScheduler();
   }
 
-  private switchMusic(id: SoundtrackId) {
+  private switchMusic(id: SoundtrackId, mountainBoss: boolean) {
     const context = this.context;
-    if (!context || !this.music) return;
+    const destination = mountainBoss ? this.bossMusic : this.music;
+    if (!context || !destination) return;
     const previous = this.currentRun;
     const at = context.currentTime;
     if (previous) {
@@ -264,9 +292,10 @@ export class GameAudio {
     }
     const gain = context.createGain();
     gain.gain.setValueAtTime(0, at);
-    gain.gain.linearRampToValueAtTime(1, at + 0.75);
-    gain.connect(this.music);
-    this.currentRun = { id, gain, nextAt: at + 0.06, step: 0 };
+    const targetGain = mountainBoss ? MOUNT_BOSS_GAIN : 1;
+    gain.gain.linearRampToValueAtTime(targetGain, at + 0.75);
+    gain.connect(destination);
+    this.currentRun = { id, mountainBoss, targetGain, gain, nextAt: at + 0.06, step: 0 };
   }
 
   private startScheduler() {
@@ -303,16 +332,16 @@ export class GameAudio {
     const context = this.context;
     const run = this.currentRun;
     if (!context || !run || context.state !== "running" || this.hidden || this.muted || (this.cinematic && !this.cinematicScore) || this.musicVolume === 0) return;
-    const arrangement = arrangements[run.id];
-    const eighth = 30 / arrangement.bpm;
+    const mountPhase = run.mountainBoss ? this.mountPhase : undefined;
+    const eighth = 30 / musicTempo(run.id, mountPhase);
     // Scheduling at most one eighth ahead prevents background catch-up bursts.
     if (run.nextAt < context.currentTime - eighth) run.nextAt = context.currentTime + 0.04;
     let scheduled = 0;
     while (run.nextAt < context.currentTime + 0.2 && scheduled++ < 3) {
       const step = run.step % MUSIC_STEPS_PER_CYCLE;
       const at = Math.max(run.nextAt, context.currentTime + 0.005);
-      for (const note of notesForMusicStep(run.id, step)) this.musicTone(run, note, at);
-      for (const hit of percussionForMusicStep(run.id, step)) this.musicTone(run, hit, at);
+      for (const note of notesForMusicStep(run.id, step, mountPhase)) this.musicTone(run, note, at);
+      for (const hit of percussionForMusicStep(run.id, step, mountPhase)) this.musicTone(run, hit, at);
       run.step++;
       run.nextAt += eighth;
     }
@@ -398,7 +427,7 @@ export class GameAudio {
     this.currentRun = undefined;
     for (const run of this.fadingRuns) run.gain.disconnect();
     this.fadingRuns.clear();
-    this.sfx?.disconnect(); this.ambience?.disconnect(); this.music?.disconnect();
+    this.sfx?.disconnect(); this.ambience?.disconnect(); this.music?.disconnect(); this.bossMusic?.disconnect(); this.bossLimiter?.disconnect();
     void this.context?.close().catch(() => undefined);
     this.context = undefined;
   }

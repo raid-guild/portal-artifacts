@@ -64,7 +64,7 @@ async function verify() {
   assert.deepEqual(Object.keys(observatory),OBSERVATORY_LEVEL_ORDER);
   assert.deepEqual([oldIds.at(-1),chapterIds[0],chapterIds[9],chapterIds[10],chapterIds[19]],
     ['openTheSkyway','wingedSignal','restoreTheRelay','silentHoist','openTheFallsRoute']);
-  assert([legacyVersion,'chapter-14-1','chapter-14-2','chapter-14-4'].includes(contentVersion));
+  assert([legacyVersion,'chapter-14-1','chapter-14-2','chapter-14-4','chapter-15-1','chapter-15-2','chapter-15-3'].includes(contentVersion));
   if (contentVersion === legacyVersion) assert.equal(LEVEL_ORDER.length,120);
   else assert.deepEqual(Object.keys(historical[legacyVersion]),legacyOrder);
   for (const id of legacyOrder) {

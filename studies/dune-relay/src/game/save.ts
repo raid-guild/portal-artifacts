@@ -8,10 +8,10 @@ const OLD_SAVE_KEY = "dune-relay-pump-house-v1";
 export function clearLegacySaves(storage?:Pick<Storage,"removeItem">):void {
   try{for(const key of [V4_SAVE_KEY,V3_SAVE_KEY,V2_SAVE_KEY,OLD_SAVE_KEY])(storage??localStorage).removeItem(key);}catch{/* An unavailable store cannot be cleared. */}
 }
-export type Region = "oasis" | "caravan" | "gatehouse" | "farmland" | "town" | "castle" | "river" | "collection" | "balloon" | "raida" | "skyPoint" | "observatory" | "waterfall" | "gatesOfMoloch";
+export type Region = "oasis" | "caravan" | "gatehouse" | "farmland" | "town" | "castle" | "river" | "collection" | "balloon" | "raida" | "skyPoint" | "observatory" | "waterfall" | "gatesOfMoloch" | "mountMoloch";
 export type CompanionId = "keeper" | "wayfinder" | "gatewright" | "fieldkeeper" | "towncrier" | "artificer";
 export type OasisTransition = "locked" | "film" | "keeper" | "atlas" | "arrival" | "ready";
-export type ChapterTransition = null | { from: Exclude<Region, "gatesOfMoloch">; to: Exclude<Region, "oasis">; stage: "film" | "handoff" | "atlas" | "arrival" };
+export type ChapterTransition = null | { from: Exclude<Region, "mountMoloch">; to: Exclude<Region, "oasis">; stage: "film" | "handoff" | "atlas" | "arrival" };
 export type DemoEnding = "locked" | "gate" | "film" | "thanks" | "done";
 export type FarmlandEnding = "locked" | "film" | "thanks" | "done";
 export type TownEnding = "locked" | "film" | "thanks" | "done";
@@ -24,8 +24,9 @@ export type SkyPointEnding = RaidaEnding;
 export type ObservatoryEnding = RaidaEnding;
 export type WaterfallEnding = RaidaEnding;
 export type GatesOfMolochEnding = RaidaEnding;
-export type Save = { version: 5; completed: LevelId[]; coins: number; region: Region; companions: CompanionId[]; oasisTransition: OasisTransition; transition: ChapterTransition; gatehouseReady: boolean; farmlandReady: boolean; townReady: boolean; castleReady: boolean; riverReady: boolean; collectionReady: boolean; balloonReady: boolean; raidaReady: boolean; skyPointReady: boolean; observatoryReady: boolean; waterfallReady: boolean; gatesOfMolochReady: boolean; activeCompanion: CompanionId | null; demoEnding: DemoEnding; farmlandEnding: FarmlandEnding; townEnding: TownEnding; castleEnding: CastleEnding; riverEnding: RiverEnding; collectionEnding: CollectionEnding; balloonEnding: BalloonEnding; raidaEnding: RaidaEnding; skyPointEnding: SkyPointEnding; observatoryEnding: ObservatoryEnding; waterfallEnding: WaterfallEnding; gatesOfMolochEnding: GatesOfMolochEnding };
-export const EMPTY_SAVE: Save = { version: 5, completed: [], coins: 0, region: "oasis", companions: [], oasisTransition: "locked", transition: null, gatehouseReady: false, farmlandReady: false, townReady: false, castleReady: false, riverReady: false, collectionReady: false, balloonReady: false, raidaReady: false, skyPointReady: false, observatoryReady: false, waterfallReady: false, gatesOfMolochReady: false, activeCompanion: null, demoEnding: "locked", farmlandEnding: "locked", townEnding: "locked", castleEnding: "locked", riverEnding: "locked", collectionEnding: "locked", balloonEnding: "locked", raidaEnding: "locked", skyPointEnding: "locked", observatoryEnding: "locked", waterfallEnding: "locked", gatesOfMolochEnding: "locked" };
+export type MountMolochEnding = RaidaEnding;
+export type Save = { version: 5; completed: LevelId[]; coins: number; region: Region; companions: CompanionId[]; oasisTransition: OasisTransition; transition: ChapterTransition; gatehouseReady: boolean; farmlandReady: boolean; townReady: boolean; castleReady: boolean; riverReady: boolean; collectionReady: boolean; balloonReady: boolean; raidaReady: boolean; skyPointReady: boolean; observatoryReady: boolean; waterfallReady: boolean; gatesOfMolochReady: boolean; mountMolochReady: boolean; activeCompanion: CompanionId | null; demoEnding: DemoEnding; farmlandEnding: FarmlandEnding; townEnding: TownEnding; castleEnding: CastleEnding; riverEnding: RiverEnding; collectionEnding: CollectionEnding; balloonEnding: BalloonEnding; raidaEnding: RaidaEnding; skyPointEnding: SkyPointEnding; observatoryEnding: ObservatoryEnding; waterfallEnding: WaterfallEnding; gatesOfMolochEnding: GatesOfMolochEnding; mountMolochEnding: MountMolochEnding };
+export const EMPTY_SAVE: Save = { version: 5, completed: [], coins: 0, region: "oasis", companions: [], oasisTransition: "locked", transition: null, gatehouseReady: false, farmlandReady: false, townReady: false, castleReady: false, riverReady: false, collectionReady: false, balloonReady: false, raidaReady: false, skyPointReady: false, observatoryReady: false, waterfallReady: false, gatesOfMolochReady: false, mountMolochReady: false, activeCompanion: null, demoEnding: "locked", farmlandEnding: "locked", townEnding: "locked", castleEnding: "locked", riverEnding: "locked", collectionEnding: "locked", balloonEnding: "locked", raidaEnding: "locked", skyPointEnding: "locked", observatoryEnding: "locked", waterfallEnding: "locked", gatesOfMolochEnding: "locked", mountMolochEnding: "locked" };
 const oasisStages: OasisTransition[] = ["locked", "film", "keeper", "atlas", "arrival", "ready"];
 const stageOrder = ["film", "handoff", "atlas", "arrival"] as const;
 const skyJourney = {
@@ -33,6 +34,7 @@ const skyJourney = {
   observatory: { from: "skyPoint", ready: "observatoryReady", ending: "skyPointEnding" },
   waterfall: { from: "observatory", ready: "waterfallReady", ending: "observatoryEnding" },
   gatesOfMoloch: { from: "waterfall", ready: "gatesOfMolochReady", ending: "waterfallEnding" },
+  mountMoloch: { from: "gatesOfMoloch", ready: "mountMolochReady", ending: "gatesOfMolochEnding" },
 } as const;
 const isSkyDestination = (region: Region): region is keyof typeof skyJourney => Object.prototype.hasOwnProperty.call(skyJourney,region);
 const laterEndingStages = ["film", "thanks", "done"] as const;
@@ -65,17 +67,20 @@ export function normalizeSave(value: Partial<Save> & { completed?: LevelId[] }):
   const observatoryDone = completedIds.has("openTheFallsRoute");
   const waterfallDone = completedIds.has("restoreTheCascade");
   const gatesOfMolochDone = completedIds.has("openTheLavaRoute");
+  const mountMolochDone = completedIds.has("molochsHeart");
   const skyPointReady = raidaDone && (value.skyPointReady === true || value.skyPointReady === undefined && completedIds.has("wingedSignal"));
   const observatoryReady = skyPointDone && (value.observatoryReady === true || value.observatoryReady === undefined && completedIds.has("silentHoist"));
   const waterfallReady = observatoryDone && (value.waterfallReady === true || value.waterfallReady === undefined && completedIds.has("stillLip"));
   const gatesOfMolochReady = waterfallDone && (value.gatesOfMolochReady === true || value.gatesOfMolochReady === undefined && completedIds.has("twinBolts"));
+  const mountMolochReady = gatesOfMolochDone && (value.mountMolochReady === true || value.mountMolochReady === undefined && completedIds.has("frozenDescent"));
   const raidaEnding = endingFor(raidaDone,value.raidaEnding);
   const skyPointEnding = endingFor(skyPointDone,value.skyPointEnding);
   const observatoryEnding = endingFor(observatoryDone,value.observatoryEnding);
   const waterfallEnding = endingFor(waterfallDone,value.waterfallEnding);
   const gatesOfMolochEnding = endingFor(gatesOfMolochDone,value.gatesOfMolochEnding);
-  const journeyReadiness = { skyPointReady, observatoryReady, waterfallReady, gatesOfMolochReady };
-  const journeyEndings = { raidaEnding, skyPointEnding, observatoryEnding, waterfallEnding };
+  const mountMolochEnding = endingFor(mountMolochDone,value.mountMolochEnding);
+  const journeyReadiness = { skyPointReady, observatoryReady, waterfallReady, gatesOfMolochReady, mountMolochReady };
+  const journeyEndings = { raidaEnding, skyPointEnding, observatoryEnding, waterfallEnding, gatesOfMolochEnding, mountMolochEnding };
   let oasisTransition: OasisTransition = oasisStages.includes(value.oasisTransition as OasisTransition) ? value.oasisTransition as OasisTransition : "locked";
   if (oasisDone && oasisTransition === "locked") oasisTransition = "film";
   if (!oasisDone) oasisTransition = "locked";
@@ -130,7 +135,7 @@ export function normalizeSave(value: Partial<Save> & { completed?: LevelId[] }):
   const balloonEnding = endingFor(balloonDone,value.balloonEnding);
   if ((demoEnding === "gate" || demoEnding === "film" || demoEnding === "thanks") && transition?.to !== "farmland") region = "gatehouse";
   if ((farmlandEnding === "film" || farmlandEnding === "thanks") && transition?.to !== "town") region = "farmland";
-  return { version: 5, completed, coins: validCoins(value.coins), region, companions, oasisTransition, transition, gatehouseReady, farmlandReady, townReady, castleReady, riverReady, collectionReady, balloonReady, raidaReady, ...journeyReadiness, activeCompanion, demoEnding, farmlandEnding, townEnding, castleEnding, riverEnding, collectionEnding, balloonEnding, raidaEnding, skyPointEnding, observatoryEnding, waterfallEnding, gatesOfMolochEnding };
+  return { version: 5, completed, coins: validCoins(value.coins), region, companions, oasisTransition, transition, gatehouseReady, farmlandReady, townReady, castleReady, riverReady, collectionReady, balloonReady, raidaReady, ...journeyReadiness, activeCompanion, demoEnding, farmlandEnding, townEnding, castleEnding, riverEnding, collectionEnding, balloonEnding, ...journeyEndings };
 }
 export function readSave(storage?: Pick<Storage, "getItem" | "setItem">): Save {
   try {
@@ -167,7 +172,7 @@ export function beginSkyJourney(save: Save, destination: keyof typeof skyJourney
   return normalizeSave({ ...save, transition: { from: journey.from, to: destination, stage: "handoff" } });
 }
 
-export function advanceSkyEnding(save: Save, key: "raidaEnding" | "skyPointEnding" | "observatoryEnding" | "waterfallEnding" | "gatesOfMolochEnding", expected: "film" | "thanks", next: "thanks" | "done"): Save {
+export function advanceSkyEnding(save: Save, key: "raidaEnding" | "skyPointEnding" | "observatoryEnding" | "waterfallEnding" | "gatesOfMolochEnding" | "mountMolochEnding", expected: "film" | "thanks", next: "thanks" | "done"): Save {
   if (save[key] !== expected || laterEndingStages.indexOf(next) !== laterEndingStages.indexOf(expected) + 1) return save;
   return normalizeSave({ ...save, [key]: next });
 }

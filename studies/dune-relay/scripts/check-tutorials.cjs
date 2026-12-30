@@ -13,9 +13,14 @@ const { createPuzzle, playTurn, resolveAction } = require('../src/game/core.ts')
 const { LOGIC_DEMO, LOGIC_TUTORIALS, logicLessonFrame } = require('../src/game/logicLesson.ts');
 const { CIRCUIT_DEMO, circuitLessonFrame } = require('../src/game/circuitLesson.ts');
 const { SCARAB_PREVIEW_TUTORIAL, SCARAB_DEMO_SEED, scarabLessonFrame } = require('../src/game/experiments/scarabTutorial.ts');
-assert.deepEqual(TUTORIALS.map(t=>t.level),['pumpHouse','primePump','prismTower','oasisRelay','saltSealedIntake','saltboundHinges','marketArrival','riverBend','broadwaterTurn','clearingTheBend','firstDew','signalDrift','sharedSignal','seedStore','wingedSignal','silentHoist','twinBolts','eitherWatch','balanceLock']);
-assert.equal(new Set(TUTORIALS.map(t=>t.id)).size,19);
-for(const t of TUTORIALS){assert.equal(TUTORIAL_BY_LEVEL[t.level],t);assert.ok(LEVEL_ORDER.includes(t.level));assert.ok(t.stages.length>=4);}
+assert.deepEqual(TUTORIALS.map(t=>t.level),['pumpHouse','primePump','prismTower','oasisRelay','saltSealedIntake','saltboundHinges','marketArrival','riverBend','broadwaterTurn','clearingTheBend','firstDew','signalDrift','sharedSignal','seedStore','wingedSignal','silentHoist','twinBolts','eitherWatch','balanceLock','frozenDescent','eyeOfMountain','frozenDescent']);
+assert.equal(new Set(TUTORIALS.map(t=>t.id)).size,22);
+for(const t of TUTORIALS){
+  if(t.id === 'markCurse') assert.equal(TUTORIAL_BY_LEVEL[t.level].id,'markOfMoloch');
+  else assert.equal(TUTORIAL_BY_LEVEL[t.level],t);
+  assert.ok(LEVEL_ORDER.includes(t.level));
+  assert.ok(t.stages.length >= (t.id==='markCurse'?3:4));
+}
 const memory=new Map();
 const store={getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v)};
 const guest={kind:'guest'}, accountA={kind:'account',accountId:'alpha'}, accountB={kind:'account',accountId:'beta'}, sandbox={kind:'sandbox'};
@@ -162,4 +167,63 @@ for (const [lesson, mode] of LOGIC_TUTORIALS.map((lesson, index) => [lesson, ['a
   assert.equal(tutorialAvailable(TUTORIAL_BY_LEVEL[lesson.level], [], lesson.level, true), true);
 }
 
-console.log('Nineteen campaign lessons verified, including Scarab and legacy and grouped relay examples.');
+
+assert.equal(TUTORIAL_BY_LEVEL.frozenDescent.id, 'markOfMoloch');
+assert.equal(TUTORIAL_BY_LEVEL.eyeOfMountain.id, 'markDeduction');
+const markScope = {kind:'account',accountId:'mark-lesson-test',campaignGeneration:3};
+const previousGeneration = {...markScope,campaignGeneration:2};
+markSeen(previousGeneration, 'jet', store);
+markSeen(markScope, 'markOfMoloch', store);
+assert.deepEqual([...readSeen(markScope, store)], ['markOfMoloch']);
+assert.deepEqual([...readSeen(previousGeneration, store)], ['jet']);
+assert.equal(tutorialAvailable(TUTORIAL_BY_LEVEL.eyeOfMountain, [], null, true, false, readSeen(markScope, store)), false);
+assert.equal(tutorialAvailable(TUTORIAL_BY_LEVEL.eyeOfMountain, [], 'eyeOfMountain', true), true);
+markSeen(markScope, 'markDeduction', store);
+assert.deepEqual([...readSeen(markScope, store)], ['markOfMoloch','markDeduction']);
+
+const { createMarkState } = require('../src/game/molochMark.ts');
+const markProfile = { starting:0, refillDenominator:1, maxConcurrent:0, maxSpawned:0 };
+const markRows = [
+  ['gear','leaf','water','gear','leaf'],
+  ['leaf','gear','leaf','water','gear'],
+  ['mark','mark','gear','mark','water'],
+  ['gear','water','mark','gear','leaf'],
+  ['leaf','gear','water','leaf','gear'],
+];
+const markExample = (rows, water, target) => {
+  const fixture = {
+    ...demo,
+    board: demo.board.map((row, y) => row.map((_, x) => {
+      const kind = rows[y]?.[x];
+      return kind ? { id:y*9+x+1, kind } : null;
+    })),
+    squareMatches: false,
+    goals: { water, leaf:0, crate:1 },
+  };
+  return { ...fixture, molochMark: createMarkState(markProfile, fixture.seed, {water:target,leaf:0}) };
+};
+const matchedMarks = playTurn(markExample(markRows,3,7), cell(17), cell(12));
+assert(matchedMarks.valid);
+assert.deepEqual(matchedMarks.powersCreated, [{cell:cell(12), power:'jet'}]);
+assert.equal(matchedMarks.stats.marksMatched,4);
+assert.equal(matchedMarks.stats.markPointsLost,0);
+const fireAtMarks = (marks, water, target) => {
+  const rows = markRows.map(row => [...row]);
+  rows[3][2] = 'leaf';
+  rows[2] = [marks === 3 ? 'mark' : 'water','mark','gear','mark','leaf'];
+  const fixture = markExample(rows, water, target);
+  fixture.board[2][2].jet = 'row';
+  return playTurn(fixture, cell(12), cell(12));
+};
+const twoMarks = fireAtMarks(2,3,7);
+assert.equal(twoMarks.stats.marksPowerCleared,2);
+assert.equal(twoMarks.stats.markPointsLost,2);
+assert.deepEqual(twoMarks.stats.markLosses,{water:2});
+assert.deepEqual(twoMarks.steps.find(step => step.markPointsLost).markLosses,{water:2});
+const threeMarks = fireAtMarks(3,3,7);
+assert.equal(threeMarks.stats.marksPowerCleared,3);
+assert.equal(threeMarks.stats.markPointsLost,2);
+const noQuota = fireAtMarks(2,0,0);
+assert.equal(noQuota.stats.marksPowerCleared,2);
+assert.equal(noQuota.stats.markPointsLost,0);
+console.log('Twenty-one campaign lessons verified, including Scarab and legacy and grouped relay and Mark examples.');

@@ -10,7 +10,7 @@ const points = {
   oasis: [420,575], caravan: [650,625], gatehouse: [1195,768], farmland: [1453,699],
   town: [1260,570], castle: [1030,470], river: [750,290], collection: [330,450],
   balloon: [555,280], raida: [365,105], skyPoint: [695,112], observatory: [1200,235],
-  waterfall: [1255,330], gatesOfMoloch: [1600,314], lavaPool: [1695,235],
+  waterfall: [1255,330], gatesOfMoloch: [1600,314], lavaPool: [1695,235], mountMoloch: [1595,100],
 };
 const viewports = [
   [1917,1067,false], [1920,1080,false], [1440,900,false], [1180,660,false], [1100,650,false],
@@ -24,7 +24,7 @@ const htmlMap = page => page.locator('.atlas-map');
 async function account(context, count) {
   const rules = await import('../../../services/leaderboards/src/dune-rules.js');
   const stamp = '2026-12-01T00:00:00.000Z';
-  const chapters = Object.keys(points).slice(2, -1);
+  const chapters = Object.keys(points).slice(2, -2);
   const completed = levels.slice(0,count).map(level => level.id);
   const region = count === 140 ? 'gatesOfMoloch' : count === 130 ? 'waterfall' : 'castle';
   const readyThrough = count === 140 ? chapters.length : count === 130 ? chapters.indexOf('gatesOfMoloch') : chapters.indexOf('river');
@@ -83,8 +83,8 @@ async function assertGeometry(page, width, height, scrolls) {
       return {left,right,top,bottom,width,height};
     };
     const plane = map.querySelector('.atlas-plane');
-    const labels = Array.from(map.querySelectorAll('[data-atlas-region], .atlas-preview-label'), element => ({
-      region:element.dataset.atlasRegion || element.dataset.preview,
+    const labels = Array.from(map.querySelectorAll('[data-atlas-region], .atlas-preview-label, .atlas-waypoint'), element => ({
+      region:element.dataset.atlasRegion || element.dataset.preview || "lavaPool",
       ...bounds(element),
       fits:element.scrollWidth <= element.clientWidth + 1 && element.scrollHeight <= element.clientHeight + 1,
     }));
@@ -94,8 +94,8 @@ async function assertGeometry(page, width, height, scrolls) {
       mapWidth:map.clientWidth, scrollWidth:map.scrollWidth, scrollLeft:map.scrollLeft, outerWidth:document.documentElement.scrollWidth};
   });
   const {plane,map,labels,markers,header,footer,mapWidth,scrollWidth,scrollLeft,outerWidth,gatesAnchor} = geometry;
-  assert.equal(labels.length,15);
-  assert.equal(markers,15);
+  assert.equal(labels.length,16);
+  assert.equal(markers,16);
   assert.equal(outerWidth,width,'page never scrolls horizontally');
   assert(header.top >= -1 && footer.bottom <= height + 1 && header.bottom <= map.top + 1 && footer.top >= map.bottom - 1,
     'header and footer fit outside the map');
@@ -105,14 +105,14 @@ async function assertGeometry(page, width, height, scrolls) {
     const distance = Math.hypot(Math.max(0,label.left-px,px-label.right),Math.max(0,label.top-py,py-label.bottom));
     assert(distance <= 9, `${label.region} caption lies ${distance}px from its path anchor`);
     assert(label.left >= plane.left && label.right <= plane.right && label.top >= plane.top && label.bottom <= plane.bottom, label.region+' fits the map plane');
-    assert(label.fits && label.width <= 216 && label.height >= 43, label.region+' fits inside its intrinsic tap target');
+    assert(label.fits && label.width <= 216 && label.height >= (label.region === 'lavaPool' ? 18 : 43), label.region+' fits inside its intrinsic tap target');
     for (const other of labels) if (other !== label) assert(!intersects(label,other), `${label.region} overlaps ${other.region}`);
   }
   const project = (x,y) => [plane.left + plane.width*x/1774, plane.top + plane.height*y/887];
   const [summitLeft,summitTop] = project(1450,20);
   const [summitRight,summitBottom] = project(1740,185);
   const summit = {left:summitLeft,top:summitTop,right:summitRight,bottom:summitBottom};
-  for (const label of labels) assert(!intersects(label,summit), label.region+' leaves the summit clear');
+  for (const label of labels) if (label.region !== 'mountMoloch') assert(!intersects(label,summit), label.region+' leaves the summit clear for Mount Moloch');
   const [gateX,gateY] = project(...points.gatesOfMoloch);
   assert(Math.abs(gatesAnchor.left+gatesAnchor.width/2-gateX)<1 &&
     Math.abs(gatesAnchor.top+gatesAnchor.height/2-gateY)<1,'the Gates marker sits in the foothills');
@@ -123,23 +123,24 @@ async function assertGeometry(page, width, height, scrolls) {
   assert.equal(await svg.locator('.atlas-path-shadow').evaluateAll((paths,route) =>
     paths.filter(path => path.getAttribute('d') === route).length,route),1);
   assert.equal(await svg.locator('[data-route="waterfall-gates"]').getAttribute('d'),route);
-  assert.equal(await svg.locator('[data-route="gates-lava-pool"]').getAttribute('d'),'M1600 314 C1650 315 1720 286 1695 235');
-  assert(gates.left >= map.left - 1 && gates.right <= map.right + 1 && gates.top >= map.top - 1 && gates.bottom <= map.bottom + 1,
-    'current destination starts fully visible');
+  assert.equal(await svg.locator('[data-route="gates-mount-moloch"]').getAttribute('d'),'M1600 314 C1650 315 1720 286 1695 235 C1685 191 1648 150 1595 100');
+  const active = labels.find(label => label.region === 'mountMoloch');
+  assert(active.left >= map.left - 1 && active.right <= map.right + 1 && active.top >= map.top - 1 && active.bottom <= map.bottom + 1,
+    'the newly available summit starts fully visible');
   if (scrolls) assert(scrollWidth > mapWidth && scrollLeft > 0,'scrolling map opens at the current route with both ends reachable');
   else assert(scrollWidth <= mapWidth + 1,'desktop plane fits without horizontal scrolling');
-  assert.equal(await button(page,/Lava Pool/i).count(),0,'the teaser has no action');
-  assert.equal(await page.locator('.atlas-path [data-route="gates-lava-pool"]').count(),1);
+  assert.equal(await button(page,/Lava Pool/i).count(),0,'Lava Pool is an approach landmark, not an action');
+  assert.equal(await page.locator('.atlas-path [data-route="gates-mount-moloch"]').count(),1);
 }
 
 async function panFromButton(page, context) {
-  const box = await page.locator('.atlas-gates').boundingBox();
+  const box = await page.locator('.atlas-mount-moloch').boundingBox();
   const scrollBefore = await htmlMap(page).evaluate(element => element.scrollLeft);
   const finger = await context.newCDPSession(page);
   const start={x:Math.round(box.x+box.width/2), y:Math.round(box.y+box.height/2)};
   await finger.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[start]});
   const swipe = Math.min(144,page.viewportSize().width-start.x-12);
-  assert(swipe >= 24,'room for a swipe starting on the Gates label');
+  assert(swipe >= 24,'room for a swipe starting on the summit label');
   for(let step=1;step<=6;step++) await finger.send('Input.dispatchTouchEvent',{
     type:'touchMove',touchPoints:[{x:start.x+Math.round(swipe*step/6),y:start.y}],});
   await finger.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
@@ -190,11 +191,11 @@ async function panFromButton(page, context) {
           await map.evaluate(element => { element.scrollLeft=element.scrollWidth; element.scrollTop=element.scrollHeight; });
           assert(await map.evaluate(element => element.scrollLeft+element.clientWidth >= element.scrollWidth-1));
           assert(await map.evaluate(element => element.scrollTop+element.clientHeight >= element.scrollHeight-1));
-          const teaser = page.locator('.atlas-preview-label[data-preview="lavaPool"]');
+          const teaser = page.locator('.atlas-waypoint');
           await teaser.scrollIntoViewIfNeeded();
           const previewBox = await teaser.boundingBox();
           await page.touchscreen.tap(previewBox.x + previewBox.width / 2, previewBox.y + previewBox.height / 2);
-          assert(await map.isVisible(),'tapping the Lava Pool teaser leaves the atlas open');
+          assert(await map.isVisible(),'tapping the Lava Pool approach leaves the atlas open');
           const frame = page.locator('.frame');
           await button(page,'Return to the path').tap();
           await map.waitFor({state:'detached'});
@@ -223,7 +224,7 @@ async function panFromButton(page, context) {
       await openAtlas(page);
       for (const region of ['oasis','caravan','gatehouse','farmland','town','castle'])
         assert.equal(await page.locator(`[data-atlas-region="${region}"]`).count(),1);
-      for (const region of ['river','waterfall','gatesOfMoloch','lavaPool'])
+      for (const region of ['river','waterfall','gatesOfMoloch','mountMoloch','lavaPool'])
         assert.equal(await page.locator(`[data-atlas-region="${region}"],[data-preview="${region}"]`).count(),0);
       await capture(page,'kingdom-early-667x375.png');
       console.log('Early route gates preserve the six existing destinations and hide future stops.');
@@ -235,7 +236,7 @@ async function panFromButton(page, context) {
       const page = await returning.newPage();
       await openAtlas(page);
       const gate = page.locator('.atlas-gates');
-      assert.equal(await page.locator('[data-preview="lavaPool"]').count(),0);
+      assert.equal(await page.locator('[data-atlas-region="mountMoloch"],.atlas-waypoint').count(),0);
       assert.equal(await page.locator('[data-route="waterfall-gates"]').getAttribute('d'),'M1255 330 Q1430 265 1600 314');
       await gate.scrollIntoViewIfNeeded();
       await capture(page,'kingdom-waterfall-return-844x390.png');

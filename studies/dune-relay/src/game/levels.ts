@@ -1,20 +1,27 @@
+import type { MolochMarkProfile } from "./molochMark";
 import type { RegionId } from "./chapters";
 import type { Cell, CurrentRoute, Goals, RelayGroup, RelayLink, SymbolKind } from "./core";
 import { GATES_OF_MOLOCH_LEVEL_ORDER, GATES_OF_MOLOCH_LEVELS } from "./gatesOfMolochLevels";
+import { MOUNT_MOLOCH_LEVEL_ORDER, MOUNT_MOLOCH_LEVELS } from "./mountMolochLevels";
 import { OBSERVATORY_LEVEL_ORDER, OBSERVATORY_LEVELS } from "./observatoryLevels";
 import { createSkyPointLevels, SKY_POINT_LEVEL_IDS } from "./skyPointLevels";
 import { WATERFALL_LEVEL_ORDER, WATERFALL_LEVELS } from "./waterfallLevels";
 
-export { GATES_OF_MOLOCH_LEVEL_ORDER, OBSERVATORY_LEVEL_ORDER, SKY_POINT_LEVEL_IDS, WATERFALL_LEVEL_ORDER };
+export { GATES_OF_MOLOCH_LEVEL_ORDER, MOUNT_MOLOCH_LEVEL_ORDER, OBSERVATORY_LEVEL_ORDER, SKY_POINT_LEVEL_IDS, WATERFALL_LEVEL_ORDER };
 
 export const LEVEL_ORDER = ["pumpHouse", "primePump", "prismTower", "oasisRelay", "palmIntake", "irrigationChannels", "twinTanks", "pressureManifold", "aqueductRise", "openWaterway", "caravanPennants", "pennantLine", "walkersFoot", "caravanLaunch", "saltSealedIntake", "cisternFlush", "saltwindCrossing", "twinReservoirs", "beaconAscent", "lightTheRoute", "gatehouseApproach", "gatewrightWorkshop", "signalBalcony", "bridgeControls", "saltboundHinges", "riverSluice", "counterweightRoom", "pairedWinches", "gatehouseCrown", "openTheCrossing", "seedStore", "threshingYard", "irrigationBeds", "terraceChannels", "saltedFurrows", "pairedGranaries", "sluiceGarden", "harvestTerraces", "convoyStores", "openTheHarvestRoad", "marketArrival", "courierSteps", "terraceDeliveries", "splitMarket", "saltedStorefronts", "awningLanes", "seedExchange", "neighborhoodRounds", "townLedger", "openTheMarket", "castleReceivingDock", "provisionStores", "saltboundStorehouse", "castleSeedVault", "dividedCourtyard", "terraceDispatch", "contradictoryOrders", "reservoirLedger", "reservoirControls", "openTheUpstreamRoute", "riverBend", "reedwaterReach", "broadwaterTurn", "saltlockedEddy", "clearingTheBend", "driftingCargo", "reedbankDeliveries", "splitwaterCargo", "saltwindMooring", "openTheCollectionRoute", "firstDew", "meshWalk", "pairedCollectors", "reservoirGlass", "saltedFittings", "supplyGantry", "condensingBanks", "collectionTwinTanks", "recirculationDeck", "openTheSkyRoute", "signalDrift", "mooringLines", "towerSignals", "landingChecks", "crossedOrders", "saltedRelays", "pairedTowers", "signalGarden", "clearTheAir", "openTheCloudRoute", "sharedSignal", "cloudCourtyard", "echoGalleries", "signalWindows", "cloudDeliveries", "pairedInstructions", "highCourtyard", "sharedManifest", "resolveTheEcho", "openTheSkyway",
   ...SKY_POINT_LEVEL_IDS,
   ...OBSERVATORY_LEVEL_ORDER,
   ...WATERFALL_LEVEL_ORDER,
   ...GATES_OF_MOLOCH_LEVEL_ORDER,
+  ...MOUNT_MOLOCH_LEVEL_ORDER,
 ] as const;
 export type LevelId = (typeof LEVEL_ORDER)[number];
 export type { RelayGroup, RelayMode } from "./core";
+
+export type MountStageDefinition =
+  | { kind: "lockdown"; bankOrder: number[] }
+  | { kind: "heart"; chamber: Cell[]; shell: Cell[]; shutterIndexes: number[] };
 
 export type LevelDefinition = {
   id: LevelId;
@@ -31,9 +38,12 @@ export type LevelDefinition = {
   lesson: "jet" | "flywheel" | "prism" | "combo" | "practice" | "pennant" | "key" | "crust" | "seedpod" | "crate" | "current" | "wrapCurrent" | "frozenCurrent" | "condensation";
   opening?: [Cell, Cell];
   squareMatches?: true;
+  molochMark?: MolochMarkProfile;
+  strictThaw?: true;
   legacyScarabPair?: true;
   relays?: RelayLink[];
   relayGroups?: RelayGroup[];
+  stage?: MountStageDefinition;
   boardShape?: "clippedCorners" | "twinChambers" | "steppedBasin";
   boardLayout?: string[];
   keeperTarget?: number;
@@ -293,6 +303,7 @@ export const LEVELS: Record<LevelId, LevelDefinition> = {
   ...OBSERVATORY_LEVELS,
   ...WATERFALL_LEVELS,
   ...GATES_OF_MOLOCH_LEVELS,
+  ...MOUNT_MOLOCH_LEVELS,
 };
 
 
@@ -495,4 +506,14 @@ export const MAP_DESTINATIONS = {
   watchCurrent: terraceStop(711, 470),
   oldOrders: terraceStop(790, 414),
   openTheLavaRoute: terraceStop(869, 470),
+  frozenDescent: terraceStop(158, 414),
+  eyeOfMountain: terraceStop(237, 470),
+  buriedGarden: terraceStop(316, 414),
+  lavaRising: terraceStop(395, 470),
+  twinCrucibles: terraceStop(474, 414),
+  brokenStair: terraceStop(553, 470),
+  lastEmber: terraceStop(632, 414),
+  greatSwitchboard: terraceStop(711, 470),
+  lockdown: terraceStop(790, 414),
+  molochsHeart: terraceStop(869, 470),
 } as const;

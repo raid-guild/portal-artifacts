@@ -3,7 +3,7 @@ import { LEVEL_ORDER, LEVELS } from "./levels";
 import { arrangements } from "./music";
 
 export type SoundtrackId = "oasis" | "caravan" | "gatehouse" | "farmland" | "town" | "castle" | "river" | "collection"
-  | "balloon" | "raida" | "skyPoint" | "observatory" | "waterfall" | "gatesOfMoloch";
+  | "balloon" | "raida" | "skyPoint" | "observatory" | "waterfall" | "gatesOfMoloch" | "mountMoloch";
 export type TrackPreference = "auto" | SoundtrackId;
 
 export const SOUNDTRACKS: ReadonlyArray<{ id: SoundtrackId; title: string; chapter: string; bpm: number }> = [
@@ -21,6 +21,7 @@ export const SOUNDTRACKS: ReadonlyArray<{ id: SoundtrackId; title: string; chapt
   { id: "observatory", title: "The Star Escapement", chapter: "Mountain Observatory", bpm: arrangements.observatory.bpm },
   { id: "waterfall", title: "The Falls Carry Us", chapter: "Waterfall", bpm: arrangements.waterfall.bpm },
   { id: "gatesOfMoloch", title: "The Keeper’s Measure", chapter: "Gates of Moloch", bpm: arrangements.gatesOfMoloch.bpm },
+  { id: "mountMoloch", title: "The Mountain Answers", chapter: "Mount Moloch", bpm: arrangements.mountMoloch.bpm },
 ];
 
 const chapterReadyFlags = {
@@ -30,6 +31,7 @@ const chapterReadyFlags = {
   observatory: "observatoryReady",
   waterfall: "waterfallReady",
   gatesOfMoloch: "gatesOfMolochReady",
+  mountMoloch: "mountMolochReady",
 } as const;
 const arrivalTracks = Object.keys(chapterReadyFlags) as Array<keyof typeof chapterReadyFlags>;
 

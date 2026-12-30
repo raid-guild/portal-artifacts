@@ -1,3 +1,5 @@
+import { MOUNT_MOLOCH_15_2_LEVELS } from "./mountMolochLevels";
+import { legacyChapter15Boards } from './legacyChapter15Boards';
 import { normalizeSave, type CompanionId, type Save } from './save';
 import type { BoosterKind } from './boosters';
 import { LEVELS, LEVEL_ORDER, type LevelDefinition, type LevelId } from './levels';
@@ -138,7 +140,10 @@ export function guestImportId(accountId: string): string {
 export function clearGuestImportId(accountId: string): void {
   try { localStorage.removeItem(`dune-relay-import-${accountId}-v1`); } catch { /* Storage may be unavailable. */ }
 }
-export const contentVersion = 'chapter-14-4';
+export const contentVersion = 'chapter-15-3';
+export const chapter15MarkVersion = 'chapter-15-2';
+export const chapter15OriginalVersion = 'chapter-15-1';
+export const chapter14ReversibleVersion = 'chapter-14-4';
 export const chapter14WaterfallVersion = 'chapter-14-3';
 export const chapter14PairedVersion = 'chapter-14-2';
 export const chapter14Version = 'chapter-14-1';
@@ -293,7 +298,12 @@ export function preparedAttemptLevel(id: LevelId, version: string): LevelDefinit
   if (!recoverableToolJournalVersion(version, id)) {
     throw new Error('The saved attempt uses an unsupported content version.');
   }
-  if (version === contentVersion) return LEVELS[id];
+  if (version === contentVersion || version === chapter14ReversibleVersion) return LEVELS[id];
+  if (version === chapter15MarkVersion) return (MOUNT_MOLOCH_15_2_LEVELS as Partial<Record<LevelId, LevelDefinition>>)[id] ?? LEVELS[id];
+  if (version === chapter15OriginalVersion) {
+    const snapshot = (legacyChapter15Boards as Partial<Record<LevelId, LevelDefinition>>)[id];
+    return snapshot ?? LEVELS[id];
+  }
   let level = LEVELS[id];
   if (id === 'doubleWatch' || id === 'oldOrders') {
     level = legacyChapter14Boards[id];
@@ -320,6 +330,9 @@ const journalLevelCounts: Readonly<Record<string,number>> = {
   [chapter14Version]: 140,
   [chapter14PairedVersion]: 140,
   [chapter14WaterfallVersion]: 140,
+  [chapter14ReversibleVersion]: 140,
+  [chapter15OriginalVersion]: 150,
+  [chapter15MarkVersion]: 150,
   'chapter-8-2': 80,
   'chapter-8-1': 80,
   'chapter-7-7': 70,

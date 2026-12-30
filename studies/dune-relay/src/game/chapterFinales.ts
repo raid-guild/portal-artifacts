@@ -1,6 +1,7 @@
 import type { Region } from "./save";
+import { MOUNT_MOLOCH_STORY } from "./mountMolochStory";
 
-export type ChapterFinale = { source: `/${string}`; poster: `/${string}`; caption: string; label: string; backdrop?: `/${string}`; silent?: true };
+export type ChapterFinale = { source?: `/${string}`; poster: `/${string}`; caption: string; label: string; backdrop?: `/${string}`; silent?: true };
 
 function chapterFilm(stem: string, backdrop: `/${string}`, caption: string, label: string, silent?: true): ChapterFinale {
   return { source: `/cinematics/${stem}.mp4`, poster: `/cinematics/${stem}-poster.webp`, backdrop, caption, label, silent };
@@ -36,6 +37,14 @@ export const CHAPTER_FINALES: Partial<Record<Region, ChapterFinale>> = {
   gatesOfMoloch: chapterFilm("gates-lava-pool-passage", "/gates-of-moloch.webp",
     "The gate orders align. Beyond the opening, the road descends toward the Lava Pool.",
     "The Gates of Moloch open toward the Lava Pool", true),
+  mountMoloch: {
+    source: "/cinematics/moloch-water-returns.mp4",
+    poster: "/cinematics/moloch-water-returns-poster.webp",
+    backdrop: "/mount-moloch-heart.webp",
+    caption: MOUNT_MOLOCH_STORY.finaleCaption,
+    label: "Water returns to the kingdom from Moloch’s Heart",
+    silent: true,
+  },
   balloon: { source: "/cinematics/balloon-cloud-ascent.mp4", poster: "/cinematics/balloon-cloud-ascent-poster.webp", caption: "The landing relays agree. The airship rises toward Queen Raida's cloud domain.", label: "The airship ascends from the twin towers into the clouds" },
   raida: { source: "/cinematics/raida-skyway-opens.mp4", poster: "/cinematics/raida-skyway-opens-poster.webp", caption: "The shared signal steadies, and the skyway opens toward Sky Point Castle.", label: "Queen Raida's skyway opens toward Sky Point Castle" },
   collection: { source: "/cinematics/collection-airship-takeoff.mp4", poster: "/cinematics/collection-airship-takeoff-poster.webp", caption: "The reservoirs are full. The airship lifts toward the twin towers.", label: "The airship takes off from the Collection Station" },

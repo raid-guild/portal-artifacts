@@ -31,6 +31,8 @@ import { logDiagnostic } from "./diagnostics";
 import { LEVELS, LEVEL_ORDER, MAP_DESTINATIONS, type PlayableLevelDefinition, type LevelId } from "./levels";
 import type { BoosterPlacement } from "./boosters";
 import type { ReplayDestination } from "./chapterReplay";
+import { mountRelayEnabled } from "./mountStages";
+import { directMarkWarnings, markLossSummary, mountStageHeading, mountStageInstruction } from "./mountStagePresentation";
 
 const CHAIN_CALLOUTS = ["NICE", "BADICAL", "TUBULAR", "FOR REAL", "GOORANGA", "MOST EPIC"];
 let nextChainCallout = 0;
@@ -42,6 +44,7 @@ const currentColors = [
   { water: 0x247b72, rim: 0xb4f5b5, arrow: 0xd7ffcc },
   { water: 0x775a99, rim: 0xe1bdff, arrow: 0xf3ddff },
 ];
+const lavaColors = { water: 0xa24e26, rim: 0xffb65f, arrow: 0xffe1a2 };
 function edgeVector(edge: CurrentEdge) { return edge === "left" ? { x: -1, y: 0 } : edge === "right" ? { x: 1, y: 0 } : edge === "top" ? { x: 0, y: -1 } : { x: 0, y: 1 }; }
 
 export type GameEvent =
@@ -267,6 +270,10 @@ function drawPiece(scene: Phaser.Scene, x: number, y: number, kind: SymbolKind |
   if (power === "scarab") {
     const symbol = drawPiece(scene, 0, 9, kind, undefined, false).setScale(0.70);
     return scene.add.container(x, y, [symbol, drawScarab(scene, 0, -10, 37)]);
+  }
+  if (kind === "mark") {
+    const skull = scene.add.image(0, 0, prepareSmallTexture(scene, "molochMark", "molochMark-small", 128)).setDisplaySize(43, 43);
+    return scene.add.container(x, y, [skull]);
   }
   if (kind === "crate") return scene.add.container(x, y, [scene.add.image(0, 0, prepareSmallTexture(scene, "deliveryCrate", "deliveryCrate-small", 128)).setDisplaySize(44, 44)]);
   if (kind === "seedpod") {
@@ -1659,6 +1666,10 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
     puzzle: Puzzle = props.puzzle ?? createPuzzle(props.level);
     get collectorTotal(): number { return this.puzzle.condensation?.collectors.flat().filter(Boolean).length ?? 25; }
     displayBoard: Board = this.puzzle.board;
+    displayMask: BoardMask = this.puzzle.mask;
+    displayStage = this.puzzle.mountStage;
+    cellGround?: Phaser.GameObjects.Graphics;
+    chamberSeal?: Phaser.GameObjects.Graphics;
     displayCrust: CrustGrid = this.puzzle.crust.map(row => [...row]);
     crustPieces = new Map<string, Phaser.GameObjects.Container>();
     selected: Cell | null = null;
@@ -1719,8 +1730,10 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
           props.onFailure("asset-load");
         }
       });
-      this.load.image("backdrop", terraceBoard ? CAMPAIGN_MAP_SCENES[chapter].backdrop : props.prototype === "scarab" ? assetUrl("/sky-point-castle.webp") : props.level.chapter === "raida" ? assetUrl("/raida-cloud-domain.webp") : props.level.chapter === "balloon" ? assetUrl("/balloon-landing-zone.webp") : props.level.chapter === "collection" ? assetUrl("/collection-station.webp") : props.level.chapter === "river" ? assetUrl("/river-boat.webp") : props.level.chapter === "castle" ? assetUrl("/castle.webp") : props.level.chapter === "town" ? assetUrl("/town.webp") : props.level.chapter === "farmland" ? assetUrl("/farmland.webp") : props.level.chapter === "gatehouse" ? assetUrl("/gatehouse.webp") : props.level.chapter === "caravan" ? assetUrl("/caravan.webp") : assetUrl("/oasis.webp"));
+      const heartBackdrop = props.level.id === "molochsHeart" ? assetUrl("/mount-moloch-heart.webp") : undefined;
+      this.load.image("backdrop", heartBackdrop ?? (terraceBoard ? CAMPAIGN_MAP_SCENES[chapter].backdrop : props.prototype === "scarab" ? assetUrl("/sky-point-castle.webp") : props.level.chapter === "raida" ? assetUrl("/raida-cloud-domain.webp") : props.level.chapter === "balloon" ? assetUrl("/balloon-landing-zone.webp") : props.level.chapter === "collection" ? assetUrl("/collection-station.webp") : props.level.chapter === "river" ? assetUrl("/river-boat.webp") : props.level.chapter === "castle" ? assetUrl("/castle.webp") : props.level.chapter === "town" ? assetUrl("/town.webp") : props.level.chapter === "farmland" ? assetUrl("/farmland.webp") : props.level.chapter === "gatehouse" ? assetUrl("/gatehouse.webp") : props.level.chapter === "caravan" ? assetUrl("/caravan.webp") : assetUrl("/oasis.webp")));
       this.load.image("tiles", assetUrl("/sprites/tiles.png"));
+      if (this.puzzle.molochMark) this.load.image("molochMark", assetUrl("/sprites/mark-of-moloch.png"));
       if (showCompanion) this.load.image("companionAvatar", assetUrl(`/sprites/${props.boardCompanion ?? "keeper"}-avatar.png`));
       this.load.image("pennant", assetUrl("/sprites/pennant.png"));
       this.load.image("key", assetUrl("/sprites/key.png"));
@@ -1748,12 +1761,13 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       title.setScale(Math.min(1, 225 / title.width));
       this.boardRoot=this.add.container(0,0);
       this.flair=new CascadeFlair(this,this.boardRoot,props.reducedMotion);
-      for (let row = 0; row < BOARD_SIZE; row++) for (let col = 0; col < BOARD_SIZE; col++) {
-        if (!this.puzzle.mask[row][col]) continue;
-        const x = GRID_X + col * CELL, y = GRID_Y + row * CELL;
-        const cell = this.add.graphics();
-        cell.fillStyle((row + col) % 2 ? 0x28515d : 0x2c5a64).fillRoundedRect(x + 2, y + 2, CELL - 4, CELL - 4, 6);
-        this.boardRoot.add(cell);
+      this.cellGround = this.add.graphics();
+      this.boardRoot.add(this.cellGround);
+      this.paintCellGround();
+      if (this.displayStage?.kind === "heart" && this.displayStage.phase !== "restore") {
+        this.chamberSeal = this.add.graphics();
+        this.boardRoot.add(this.chamberSeal);
+        this.paintChamberSeal();
       }
       if (this.puzzle.condensation) {
         this.condensationVisual = this.add.graphics();
@@ -1770,7 +1784,8 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       if (isPlaytestMode(window.location.search)) this.game.canvas.dataset.completedTurn = "0";
       const routes=this.puzzle.currents ?? (this.puzzle.current ? [{id:"main",cells:this.puzzle.current,closure:"loop" as const}] : []);
       for (const [routeIndex, path] of routes.entries()) {
-        const colors=currentColors[props.level.id === "restoreTheCascade" && routes.length === 5 ? 0 : routeIndex % currentColors.length];
+        const lava = props.level.id === "lavaRising";
+        const colors=lava ? lavaColors : currentColors[props.level.id === "restoreTheCascade" && routes.length === 5 ? 0 : routeIndex % currentColors.length];
         const route=this.add.graphics().setDepth(2);
         const glints: Phaser.GameObjects.Graphics[]=[];
         this.boardRoot.add(route);
@@ -1782,16 +1797,16 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
           // Water is a distinct surface, while symbols above it keep their full opacity.
           route.fillStyle(colors.water, 0.86).fillRoundedRect(x - 24, y - 24, 48, 48, 7);
           route.lineStyle(3, colors.rim, 0.92).strokeRoundedRect(x - 22, y - 22, 44, 44, 6);
-          route.lineStyle(1, 0xb7fff4, 0.48).lineBetween(x - 16, y - 18, x - 7, y - 18);
-          route.lineStyle(1, 0xb7fff4, 0.4).lineBetween(x + 7, y + 18, x + 16, y + 18);
+          route.lineStyle(1, lava ? 0xffd3a0 : 0xb7fff4, 0.48).lineBetween(x - 16, y - 18, x - 7, y - 18);
+          route.lineStyle(1, lava ? 0xffd3a0 : 0xb7fff4, 0.4).lineBetween(x + 7, y + 18, x + 16, y + 18);
           // The glyph sits in the gutter, outside the opaque symbol art.
           const ax = x + dx * 25, ay = y + dy * 25;
-          route.fillStyle(0x103e48, 0.95).fillCircle(ax, ay, 7);
+          route.fillStyle(lava ? 0x592c21 : 0x103e48, 0.95).fillCircle(ax, ay, 7);
           route.fillStyle(colors.arrow, 1).fillTriangle(ax + dx * 5, ay + dy * 5, ax - dx * 3 - dy * 4, ay - dy * 3 + dx * 4, ax - dx * 3 + dy * 4, ay - dy * 3 - dx * 4);
           // A small glint follows each route's own arrow order outside tile art.
           const glint = this.add.graphics().setPosition(ax, ay).setAlpha(0);
-          glint.fillStyle(0xe5fff9, 0.9).fillCircle(0, 0, 4);
-          glint.lineStyle(2, 0x92fff0, 0.9).lineBetween(-dx * 10, -dy * 10, dx * 3, dy * 3);
+          glint.fillStyle(lava ? 0xffe4b7 : 0xe5fff9, 0.9).fillCircle(0, 0, 4);
+          glint.lineStyle(2, lava ? 0xffbb76 : 0x92fff0, 0.9).lineBetween(-dx * 10, -dy * 10, dx * 3, dy * 3);
           this.boardRoot.add(glint);
           glints.push(glint);
         }
@@ -1811,7 +1826,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
           this.publishGroupedRelays();
           const cables = groupedRelayCableLayout(this.displayRelays, center);
           this.groupedRelayTerrain = this.displayRelays.map((relay, index) => relay.mode ? createGroupedRelayTerrain(
-            this, this.boardRoot!, relay, center, setPhase(index), cables[index],
+            this, this.boardRoot!, relay, center, setPhase(index), cables[index], mountRelayEnabled(this.displayStage, index),
           ) : undefined);
           this.relayTerrain = this.displayRelays.map((relay, index) => !relay.mode ? createRelayTerrain(
             this, this.boardRoot!, relay, center, setPhase(index), cables[index][0],
@@ -1823,11 +1838,12 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
           ));
         }
       }
+      this.publishMountStage();
       this.paintCurrentFreeze();
       if(isPlaytestMode(window.location.search)) {this.game.canvas.dataset.currentRouteCount=String(routes.length);this.game.canvas.dataset.currentCells=String(routes.reduce((sum,route)=>sum+route.cells.length,0));}
       this.selection = this.add.graphics();
       this.boardRoot.add(this.selection);
-      for (let row = 0; row < BOARD_SIZE; row++) for (let col = 0; col < BOARD_SIZE; col++) if (this.displayCrust[row][col]) this.makeCrust({ row, col }, this.displayCrust[row][col]);
+      for (let row = 0; row < BOARD_SIZE; row++) for (let col = 0; col < BOARD_SIZE; col++) if (this.displayCrust[row][col]) this.makeCrust({ row, col }, this.displayCrust[row][col], this.puzzle.curseIce?.[row][col]);
       if ((props.level.goals.crate ?? 0) > 0) {
         const exits = crateExitCells(this.puzzle.mask);
         this.exitMarkers = this.add.graphics().setDepth(7);
@@ -1934,6 +1950,9 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         delete canvas.dataset.relayOpen;
         delete canvas.dataset.relayPending;
         delete canvas.dataset.relayRequested;
+        delete canvas.dataset.mountStage;
+        delete canvas.dataset.mountEnabled;
+        delete canvas.dataset.mountChamberExposed;
         resetGesture(); this.cancelGesture = undefined;
         this.cancelIdleHint();
         this.revealSkipped = true;
@@ -1964,6 +1983,63 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       void Promise.resolve(props.onReady()).then(authorized => {
         if (authorized && this.sceneAlive && this.introActive) void this.revealGoals();
       }).catch(() => props.onFailure('authorization-failed'));
+    }
+    paintCellGround() {
+      const ground = this.cellGround;
+      if (!ground) return;
+      ground.clear();
+      for (let row = 0; row < BOARD_SIZE; row++) for (let col = 0; col < BOARD_SIZE; col++) {
+        if (!this.displayMask[row][col]) continue;
+        const x = GRID_X + col * CELL, y = GRID_Y + row * CELL;
+        ground.fillStyle((row + col) % 2 ? 0x28515d : 0x2c5a64).fillRoundedRect(x + 2, y + 2, CELL - 4, CELL - 4, 6);
+      }
+    }
+    paintChamberSeal() {
+      const seal = this.chamberSeal;
+      if (!seal || this.displayStage?.kind !== "heart") return;
+      seal.clear();
+      for (const cell of this.displayStage.chamber) {
+        if (this.displayMask[cell.row][cell.col]) continue;
+        const { x, y } = this.center(cell);
+        // One solid steel bulkhead, without adding a playable symbol or a new gate.
+        seal.fillStyle(0x263238).fillRect(x - 25, y - 25, 50, 50);
+        seal.fillStyle(0x46575d).fillRoundedRect(x - 23, y - 23, 46, 46, 3);
+        seal.lineStyle(2, 0xaaa18d, .84).strokeRoundedRect(x - 22, y - 22, 44, 44, 3);
+        seal.lineStyle(2, 0x263238).lineBetween(x - 17, y + 17, x + 17, y - 17);
+        seal.fillStyle(0xaaa18d).fillCircle(x - 17, y - 17, 2).fillCircle(x + 17, y + 17, 2);
+      }
+    }
+    publishMountStage() {
+      if (!this.displayStage || !isPlaytestMode(window.location.search)) return;
+      const canvas = this.game.canvas;
+      const stage = this.displayStage;
+      canvas.dataset.mountStage = stage.kind === "heart" ? stage.phase : String(stage.activeBank);
+      canvas.dataset.mountEnabled = this.displayRelays?.map((_, index) => Number(mountRelayEnabled(stage, index))).join("") ?? "";
+      if (stage.kind === "heart") canvas.dataset.mountChamberExposed = String(stage.chamber.filter(cell => this.displayMask[cell.row][cell.col]).length);
+    }
+    async animateMountStage(step: TurnStep) {
+      if (!step.mountStageChange || !step.mask) return;
+      // The engine records this only after the action settles. Do not infer phase changes
+      // from goal counts, future turn state, shutter appearance, or elapsed animation.
+      if (step.cells.length && this.chamberSeal && !props.reducedMotion) {
+        await this.tween(this.chamberSeal, { alpha: 0, duration: 200, ease: "Sine.easeInOut" });
+        if (!this.sceneAlive) return;
+      }
+      this.displayStage = step.mountStageChange.to;
+      this.displayMask = step.mask;
+      this.displayRelays = step.relays;
+      this.paintCellGround();
+      this.paintChamberSeal();
+      this.groupedRelayTerrain.forEach((terrain, index) => terrain?.setEnabled(mountRelayEnabled(this.displayStage, index)));
+      if (step.wet) this.paintCondensation(step.wet);
+      await this.syncTiles(step.board, 0, step.kind);
+      if (!this.sceneAlive) return;
+      this.displayBoard = step.board;
+      this.publishMountStage();
+      this.publishGroupedRelays();
+      props.audio?.play("relayBuzz");
+      this.renderHud(step.goals, this.puzzle.moves, step.keeperCharge);
+      this.setMessage(mountStageInstruction(this.displayStage));
     }
     publishGroupedRelays() {
       if (!groupedRelayBoard || !isPlaytestMode(window.location.search)) return;
@@ -2107,7 +2183,8 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         await this.deliverStartingBoosters();
       }
       if (!this.introActive) return;
-      if (relayPrototype) this.setMessage(props.level.briefing);
+      if (this.displayStage) this.setMessage(mountStageInstruction(this.displayStage));
+      else if (relayPrototype) this.setMessage(props.level.briefing);
       else if (props.prototype === "scarab") this.setMessage(props.prototypeHint ?? "Make a 2 × 2 square of matching symbols to build a Scarab.");
       else if (terraceBoard && !this.puzzle.opening) this.setMessage(props.level.briefing);
       else if (props.prototype !== "glitch") this.showLessonHint();
@@ -2305,7 +2382,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       const total = this.displayRelays?.length ?? 0;
       const open = this.displayRelays?.filter(relay => relay.open).length ?? 0;
       const gateCount = `${open} / ${total} ${total === 1 ? "GATE" : "GATES"} OPEN`;
-      const heading = relayBoard && showCompanion ? gateCount : relayPrototype ? "GOAL" : this.puzzle.condensation ? "NETS" : "LEFT TO COLLECT";
+      const heading = this.displayStage ? mountStageHeading(this.displayStage, this.displayRelays) : relayBoard && showCompanion ? gateCount : relayPrototype ? "GOAL" : this.puzzle.condensation ? "NETS" : "LEFT TO COLLECT";
       this.hud.push(label(this, 51, hudLayout.headingY, heading, 17, "#a2e7da"));
       goalRows.forEach(([kind, count], index) => {
         const y = hudLayout.goalY(index);
@@ -2346,7 +2423,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       art.clear();
       this.displayWet = wet.map(row => [...row]);
       for (let row = 0; row < BOARD_SIZE; row++) for (let col = 0; col < BOARD_SIZE; col++) {
-        if (!terrain.collectors[row][col]) continue;
+        if (!terrain.collectors[row][col] || !this.displayMask[row][col]) continue;
         const x = GRID_X + col * CELL, y = GRID_Y + row * CELL;
         if (wet[row][col]) {
           art.fillStyle(0xa1dce3, 0.35).fillRoundedRect(x + 4, y + 4, CELL - 8, CELL - 8, 10);
@@ -2469,6 +2546,13 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       if (!cell) return;
       const x = GRID_X + cell.col * CELL, y = GRID_Y + cell.row * CELL;
       this.selection?.lineStyle(3, 0xffe396).strokeRoundedRect(x + 2, y + 2, CELL - 4, CELL - 4, 6);
+      if (props.toolMode || !this.puzzle.molochMark || !isSpecial(this.puzzle.board[cell.row][cell.col])) return;
+      const direct = playTurn(this.puzzle, cell, cell);
+      for (const warning of directMarkWarnings(this.puzzle.board, cell, direct.steps)) {
+        const point = this.center(warning);
+        this.selection?.lineStyle(4, 0x431f35).strokeCircle(point.x, point.y, 22);
+        this.selection?.lineStyle(2, 0xffa264).strokeCircle(point.x, point.y, 22);
+      }
     }
     wait(ms: number) {
       if (this.revealSkipped || !this.sceneAlive) return Promise.resolve();
@@ -2481,9 +2565,10 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         if (this.revealActive) this.pendingReveal.add(cancel);
       });
     }
-    makeCrust(cell: Cell, hp: number) {
+    makeCrust(cell: Cell, hp: number, cursed = false) {
       const p = this.center(cell);
       const image = this.add.image(0, 0, prepareSmallTexture(this, hp > 1 ? "saltCrust2" : "saltCrust", hp > 1 ? "saltCrust2-small" : "saltCrust-small", 128)).setDisplaySize(47, 47);
+      if (cursed) image.setTint(0xb4d5ff);
       const contents: Phaser.GameObjects.GameObject[] = [image];
       if (hp > 1) contents.push(this.add.text(13, 10, String(hp), { fontFamily: "Arial, sans-serif", fontSize: "16px", fontStyle: "bold", color: "#493f33", stroke: "#fff2d5", strokeThickness: 3 }).setOrigin(0.5));
       const piece = this.add.container(p.x, p.y, contents).setDepth(6);
@@ -2537,7 +2622,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         for (let col = 0; col < BOARD_SIZE; col++) {
           let rank = 0;
           for (let row = BOARD_SIZE - 1; row >= 0; row--) {
-            if (!this.puzzle.mask[row][col] || this.displayCrust[row][col] || isClosedRelayGate(this.displayRelays, { row, col })) { rank = 0; continue; }
+            if (!this.displayMask[row][col] || this.displayCrust[row][col] || isClosedRelayGate(this.displayRelays, { row, col })) { rank = 0; continue; }
             const tile = board[row][col];
             if (!tile) continue;
             const old = this.pieces.get(tile.id)?.graphic;
@@ -2560,7 +2645,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
           this.boardRoot?.add(graphic);
           graphic.setDepth(5);
           let segmentTop = row;
-          while (segmentTop > 0 && this.puzzle.mask[segmentTop - 1][col] && !this.displayCrust[segmentTop - 1][col]
+          while (segmentTop > 0 && this.displayMask[segmentTop - 1][col] && !this.displayCrust[segmentTop - 1][col]
             && !isClosedRelayGate(this.displayRelays, { row: segmentTop - 1, col })) segmentTop--;
           const belowGate = isClosedRelayGate(this.displayRelays, { row: segmentTop - 1, col });
           // A refill below solid terrain appears in its own segment.
@@ -2891,6 +2976,10 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
     async animateBoardStep(step: TurnStep) {
       if (!this.sceneAlive) return;
       const short = props.reducedMotion;
+      if (step.kind === "stageChange") {
+        await this.animateMountStage(step);
+        return;
+      }
       if (step.kind === "symbolCycle") {
         const previousCycle = this.displayCycle;
         const transformed = step.transformedCells ?? [];
@@ -2912,7 +3001,7 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       if (step.symbolCycle) this.displayCycle = step.symbolCycle;
       if (step.kind === "current") {
         this.paintCurrentFreeze();
-        this.setMessage((step.currentRouteIds?.length ?? 0) > 1 ? "The currents carry tiles along their arrows…" : "The current carries tiles along its arrows…");
+        this.setMessage(props.level.id === "lavaRising" ? "The molten streams carry tiles upward…" : (step.currentRouteIds?.length ?? 0) > 1 ? "The currents carry tiles along their arrows…" : "The current carries tiles along its arrows…");
         props.audio?.play("current");
         const active=new Set(step.currentRouteIds ?? this.currentVisuals.filter(visual=>!visual.frozen).map(visual=>visual.route.id));
         const flashes=this.currentVisuals.filter(visual=>active.has(visual.route.id)).map(visual=>{
@@ -3025,6 +3114,9 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         else if (cross) this.setMessage("Jet combo! Row + column blast");
         await this.showSequence(step);
         if (!this.sceneAlive) return;
+        if (step.markLosses && !props.reducedMotion && this.messagePanel) {
+          await this.tween(this.messagePanel, { alpha: .5, duration: 90, yoyo: true });
+        }
         await this.showCondensationSpread(step);
         if (!this.sceneAlive) return;
         props.audio?.play("clear", this.clearStreak);
@@ -3035,6 +3127,20 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
         if (showCascadeWord(this.clearStreak)) this.showChainCallout();
         for (const cue of created) props.audio?.play(cue);
         await Promise.all([this.syncTiles(step.board, short ? 70 : 180, step.kind), this.showCollections(step)]);
+        if (!this.sceneAlive) return;
+        const createdIce = (step.curseIceCreated ?? []).map(cell => {
+          this.displayCrust[cell.row][cell.col] = 1;
+          return this.makeCrust(cell, 1, true);
+        });
+        if (createdIce.length) {
+          this.paintCurrentFreeze();
+          if (!props.reducedMotion && !this.revealSkipped) {
+            await Promise.all(createdIce.map(piece => {
+              piece.setScale(0.55).setAlpha(0.5);
+              return this.tween(piece, { scale: 1, alpha: 1, duration: 130, ease: "Cubic.easeOut" });
+            }));
+          }
+        }
         if (!this.sceneAlive) return;
         const chargeCells = !showCompanion ? [] : step.cells.filter(cell => this.displayBoard[cell.row][cell.col]?.kind === this.puzzle.chargeSymbol && !isSpecial(this.displayBoard[cell.row][cell.col])).slice(0, 8);
         await Promise.all(chargeCells.map(async cell => {
@@ -3153,6 +3259,12 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       }
       this.renderHud();
       props.onEvent({ type: "turn", puzzle: turn.state, cleared: turn.cleared.length, keeper: turn.keeperJets.length > 0 });
+      const markLoss = markLossSummary(turn.steps);
+      if (markLoss && turn.state.status !== "playing") {
+        this.setMessage(markLoss);
+        await this.wait(650);
+        if (!this.sceneAlive) return;
+      }
       if (turn.state.status === "won") {
         this.clearChainCallout();
         if (props.prototype) {
@@ -3172,12 +3284,14 @@ function makePuzzleScene(props: Props): typeof Phaser.Scene {
       }
       else if (turn.state.status === "lost") { this.clearChainCallout(); props.onEvent({ type: "lose", puzzle: turn.state }); }
       else {
-        if (relayBoard && !turn.keeperJets.length) this.setMessage(turn.state.relays?.every(relay => relay.open) ? "Clear a path below the cargo." : groupedRelayBoard ? props.level.briefing : "Match across a switch or hit it with a power.");
+        if (this.displayStage) this.setMessage(mountStageInstruction(this.displayStage));
+        else if (relayBoard && !turn.keeperJets.length) this.setMessage(turn.state.relays?.every(relay => relay.open) ? "Clear a path below the cargo." : groupedRelayBoard ? props.level.briefing : "Match across a switch or hit it with a power.");
         else if (!this.followPowerHint()) this.setMessage(turn.keeperJets.length
           ? this.puzzle.grantedPower === "prism" ? "Swap the Prism with a symbol, or double-tap it." : this.puzzle.grantedPower === "flywheels" ? "Double-tap a Flywheel to spin it, or swap it." : "Double-tap a Jet to fire here, or swap it."
           : scarabBoard && !turn.state.goals.crust ? "Make a 2 × 2 square to build another Scarab."
           : turn.state.goals.crust ? "Matches and Prism-cleared tiles crack nearby salt; Jets and Flywheels need a direct hit."
           : "Swap adjacent symbols to collect your goals.");
+        if (markLoss) this.setMessage(markLoss);
         this.busy = false;
         if (isPlaytestMode(window.location.search)) this.game.canvas.dataset.completedTurn = String(Number(this.game.canvas.dataset.completedTurn ?? 0) + 1);
       }
